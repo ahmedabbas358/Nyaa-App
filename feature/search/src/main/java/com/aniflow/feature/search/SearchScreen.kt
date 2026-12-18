@@ -17,9 +17,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalContext
+import com.aniflow.core.ui.settings.AppBrokerPreferences
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -116,7 +119,11 @@ fun SearchScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     var showMultiRelayModal by remember { mutableStateOf(false) }
+    var directRelayRelease by remember { mutableStateOf<SearchResultItem.ReleaseResult?>(null) }
 
     val nyaaCategories = remember {
         listOf(
@@ -159,6 +166,7 @@ fun SearchScreen(
                                 }
                             },
                             singleLine = true,
+                            textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = TextPrimary),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
                             shape = RoundedCornerShape(50),
@@ -170,17 +178,17 @@ fun SearchScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .heightIn(min = 46.dp)
                         )
                     },
                     actions = {
                         IconButton(onClick = {
                             val portalUrl = if (uiState.selectedUploaderFilter != null) {
-                                "https://nyaa.si/user/${uiState.selectedUploaderFilter}"
+                                "$activeBaseMirror/user/${uiState.selectedUploaderFilter}"
                             } else if (uiState.query.isNotBlank()) {
-                                "https://nyaa.si/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}&q=${java.net.URLEncoder.encode(uiState.query, "UTF-8")}"
+                                "$activeBaseMirror/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}&q=${java.net.URLEncoder.encode(uiState.query, "UTF-8")}"
                             } else {
-                                "https://nyaa.si/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}"
+                                "$activeBaseMirror/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}"
                             }
                             onOpenPortal(portalUrl)
                         }) {
@@ -417,7 +425,7 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 104.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (!uiState.isGroupedView) {
@@ -465,6 +473,10 @@ fun SearchScreen(
                                     onToggleBatch = {
                                         viewModel.onEvent(SearchUiEvent.ToggleBatchSelection(item.id))
                                         viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id))
+                                    },
+                                    onQuickRelay = { rel -> directRelayRelease = rel },
+                                    onQuickStage = { rel ->
+                                        viewModel.onEvent(SearchUiEvent.BatchQueueDownloads(listOf(rel)))
                                     },
                                     onClick = {
                                         when (item) {
@@ -591,7 +603,7 @@ fun SearchScreen(
             val dispatchItems = selectedReleases.mapNotNull { rel ->
                 val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val fallback = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                    ?.let { "$activeBaseMirror/download/$it.torrent" }
                 val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
                     ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
                     ?: fallback
@@ -601,7 +613,7 @@ fun SearchScreen(
             val torrentFallbacks = selectedReleases.mapNotNull { rel ->
                 val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val fallback = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                    ?.let { "$activeBaseMirror/download/$it.torrent" }
                 val url = rel.torrentUrl?.takeIf { it.isNotBlank() } ?: fallback ?: return@mapNotNull null
                 rel.title to url
             }
@@ -614,6 +626,27 @@ fun SearchScreen(
                 )
             } else {
                 showMultiRelayModal = false
+            }
+        }
+
+        // Single Release Direct 1-Tap Relay Modal
+        directRelayRelease?.let { rel ->
+            val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+            val fallbackTorrent = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                ?.let { "$activeBaseMirror/download/$it.torrent" }
+            val primaryUri = rel.magnetUri?.takeIf { it.isNotBlank() }
+                ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
+                ?: fallbackTorrent
+            val torrentFallback = rel.torrentUrl?.takeIf { it.isNotBlank() } ?: fallbackTorrent
+            if (primaryUri != null) {
+                TorrentClientDispatchModal(
+                    batchTitle = rel.title,
+                    items = listOf(rel.title to primaryUri),
+                    torrentFallbackItems = torrentFallback?.let { listOf(rel.title to it) } ?: emptyList(),
+                    onDismiss = { directRelayRelease = null }
+                )
+            } else {
+                directRelayRelease = null
             }
         }
 

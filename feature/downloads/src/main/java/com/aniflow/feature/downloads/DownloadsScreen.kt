@@ -230,7 +230,7 @@ fun DownloadsScreen(
                         start = AppSpacing.md,
                         end = AppSpacing.md,
                         top = AppSpacing.xs,
-                        bottom = 24.dp
+                        bottom = 104.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier

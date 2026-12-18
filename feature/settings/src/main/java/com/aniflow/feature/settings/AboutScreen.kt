@@ -120,7 +120,7 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.height(AppSpacing.xs))
                     Text(
-                        text = "Version 2.0.0 (Build 200)",
+                        text = "Version 2.1.0 (Build 210)",
                         style = AppTypography.Caption,
                         color = AcidLime,
                         fontWeight = FontWeight.Bold

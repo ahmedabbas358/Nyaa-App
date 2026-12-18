@@ -45,7 +45,7 @@ data class SearchUiState(
     val comparisonResult: ReleaseComparisonResult? = null,
     val showCompareSheet: Boolean = false,
     val showFilterSheet: Boolean = false,
-    val isGroupedView: Boolean = true,
+    val isGroupedView: Boolean = false,
     val selectedGroupForBatch: SearchResultItem.GroupedAnimeResult? = null,
     val showBatchSelectionSheet: Boolean = false,
     val selectedUploaderFilter: String? = null,

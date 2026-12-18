@@ -35,6 +35,11 @@
         <package android:name="com.teeon.zed" />
         <package android:name="com.dv.adm" />
         <package android:name="com.dv.adm.pay" />
+        <package android:name="intelligems.torrdroid" />
+        <package android:name="com.frostwire.android" />
+        <package android:name="com.pikcloud.pikpak" />
+        <package android:name="org.transdroid.lite" />
+        <package android:name="com.teeon.zetatorrent" />
 
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -42,6 +47,10 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/x-bittorrent" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND_MULTIPLE" />
             <data android:mimeType="application/x-bittorrent" />
         </intent>
         <intent>

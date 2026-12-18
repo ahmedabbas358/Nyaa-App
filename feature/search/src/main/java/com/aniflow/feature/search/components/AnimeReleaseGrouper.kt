@@ -34,6 +34,10 @@ object AnimeReleaseGrouper {
         val groupedList = mutableListOf<SearchResultItem>()
 
         for ((key, groupReleases) in buckets) {
+            if (groupReleases.size == 1) {
+                groupedList.add(groupReleases.first())
+                continue
+            }
             val first = groupReleases.first()
             val (cleanTitle, season) = extractAnimeIdentity(first.title, first.animeTitle)
 

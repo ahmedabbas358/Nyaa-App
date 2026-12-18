@@ -200,4 +200,84 @@ object RemoteServerRelay {
             RemoteServerRelayResult("qBittorrent", items.size, 0, e.message ?: "Failed connecting to qBittorrent")
         }
     }
+
+    suspend fun testAria2Connection(rpcUrl: String, secret: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val cleanRpcUrl = rpcUrl.trim()
+        if (cleanRpcUrl.isBlank()) return@withContext false to "Aria2 RPC URL is empty"
+        try {
+            val params = JSONArray().apply {
+                secret.trim().takeIf { it.isNotBlank() }?.let { put("token:$it") }
+            }
+            val payload = JSONObject().apply {
+                put("jsonrpc", "2.0")
+                put("id", "nyaaflow-ping")
+                put("method", "aria2.getVersion")
+                put("params", params)
+            }
+            val req = Request.Builder()
+                .url(cleanRpcUrl)
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    return@withContext false to "Aria2 HTTP ${res.code}"
+                }
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                if (json?.has("error") == true) {
+                    val err = json.optJSONObject("error")?.optString("message") ?: "RPC error"
+                    return@withContext false to "Aria2 error: $err"
+                }
+                val version = json?.optJSONObject("result")?.optString("version")?.ifBlank { null }
+                true to (if (version != null) "Connected: Aria2 v$version" else "Connected to Aria2 RPC")
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "Unable to reach Aria2 RPC")
+        }
+    }
+
+    suspend fun testQbittorrentConnection(settings: BrokerSettingsSnapshot): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val baseUrl = settings.qbittorrentUrl.trim().trimEnd('/')
+        if (baseUrl.isBlank()) return@withContext false to "qBittorrent URL is empty"
+        try {
+            var sessionCookie = ""
+            if (settings.qbittorrentUsername.isNotBlank() || settings.qbittorrentPassword.isNotBlank()) {
+                val loginForm = FormBody.Builder()
+                    .add("username", settings.qbittorrentUsername)
+                    .add("password", settings.qbittorrentPassword)
+                    .build()
+                val loginReq = Request.Builder()
+                    .url("$baseUrl/api/v2/auth/login")
+                    .header("Origin", baseUrl)
+                    .header("Referer", baseUrl)
+                    .post(loginForm)
+                    .build()
+                client.newCall(loginReq).execute().use { res ->
+                    val body = res.body?.string().orEmpty()
+                    if (!res.isSuccessful || body.equals("Fails.", ignoreCase = true)) {
+                        return@withContext false to "qBittorrent login failed (HTTP ${res.code})"
+                    }
+                    sessionCookie = res.headers("Set-Cookie")
+                        .map { it.substringBefore(';').trim() }
+                        .filter { it.isNotBlank() }
+                        .joinToString("; ")
+                }
+            }
+            val verReqBuilder = Request.Builder()
+                .url("$baseUrl/api/v2/app/version")
+                .header("Origin", baseUrl)
+                .header("Referer", baseUrl)
+            if (sessionCookie.isNotBlank()) verReqBuilder.header("Cookie", sessionCookie)
+            client.newCall(verReqBuilder.build()).execute().use { res ->
+                val ver = res.body?.string()?.trim().orEmpty()
+                if (!res.isSuccessful) {
+                    false to "qBittorrent HTTP ${res.code}"
+                } else {
+                    true to "Connected: qBittorrent ${ver.ifBlank { "WebUI" }}"
+                }
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "Unable to reach qBittorrent WebUI")
+        }
+    }
 }

@@ -124,7 +124,11 @@ class SearchViewModel(
                 executeSearch(page = 1)
             }
             is SearchUiEvent.SetNyaaCategory -> {
-                _uiState.value = _uiState.value.copy(nyaaCategoryCode = event.categoryCode)
+                val forceUngrouped = !event.categoryCode.startsWith("1_") && event.categoryCode != "0_0"
+                _uiState.value = _uiState.value.copy(
+                    nyaaCategoryCode = event.categoryCode,
+                    isGroupedView = if (forceUngrouped) false else _uiState.value.isGroupedView
+                )
                 executeSearch(page = 1)
             }
             is SearchUiEvent.SetNyaaFilterMode -> {

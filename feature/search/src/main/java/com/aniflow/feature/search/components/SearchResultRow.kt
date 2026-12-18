@@ -24,12 +24,16 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +78,8 @@ fun SearchResultRow(
     isSelectedForBatch: Boolean = isSelectedForCompare,
     showBatchCheckbox: Boolean = showCompareCheckbox,
     onToggleBatch: (Boolean) -> Unit = onToggleCompare,
+    onQuickRelay: ((SearchResultItem.ReleaseResult) -> Unit)? = null,
+    onQuickStage: ((SearchResultItem.ReleaseResult) -> Unit)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -160,6 +166,50 @@ fun SearchResultRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     item.matchedReasons.take(2).forEach { reason ->
                         ReasonChip(reason)
+                    }
+                }
+            }
+
+            // Instant 1-Tap Relay & Stage Actions for Direct Nyaa Release Cards
+            if (item is SearchResultItem.ReleaseResult && (onQuickRelay != null || onQuickStage != null)) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onQuickRelay != null) {
+                        Button(
+                            onClick = { onQuickRelay(item) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AcidLime,
+                                contentColor = InkOnAccent
+                            ),
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                        ) {
+                            Icon(Icons.Default.Launch, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                        }
+                    }
+                    if (onQuickStage != null) {
+                        OutlinedButton(
+                            onClick = { onQuickStage(item) },
+                            shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(0.9f)
+                                .height(34.dp)
+                        ) {
+                            Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = SoftLavender, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        }
                     }
                 }
             }

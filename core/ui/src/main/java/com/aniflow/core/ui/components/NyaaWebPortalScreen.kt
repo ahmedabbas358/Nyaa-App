@@ -1,7 +1,10 @@
 package com.aniflow.core.ui.components
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.MutableContextWrapper
 import android.graphics.Bitmap
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -10,13 +13,13 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +27,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,13 +38,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.ViewCompact
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +57,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -74,12 +81,11 @@ import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.SoftLavender
-import com.aniflow.core.ui.theme.VibrantLavender
 import com.aniflow.core.ui.util.TorrentClientBridge
 import org.json.JSONArray
 
 /**
- * Selected row item captured directly from the live Nyaa.si HTML table via JS multi-select injection.
+ * Selected row item captured directly from the live Nyaa.si HTML table via JS injection.
  */
 data class NyaaWebSelectedTorrent(
     val title: String,
@@ -87,8 +93,22 @@ data class NyaaWebSelectedTorrent(
     val torrentUrl: String?
 )
 
+private interface NyaaPortalCallbacks {
+    fun onSelectionChanged(items: List<NyaaWebSelectedTorrent>)
+    fun onQuickRelay(item: NyaaWebSelectedTorrent)
+    fun onProgress(progress: Int)
+    fun onTitle(title: String)
+    fun onUrlChanged(url: String)
+    fun onNavState(canBack: Boolean, canForward: Boolean)
+    fun onInterceptLink(title: String, link: String, isTorrent: Boolean)
+    fun onSyncComplete()
+    fun shouldApplyDarkCss(): Boolean
+    fun shouldApplyMobileFit(): Boolean
+    fun shouldApplyMultiSelect(): Boolean
+}
+
 private class NyaaWebJsBridge(
-    private val onSelectionChanged: (List<NyaaWebSelectedTorrent>) -> Unit
+    private val pool: NyaaWebViewPool
 ) {
     @JavascriptInterface
     fun onMultiSelectUpdate(jsonPayload: String) {
@@ -106,16 +126,231 @@ private class NyaaWebJsBridge(
                 }
             }
         }.getOrDefault(emptyList())
-        onSelectionChanged(parsed)
+        pool.dispatchSelectionChanged(parsed)
+    }
+
+    @JavascriptInterface
+    fun onQuickRelay(title: String, magnet: String, torrent: String) {
+        val cleanTitle = title.trim().ifBlank { "Nyaa Release" }
+        val cleanMagnet = magnet.trim().takeIf { it.startsWith("magnet:?", ignoreCase = true) }
+        val cleanTorrent = torrent.trim().takeIf { it.isNotBlank() }
+        if (cleanMagnet != null || cleanTorrent != null) {
+            pool.dispatchQuickRelay(NyaaWebSelectedTorrent(cleanTitle, cleanMagnet, cleanTorrent))
+        }
     }
 }
 
 /**
- * Full Interactive & Background-Synced Live Nyaa.si Portal.
- * - Syncs DDoS-Guard clearance & login cookies cleanly into OkHttp `NyaaSessionCookieStore`
- * - Handles all Nyaa.si site actions (filters, search, sorts, `/user/`, `/view/`, `/rules`, comments)
- * - Intercepts `magnet:` and `.torrent` links cleanly into Multi-Download Broker Modal
- * - Injects a native Multi-Select checkbox column right onto Nyaa search tables for batch relay!
+ * Activity-scoped persistent WebView pool for Nyaa Live Portal.
+ * Keeps DOM, scroll position, and DDoS-Guard clearance session instant across tab switches.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+object NyaaWebViewPool {
+    private var retainedWebView: WebView? = null
+    private var contextWrapper: MutableContextWrapper? = null
+    private var callbacks: NyaaPortalCallbacks? = null
+
+    var currentUrl: String = ""
+        private set
+    var pageTitle: String = "Nyaa.si Live Portal"
+        private set
+    var canGoBack: Boolean = false
+        private set
+    var canGoForward: Boolean = false
+        private set
+
+    internal fun bindCallbacks(listener: NyaaPortalCallbacks) {
+        callbacks = listener
+    }
+
+    internal fun unbindCallbacks(context: Context) {
+        callbacks = null
+        contextWrapper?.let { wrapper ->
+            val appCtx = context.applicationContext
+            if (wrapper.baseContext !== appCtx) {
+                wrapper.baseContext = appCtx
+            }
+        }
+    }
+
+    internal fun dispatchSelectionChanged(items: List<NyaaWebSelectedTorrent>) {
+        retainedWebView?.post {
+            callbacks?.onSelectionChanged(items)
+        }
+    }
+
+    internal fun dispatchQuickRelay(item: NyaaWebSelectedTorrent) {
+        retainedWebView?.post {
+            callbacks?.onQuickRelay(item)
+        }
+    }
+
+    fun obtain(
+        context: Context,
+        targetUrl: String,
+        forceNavigateUrl: String?,
+        mobileFitEnabled: Boolean
+    ): WebView {
+        val existing = retainedWebView
+        if (existing != null) {
+            contextWrapper?.let { wrapper ->
+                if (wrapper.baseContext !== context) {
+                    wrapper.baseContext = context
+                }
+            }
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            applyViewportMode(existing, mobileFitEnabled)
+            if (!forceNavigateUrl.isNullOrBlank() && !forceNavigateUrl.equals(currentUrl, ignoreCase = true)) {
+                existing.loadUrl(forceNavigateUrl)
+            }
+            return existing
+        }
+
+        val wrapper = MutableContextWrapper(context)
+        contextWrapper = wrapper
+
+        val wv = WebView(wrapper).apply {
+            setBackgroundColor(android.graphics.Color.parseColor("#0E0E11"))
+            val cookieMgr = CookieManager.getInstance()
+            cookieMgr.setAcceptCookie(true)
+            cookieMgr.setAcceptThirdPartyCookies(this, true)
+
+            this.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                builtInZoomControls = true
+                displayZoomControls = false
+                useWideViewPort = !mobileFitEnabled
+                loadWithOverviewMode = !mobileFitEnabled
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                userAgentString =
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+            }
+
+            addJavascriptInterface(NyaaWebJsBridge(this@NyaaWebViewPool), "NyaaFlowBridge")
+
+            webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    callbacks?.onProgress(newProgress)
+                }
+
+                override fun onReceivedTitle(view: WebView?, title: String?) {
+                    if (!title.isNullOrBlank()) {
+                        pageTitle = title
+                        callbacks?.onTitle(title)
+                    }
+                }
+            }
+
+            webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    if (!url.isNullOrBlank()) {
+                        currentUrl = url
+                        callbacks?.onUrlChanged(url)
+                    }
+                    canGoBack = view?.canGoBack() == true
+                    canGoForward = view?.canGoForward() == true
+                    callbacks?.onNavState(canGoBack, canGoForward)
+                    callbacks?.onProgress(15)
+                }
+
+                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                    injectEnhancements(view)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    callbacks?.onProgress(100)
+                    canGoBack = view?.canGoBack() == true
+                    canGoForward = view?.canGoForward() == true
+                    callbacks?.onNavState(canGoBack, canGoForward)
+
+                    if (!url.isNullOrBlank()) {
+                        currentUrl = url
+                        callbacks?.onUrlChanged(url)
+                        runCatching {
+                            val rawCookies = CookieManager.getInstance().getCookie(url)
+                            if (!rawCookies.isNullOrBlank()) {
+                                NyaaSessionCookieStore.seedCookieHeader(url, rawCookies)
+                                callbacks?.onSyncComplete()
+                            }
+                            CookieManager.getInstance().flush()
+                        }
+                    }
+                    injectEnhancements(view)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val target = request?.url?.toString() ?: return false
+                    return handleInterceptedUrl(target)
+                }
+
+                private fun injectEnhancements(view: WebView?) {
+                    if (view == null) return
+                    if (callbacks?.shouldApplyDarkCss() != false) {
+                        view.evaluateJavascript(INJECT_DARK_CSS_JS, null)
+                    }
+                    if (callbacks?.shouldApplyMobileFit() != false) {
+                        view.evaluateJavascript(INJECT_MOBILE_FIT_CSS_JS, null)
+                    }
+                    if (callbacks?.shouldApplyMultiSelect() != false) {
+                        view.evaluateJavascript(INJECT_MULTISELECT_JS, null)
+                    }
+                }
+
+                private fun handleInterceptedUrl(url: String): Boolean {
+                    val lower = url.lowercase()
+                    if (lower.startsWith("magnet:?")) {
+                        val name = UriParamHelper.extractDn(url) ?: "Magnet Release"
+                        callbacks?.onInterceptLink(name, url, false)
+                        return true
+                    }
+                    if (lower.contains("/download/") && lower.endsWith(".torrent")) {
+                        val id = url.substringAfterLast("/").substringBefore(".torrent")
+                        val label = "Nyaa #$id"
+                        callbacks?.onInterceptLink(label, url, true)
+                        return true
+                    }
+                    return false
+                }
+            }
+
+            currentUrl = targetUrl
+            loadUrl(targetUrl)
+        }
+
+        retainedWebView = wv
+        return wv
+    }
+
+    fun applyViewportMode(webView: WebView, mobileFitEnabled: Boolean) {
+        webView.settings.useWideViewPort = !mobileFitEnabled
+        webView.settings.loadWithOverviewMode = !mobileFitEnabled
+    }
+
+    fun destroy() {
+        val wv = retainedWebView
+        retainedWebView = null
+        callbacks = null
+        contextWrapper = null
+        if (wv != null) {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            runCatching { wv.removeJavascriptInterface("NyaaFlowBridge") }
+            runCatching { wv.stopLoading() }
+            runCatching { wv.destroy() }
+        }
+    }
+}
+
+/**
+ * Live Nyaa.si Web Portal integrated with NyaaFlow:
+ * - Zero white flash & persistent session across tab switches (`NyaaWebViewPool`)
+ * - Compact single status-bar inset header + horizontally scrollable utility pills
+ * - High-specificity Obsidian Dark CSS overriding light/green/red Bootstrap tables cleanly
+ * - Responsive Mobile Fit mode wrapping long release titles + injected 1-tap ⚡ Relay buttons
+ * - Cookie syncing into OkHttp (`NyaaSessionCookieStore`) + Multi-Select batch relay tray
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -131,17 +366,26 @@ fun NyaaWebPortalScreen(
     val brokerSettings by prefs.state.collectAsState()
     val colors = AniFlowTheme.colors
 
-    val startUrl = remember(initialUrl, brokerSettings.nyaaMirrorUrl) {
+    val defaultMirrorUrl = remember(initialUrl, brokerSettings.nyaaMirrorUrl) {
         initialUrl?.takeIf { it.isNotBlank() } ?: brokerSettings.nyaaMirrorUrl
     }
 
-    var currentUrl by remember { mutableStateOf(startUrl) }
-    var pageTitle by remember { mutableStateOf("Nyaa.si Live Portal") }
-    var loadProgress by remember { mutableIntStateOf(0) }
-    var isLoading by remember { mutableStateOf(true) }
-    var canGoBack by remember { mutableStateOf(false) }
-    var canGoForward by remember { mutableStateOf(false) }
+    var currentUrl by remember {
+        mutableStateOf(
+            initialUrl?.takeIf { it.isNotBlank() }
+                ?: NyaaWebViewPool.currentUrl.takeIf { it.isNotBlank() }
+                ?: defaultMirrorUrl
+        )
+    }
+    var pageTitle by remember {
+        mutableStateOf(NyaaWebViewPool.pageTitle.ifBlank { "Nyaa.si Live Portal" })
+    }
+    var loadProgress by remember { mutableIntStateOf(100) }
+    var isLoading by remember { mutableStateOf(false) }
+    var canGoBack by remember { mutableStateOf(NyaaWebViewPool.canGoBack) }
+    var canGoForward by remember { mutableStateOf(NyaaWebViewPool.canGoForward) }
     var multiSelectEnabled by remember { mutableStateOf(true) }
+    var mobileFitEnabled by remember { mutableStateOf(true) }
     var mirrorMenuExpanded by remember { mutableStateOf(false) }
 
     val selectedWebItems = remember { mutableStateListOf<NyaaWebSelectedTorrent>() }
@@ -151,12 +395,61 @@ fun NyaaWebPortalScreen(
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    val jsBridge = remember {
-        NyaaWebJsBridge { list ->
-            webViewRef?.post {
+    val callbackBridge = remember {
+        object : NyaaPortalCallbacks {
+            override fun onSelectionChanged(items: List<NyaaWebSelectedTorrent>) {
                 selectedWebItems.clear()
-                selectedWebItems.addAll(list)
+                selectedWebItems.addAll(items)
             }
+
+            override fun onQuickRelay(item: NyaaWebSelectedTorrent) {
+                val primaryLink = item.magnetUrl ?: item.torrentUrl ?: return
+                dispatchModalTitle = item.title
+                dispatchModalItems = listOf(item.title to primaryLink)
+                dispatchModalTorrents = item.torrentUrl?.let { listOf(item.title to it) } ?: emptyList()
+            }
+
+            override fun onProgress(progress: Int) {
+                loadProgress = progress
+                isLoading = progress in 1..99
+            }
+
+            override fun onTitle(title: String) {
+                pageTitle = title
+            }
+
+            override fun onUrlChanged(url: String) {
+                currentUrl = url
+            }
+
+            override fun onNavState(canBack: Boolean, canForward: Boolean) {
+                canGoBack = canBack
+                canGoForward = canForward
+            }
+
+            override fun onInterceptLink(title: String, link: String, isTorrent: Boolean) {
+                dispatchModalTitle = title
+                dispatchModalItems = listOf(title to link)
+                dispatchModalTorrents = if (isTorrent) listOf(title to link) else emptyList()
+            }
+
+            override fun onSyncComplete() {
+                onSyncComplete()
+            }
+
+            override fun shouldApplyDarkCss(): Boolean = brokerSettings.webPortalDarkCss
+            override fun shouldApplyMobileFit(): Boolean = mobileFitEnabled
+            override fun shouldApplyMultiSelect(): Boolean = multiSelectEnabled
+        }
+    }
+
+    SideEffect {
+        NyaaWebViewPool.bindCallbacks(callbackBridge)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            NyaaWebViewPool.unbindCallbacks(context)
         }
     }
 
@@ -169,23 +462,12 @@ fun NyaaWebPortalScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewRef?.let { wv ->
-                runCatching { wv.removeJavascriptInterface("NyaaFlowBridge") }
-                runCatching { wv.stopLoading() }
-                runCatching { wv.destroy() }
-            }
-            webViewRef = null
-        }
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
     ) {
-        // Sleek Obsidian Bento Top Browser Bar
+        // Compact Obsidian Bento Top Browser Bar (single status-bar inset)
         Surface(
             color = colors.surface,
             border = BorderStroke(1.dp, colors.border),
@@ -194,10 +476,13 @@ fun NyaaWebPortalScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .statusBarsPadding()
+                    .padding(top = 6.dp, bottom = 6.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -289,131 +574,194 @@ fun NyaaWebPortalScreen(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
-                // Quick Portal Mode Pills (Multi-Select Overlay + Obsidian CSS + External Browser)
-                Row(
+                // Horizontally Scrollable Utility Pills (never wraps awkwardly)
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        color = if (multiSelectEnabled) AcidLime else colors.surfaceVariant,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.clickable {
-                            multiSelectEnabled = !multiSelectEnabled
-                            webViewRef?.evaluateJavascript(
-                                if (multiSelectEnabled) INJECT_MULTISELECT_JS else CLEAR_MULTISELECT_JS,
-                                null
-                            )
-                        }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.SelectAll,
-                                contentDescription = null,
-                                tint = if (multiSelectEnabled) InkOnAccent else colors.textSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "Multi-Select",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (multiSelectEnabled) InkOnAccent else colors.textSecondary
-                            )
-                        }
-                    }
-
-                    Surface(
-                        color = if (brokerSettings.webPortalDarkCss) SoftLavender else colors.surfaceVariant,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.clickable {
-                            val next = !brokerSettings.webPortalDarkCss
-                            prefs.setWebPortalDarkCss(next)
-                            if (next) {
-                                webViewRef?.evaluateJavascript(INJECT_DARK_CSS_JS, null)
-                            } else {
-                                webViewRef?.reload()
-                            }
-                        }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.DarkMode,
-                                contentDescription = null,
-                                tint = if (brokerSettings.webPortalDarkCss) InkOnAccent else colors.textSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                text = "Obsidian Skin",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (brokerSettings.webPortalDarkCss) InkOnAccent else colors.textSecondary
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    // Quick Mirror Switcher Pill
-                    Box {
-                        val activeHost = remember(brokerSettings.nyaaMirrorUrl) {
-                            runCatching { java.net.URI(brokerSettings.nyaaMirrorUrl).host }.getOrNull() ?: "nyaa.si"
-                        }
+                    item {
                         Surface(
-                            color = colors.surfaceVariant,
+                            color = if (multiSelectEnabled) AcidLime else colors.surfaceVariant,
                             shape = RoundedCornerShape(50),
-                            modifier = Modifier.clickable { mirrorMenuExpanded = true }
+                            modifier = Modifier.clickable {
+                                multiSelectEnabled = !multiSelectEnabled
+                                webViewRef?.evaluateJavascript(
+                                    if (multiSelectEnabled) INJECT_MULTISELECT_JS else CLEAR_MULTISELECT_JS,
+                                    null
+                                )
+                            }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                             ) {
-                                Icon(Icons.Default.Public, contentDescription = null, tint = AcidLime, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(activeHost, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = mirrorMenuExpanded,
-                            onDismissRequest = { mirrorMenuExpanded = false }
-                        ) {
-                            listOf("https://nyaa.si/", "https://nyaa.land/", "https://nyaa.iss.one/").forEach { mirror ->
-                                DropdownMenuItem(
-                                    text = { Text(mirror.removePrefix("https://").trimEnd('/')) },
-                                    onClick = {
-                                        mirrorMenuExpanded = false
-                                        prefs.setNyaaMirror(mirror)
-                                        currentUrl = mirror
-                                        webViewRef?.loadUrl(mirror)
-                                    }
+                                Icon(
+                                    Icons.Default.SelectAll,
+                                    contentDescription = null,
+                                    tint = if (multiSelectEnabled) InkOnAccent else colors.textSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Multi-Select",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (multiSelectEnabled) InkOnAccent else colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                     }
 
-                    Surface(
-                        color = colors.surfaceVariant,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.clickable {
-                            TorrentClientBridge.openWebPage(context, currentUrl)
-                        }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    item {
+                        Surface(
+                            color = if (brokerSettings.webPortalDarkCss) SoftLavender else colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable {
+                                val next = !brokerSettings.webPortalDarkCss
+                                prefs.setWebPortalDarkCss(next)
+                                if (next) {
+                                    webViewRef?.evaluateJavascript(INJECT_DARK_CSS_JS, null)
+                                } else {
+                                    webViewRef?.evaluateJavascript(CLEAR_DARK_CSS_JS, null)
+                                }
+                            }
                         ) {
-                            Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("External", fontSize = 11.sp, color = colors.textSecondary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.DarkMode,
+                                    contentDescription = null,
+                                    tint = if (brokerSettings.webPortalDarkCss) InkOnAccent else colors.textSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Obsidian",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (brokerSettings.webPortalDarkCss) InkOnAccent else colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Surface(
+                            color = if (mobileFitEnabled) AcidLime else colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable {
+                                val next = !mobileFitEnabled
+                                mobileFitEnabled = next
+                                webViewRef?.let { wv ->
+                                    NyaaWebViewPool.applyViewportMode(wv, next)
+                                    wv.evaluateJavascript(
+                                        if (next) INJECT_MOBILE_FIT_CSS_JS else CLEAR_MOBILE_FIT_CSS_JS,
+                                        null
+                                    )
+                                }
+                            }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.ViewCompact,
+                                    contentDescription = null,
+                                    tint = if (mobileFitEnabled) InkOnAccent else colors.textSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    text = "Mobile Fit",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (mobileFitEnabled) InkOnAccent else colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        Box {
+                            val activeHost = remember(brokerSettings.nyaaMirrorUrl) {
+                                runCatching { java.net.URI(brokerSettings.nyaaMirrorUrl).host }.getOrNull() ?: "nyaa.si"
+                            }
+                            Surface(
+                                color = colors.surfaceVariant,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clickable { mirrorMenuExpanded = true }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Default.Public, contentDescription = null, tint = AcidLime, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = activeHost,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = mirrorMenuExpanded,
+                                onDismissRequest = { mirrorMenuExpanded = false }
+                            ) {
+                                listOf("https://nyaa.si/", "https://nyaa.land/", "https://nyaa.net/", "https://nyaa.iss.one/").forEach { mirror ->
+                                    DropdownMenuItem(
+                                        text = { Text(mirror.removePrefix("https://").trimEnd('/')) },
+                                        onClick = {
+                                            mirrorMenuExpanded = false
+                                            prefs.setNyaaMirror(mirror)
+                                            currentUrl = mirror
+                                            webViewRef?.loadUrl(mirror)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Surface(
+                            color = colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable {
+                                TorrentClientBridge.openWebPage(context, currentUrl)
+                            }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "External",
+                                    fontSize = 11.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -431,114 +779,27 @@ fun NyaaWebPortalScreen(
             )
         }
 
-        // WebView Viewport + Floating Batch Relay Tray
+        // Persistent WebView Viewport + Floating Batch Relay Tray
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 factory = { ctx ->
-                    WebView(ctx).apply {
-                        webViewRef = this
-                        val cookieMgr = CookieManager.getInstance()
-                        cookieMgr.setAcceptCookie(true)
-                        cookieMgr.setAcceptThirdPartyCookies(this, true)
-
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            databaseEnabled = true
-                            builtInZoomControls = true
-                            displayZoomControls = false
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
-                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                            userAgentString =
-                                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-                        }
-
-                        addJavascriptInterface(jsBridge, "NyaaFlowBridge")
-
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                loadProgress = newProgress
-                                isLoading = newProgress < 100
-                            }
-
-                            override fun onReceivedTitle(view: WebView?, title: String?) {
-                                if (!title.isNullOrBlank()) pageTitle = title
-                            }
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                if (!url.isNullOrBlank()) currentUrl = url
-                                isLoading = true
-                                canGoBack = view?.canGoBack() == true
-                                canGoForward = view?.canGoForward() == true
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                isLoading = false
-                                canGoBack = view?.canGoBack() == true
-                                canGoForward = view?.canGoForward() == true
-                                if (!url.isNullOrBlank()) {
-                                    currentUrl = url
-                                    runCatching {
-                                        val rawCookies = CookieManager.getInstance().getCookie(url)
-                                        if (!rawCookies.isNullOrBlank()) {
-                                            NyaaSessionCookieStore.seedCookieHeader(url, rawCookies)
-                                            onSyncComplete()
-                                        }
-                                        CookieManager.getInstance().flush()
-                                    }
-                                }
-                                if (brokerSettings.webPortalDarkCss) {
-                                    view?.evaluateJavascript(INJECT_DARK_CSS_JS, null)
-                                }
-                                if (multiSelectEnabled) {
-                                    view?.evaluateJavascript(INJECT_MULTISELECT_JS, null)
-                                }
-                            }
-
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?
-                            ): Boolean {
-                                val target = request?.url?.toString() ?: return false
-                                return handleInterceptedUrl(target)
-                            }
-
-                            private fun handleInterceptedUrl(url: String): Boolean {
-                                val lower = url.lowercase()
-                                if (lower.startsWith("magnet:?")) {
-                                    val name = UriParamHelper.extractDn(url) ?: "Magnet Release"
-                                    dispatchModalTitle = name
-                                    dispatchModalItems = listOf(name to url)
-                                    dispatchModalTorrents = emptyList()
-                                    return true
-                                }
-                                if (lower.contains("/download/") && lower.endsWith(".torrent")) {
-                                    val id = url.substringAfterLast("/").substringBefore(".torrent")
-                                    val label = "Nyaa #$id"
-                                    dispatchModalTitle = label
-                                    dispatchModalItems = listOf(label to url)
-                                    dispatchModalTorrents = listOf(label to url)
-                                    return true
-                                }
-                                return false
-                            }
-                        }
-
-                        loadUrl(startUrl)
+                    NyaaWebViewPool.obtain(
+                        context = ctx,
+                        targetUrl = defaultMirrorUrl,
+                        forceNavigateUrl = initialUrl?.takeIf { it.isNotBlank() },
+                        mobileFitEnabled = mobileFitEnabled
+                    ).also { obtained ->
+                        webViewRef = obtained
                     }
                 },
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Floating Multi-Select Relay Bar when items checked directly on Nyaa.si!
             androidx.compose.animation.AnimatedVisibility(
                 visible = selectedWebItems.isNotEmpty(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(14.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Surface(
                     color = AcidLime,
@@ -561,7 +822,7 @@ fun NyaaWebPortalScreen(
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = "${selectedWebItems.size} selected on Nyaa",
+                                    text = "${selectedWebItems.size} selected",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = InkOnAccent
@@ -569,7 +830,9 @@ fun NyaaWebPortalScreen(
                                 Text(
                                     text = "Ready for batch external relay",
                                     fontSize = 10.sp,
-                                    color = InkOnAccent.copy(alpha = 0.75f)
+                                    color = InkOnAccent.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -651,29 +914,78 @@ private object UriParamHelper {
     }
 }
 
+private val CLEAR_DARK_CSS_JS = """
+(function() {
+  var s = document.getElementById('nyaaflow-obsidian-css');
+  if (s) s.remove();
+})();
+""".trimIndent()
+
 private val INJECT_DARK_CSS_JS = """
 (function() {
   var id = 'nyaaflow-obsidian-css';
-  if (document.getElementById(id)) return;
-  var style = document.createElement('style');
+  var style = document.getElementById(id) || document.createElement('style');
   style.id = id;
   style.innerHTML = `
     html, body { background-color: #0E0E11 !important; color: #F5F5F7 !important; }
-    .navbar, .navbar-default, .navbar-inverse, footer { background-color: #17171C !important; border-color: #2D2D38 !important; }
-    .container, .panel, .panel-body, .panel-footer, .table { background-color: #17171C !important; color: #F5F5F7 !important; border-color: #2D2D38 !important; }
+    .navbar, .navbar-default, .navbar-inverse, footer { background-color: #17171C !important; border-color: #2D2D38 !important; color: #F5F5F7 !important; }
+    .navbar-inverse .navbar-brand, .navbar-inverse .navbar-nav > li > a { color: #F5F5F7 !important; }
+    .dropdown-menu { background-color: #1E1E25 !important; border: 1px solid #2D2D38 !important; }
+    .dropdown-menu > li > a { color: #F5F5F7 !important; }
+    .dropdown-menu > li > a:hover, .dropdown-menu > li > a:focus { background-color: #25252E !important; color: #D5EE64 !important; }
+    .container, .panel, .panel-body, .panel-footer, .well { background-color: #17171C !important; color: #F5F5F7 !important; border-color: #2D2D38 !important; }
     .panel-default > .panel-heading { background-color: #22222B !important; color: #F5F5F7 !important; border-color: #2D2D38 !important; }
-    .panel-success > .panel-heading { background-color: #163329 !important; color: #34D399 !important; }
-    .panel-danger > .panel-heading { background-color: #36191D !important; color: #EF4444 !important; }
-    .table-striped > tbody > tr:nth-of-type(odd), .table > tbody > tr.default { background-color: #1B1B22 !important; }
-    .table > tbody > tr.success { background-color: #142B22 !important; }
-    .table > tbody > tr.danger { background-color: #2B171B !important; }
-    .table > tbody > tr > td, .table > thead > tr > th { border-top: 1px solid #2D2D38 !important; color: #F5F5F7 !important; }
-    a { color: #D5EE64 !important; }
-    .btn-primary, .pagination > .active > a { background-color: #A99DF5 !important; border-color: #A99DF5 !important; color: #111113 !important; font-weight: 700 !important; }
-    input, select, textarea, .form-control { background-color: #25252E !important; color: #F5F5F7 !important; border-color: #2D2D38 !important; }
-    kbd, code, pre { background-color: #25252E !important; color: #D8CBF9 !important; }
+    .panel-success > .panel-heading { background-color: #143025 !important; color: #A7F3D0 !important; border-color: #1E4434 !important; }
+    .panel-danger > .panel-heading { background-color: #36171C !important; color: #FECACA !important; border-color: #53222A !important; }
+    .table, table.torrent-list { background-color: #17171C !important; color: #F5F5F7 !important; border-color: #2D2D38 !important; }
+    .table > thead > tr > th { background-color: #1E1E25 !important; color: #A0A0AE !important; border-color: #2D2D38 !important; }
+    .table > tbody > tr > td, .table-striped > tbody > tr > td { background-color: #17171C !important; border-top: 1px solid #24242E !important; color: #F5F5F7 !important; }
+    .table-striped > tbody > tr:nth-of-type(odd) > td { background-color: #1C1C23 !important; }
+    .table > tbody > tr.success > td, .table-hover > tbody > tr.success:hover > td { background-color: #11241C !important; color: #F5F5F7 !important; border-top: 1px solid #1C3D2F !important; }
+    .table > tbody > tr.success > td:first-child { border-left: 3px solid #34D399 !important; }
+    .table > tbody > tr.danger > td, .table-hover > tbody > tr.danger:hover > td { background-color: #281418 !important; color: #F5F5F7 !important; border-top: 1px solid #452026 !important; }
+    .table > tbody > tr.danger > td:first-child { border-left: 3px solid #EF4444 !important; }
+    .table > tbody > tr > td a[href*="/view/"] { color: #F5F5F7 !important; font-weight: 600 !important; }
+    .table > tbody > tr.success > td a[href*="/view/"] { color: #A7F3D0 !important; }
+    .table > tbody > tr.danger > td a[href*="/view/"] { color: #FECACA !important; }
+    .table > tbody > tr > td a[href^="magnet:"], .table > tbody > tr > td a[href*="/download/"] { color: #D5EE64 !important; }
+    a { color: #D8CBF9 !important; }
+    a.comments { background-color: #25252E !important; color: #D5EE64 !important; padding: 2px 6px !important; border-radius: 6px !important; }
+    .pagination > li > a, .pagination > li > span { background-color: #1E1E25 !important; border-color: #2D2D38 !important; color: #F5F5F7 !important; }
+    .pagination > .active > a { background-color: #A99DF5 !important; border-color: #A99DF5 !important; color: #111113 !important; font-weight: 700 !important; }
+    input, select, textarea, .form-control, .btn-default { background-color: #25252E !important; color: #F5F5F7 !important; border-color: #2D2D38 !important; }
+    .btn-primary { background-color: #D5EE64 !important; border-color: #D5EE64 !important; color: #111113 !important; font-weight: 700 !important; }
+    kbd, code, pre { background-color: #25252E !important; color: #D8CBF9 !important; border-color: #2D2D38 !important; }
   `;
-  document.head.appendChild(style);
+  if (!style.parentNode) document.head.appendChild(style);
+})();
+""".trimIndent()
+
+private val CLEAR_MOBILE_FIT_CSS_JS = """
+(function() {
+  var s = document.getElementById('nyaaflow-mobile-fit-css');
+  if (s) s.remove();
+})();
+""".trimIndent()
+
+private val INJECT_MOBILE_FIT_CSS_JS = """
+(function() {
+  var id = 'nyaaflow-mobile-fit-css';
+  var style = document.getElementById(id) || document.createElement('style');
+  style.id = id;
+  style.innerHTML = `
+    body { padding-top: 56px !important; }
+    .container { width: 100% !important; max-width: 100% !important; padding-left: 6px !important; padding-right: 6px !important; }
+    .table-responsive { border: 0 !important; margin-bottom: 14px !important; overflow-x: auto !important; }
+    table.torrent-list { width: 100% !important; table-layout: auto !important; font-size: 12px !important; }
+    table.torrent-list th, table.torrent-list td { padding: 6px 4px !important; vertical-align: middle !important; }
+    table.torrent-list td img { width: 42px !important; height: auto !important; border-radius: 4px !important; }
+    table.torrent-list td a[href*="/view/"] { white-space: normal !important; word-break: break-word !important; line-height: 1.32 !important; font-size: 12.5px !important; display: inline-block !important; }
+    table.torrent-list th:nth-last-child(1), table.torrent-list td:nth-last-child(1),
+    table.torrent-list th:nth-last-child(4), table.torrent-list td:nth-last-child(4) { display: none !important; }
+    .nf-quick-relay { display: inline-flex !important; align-items: center !important; justify-content: center !important; background: #D5EE64 !important; color: #111113 !important; border: 0 !important; border-radius: 999px !important; padding: 2px 7px !important; margin-top: 4px !important; font-size: 11px !important; font-weight: 800 !important; cursor: pointer !important; }
+  `;
+  if (!style.parentNode) document.head.appendChild(style);
 })();
 """.trimIndent()
 
@@ -688,20 +1000,23 @@ private val INJECT_MULTISELECT_JS = """
 (function() {
   var table = document.querySelector('table.torrent-list');
   if (!table) return;
+  function extractRowData(row) {
+    var links = Array.from(row.querySelectorAll('td a'));
+    var titleEl = links.filter(function(a){ return (a.getAttribute('href') || '').indexOf('/view/') !== -1 && (a.textContent || '').trim().length > 0; }).pop();
+    var magEl = row.querySelector('a[href^="magnet:?"]');
+    var torEl = row.querySelector('a[href*="/download/"][href$=".torrent"]');
+    return {
+      title: titleEl ? (titleEl.getAttribute('title') || titleEl.textContent.trim()) : 'Torrent',
+      magnet: magEl ? magEl.href : '',
+      torrent: torEl ? torEl.href : ''
+    };
+  }
   function notify() {
     var selected = [];
     table.querySelectorAll('tbody tr').forEach(function(row) {
       var cb = row.querySelector('input.nf-ms-cb');
       if (cb && cb.checked) {
-        var links = Array.from(row.querySelectorAll('td a'));
-        var titleEl = links.filter(function(a){ return (a.getAttribute('href') || '').indexOf('/view/') !== -1 && (a.textContent || '').trim().length > 0; }).pop();
-        var magEl = row.querySelector('a[href^="magnet:?"]');
-        var torEl = row.querySelector('a[href*="/download/"][href$=".torrent"]');
-        selected.push({
-          title: titleEl ? (titleEl.getAttribute('title') || titleEl.textContent.trim()) : 'Torrent',
-          magnet: magEl ? magEl.href : '',
-          torrent: torEl ? torEl.href : ''
-        });
+        selected.push(extractRowData(row));
       }
     });
     if (window.NyaaFlowBridge) window.NyaaFlowBridge.onMultiSelectUpdate(JSON.stringify(selected));
@@ -711,7 +1026,7 @@ private val INJECT_MULTISELECT_JS = """
   if (headRow && !headRow.querySelector('.nf-ms-cell')) {
     var th = document.createElement('th');
     th.className = 'nf-ms-cell text-center';
-    th.style.width = '32px';
+    th.style.width = '30px';
     var masterCb = document.createElement('input');
     masterCb.type = 'checkbox';
     masterCb.title = 'Select all on page';
@@ -726,18 +1041,37 @@ private val INJECT_MULTISELECT_JS = """
   }
 
   table.querySelectorAll('tbody tr').forEach(function(row) {
-    if (row.querySelector('.nf-ms-cell')) return;
-    var td = document.createElement('td');
-    td.className = 'nf-ms-cell text-center';
-    td.style.verticalAlign = 'middle';
-    var cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.className = 'nf-ms-cb';
-    cb.style.accentColor = '#D5EE64';
-    cb.style.transform = 'scale(1.25)';
-    cb.addEventListener('change', notify);
-    td.appendChild(cb);
-    row.insertBefore(td, row.firstChild);
+    if (!row.querySelector('.nf-ms-cell')) {
+      var td = document.createElement('td');
+      td.className = 'nf-ms-cell text-center';
+      td.style.verticalAlign = 'middle';
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'nf-ms-cb';
+      cb.style.accentColor = '#D5EE64';
+      cb.style.transform = 'scale(1.25)';
+      cb.addEventListener('change', notify);
+      td.appendChild(cb);
+      row.insertBefore(td, row.firstChild);
+    }
+    var linksCell = Array.prototype.slice.call(row.querySelectorAll('td')).filter(function(td) {
+      return td.querySelector('a[href^="magnet:?"], a[href*="/download/"]');
+    })[0];
+    if (linksCell && !linksCell.querySelector('.nf-quick-relay')) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nf-quick-relay';
+      btn.textContent = '⚡ Relay';
+      btn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var d = extractRowData(row);
+        if (window.NyaaFlowBridge && window.NyaaFlowBridge.onQuickRelay) {
+          window.NyaaFlowBridge.onQuickRelay(d.title, d.magnet, d.torrent);
+        }
+      });
+      linksCell.appendChild(btn);
+    }
   });
 })();
 """.trimIndent()

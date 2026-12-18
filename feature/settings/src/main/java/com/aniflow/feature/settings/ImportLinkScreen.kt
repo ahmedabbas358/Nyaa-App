@@ -2,6 +2,7 @@ package com.aniflow.feature.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +65,7 @@ import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
+import com.aniflow.core.ui.theme.DarkSurfaceVariant
 import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
 import com.aniflow.core.ui.theme.SoftLavender
@@ -160,6 +163,7 @@ fun ImportLinkScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .navigationBarsPadding()
                 .padding(AppSpacing.md)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
@@ -171,6 +175,41 @@ fun ImportLinkScreen(
                 badgeText = "${parsedEntries.size} PARSED",
                 accentColor = SoftLavender
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Links & InfoHashes",
+                    style = AppTypography.Caption,
+                    color = TextSecondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Surface(
+                    color = AcidLime,
+                    shape = AppShapes.pill,
+                    modifier = Modifier.clickable {
+                        val clipText = clipboardManager.getText()?.text
+                        if (!clipText.isNullOrBlank()) {
+                            linkInput = clipText.trim()
+                            Toast.makeText(context, "Pasted from clipboard", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Paste Clipboard", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = linkInput,
@@ -307,14 +346,15 @@ fun ImportLinkScreen(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AcidLime,
                         contentColor = InkOnAccent,
-                        disabledContainerColor = DarkCardBorder
+                        disabledContainerColor = DarkSurfaceVariant,
+                        disabledContentColor = TextSecondary
                     ),
                     shape = AppShapes.pill,
                     modifier = Modifier.weight(1.25f).height(52.dp)
                 ) {
-                    Icon(Icons.Default.Launch, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Relay All (${parsedEntries.size})", fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                    Text("Relay All (${parsedEntries.size})", fontWeight = FontWeight.ExtraBold)
                 }
 
                 Button(
@@ -332,14 +372,15 @@ fun ImportLinkScreen(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SoftLavender,
                         contentColor = InkOnAccent,
-                        disabledContainerColor = DarkCardBorder
+                        disabledContainerColor = DarkSurfaceVariant,
+                        disabledContentColor = TextSecondary
                     ),
                     shape = AppShapes.pill,
                     modifier = Modifier.weight(1f).height(52.dp)
                 ) {
-                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Stage (${parsedEntries.size})", fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                    Text("Stage (${parsedEntries.size})", fontWeight = FontWeight.ExtraBold)
                 }
             }
         }

@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -20,6 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Launch
@@ -94,6 +99,7 @@ fun AppShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = AniFlowTheme.colors
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     val isTopLevelRoute = mainBottomNavDestinations.any { dest ->
         currentRoute == dest.route.route ||
@@ -130,40 +136,55 @@ fun AppShell(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = colors.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             modifier = Modifier
                 .fillMaxSize()
                 .then(keyModifier)
-        ) { paddingValues ->
+        ) { _ ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(colors.background)
             ) {
                 val showStagedPill = stagedCount > 0 && currentRoute != ScreenRoute.Downloads.route
-                val bottomOverlayPadding = if (isTopLevelRoute) {
-                    if (showStagedPill) 140.dp else 94.dp
-                } else {
-                    paddingValues.calculateBottomPadding()
+                val isPortalRoute = currentRoute?.startsWith("nyaa_portal") == true
+                val bottomOverlayPadding = when {
+                    !isTopLevelRoute || isImeVisible -> 0.dp
+                    isPortalRoute -> 82.dp
+                    showStagedPill -> 134.dp
+                    else -> 84.dp
                 }
 
                 content(
                     Modifier
                         .fillMaxSize()
-                        .padding(
-                            top = paddingValues.calculateTopPadding(),
-                            bottom = bottomOverlayPadding
-                        )
+                        .padding(bottom = bottomOverlayPadding)
                 )
 
                 // Floating Staged Relay Pill + Floating White Capsule Bottom Dock
-                if (isTopLevelRoute) {
+                if (isTopLevelRoute && !isImeVisible) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(if (showStagedPill) 142.dp else 96.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        colors.background.copy(alpha = 0.88f),
+                                        colors.background
+                                    )
+                                )
+                            )
+                    )
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         AnimatedVisibility(visible = showStagedPill) {
                             StagedRelayPill(
@@ -178,7 +199,7 @@ fun AppShell(
                                         restoreState = true
                                     }
                                 },
-                                modifier = Modifier.padding(bottom = 10.dp)
+                                modifier = Modifier.padding(bottom = 8.dp)
                             )
                         }
 
@@ -196,6 +217,7 @@ fun AppShell(
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = colors.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             modifier = Modifier
                 .fillMaxSize()
                 .then(keyModifier)
@@ -268,43 +290,74 @@ private fun FloatingCapsuleBottomDock(
     Surface(
         color = DockContainer,
         shape = RoundedCornerShape(36.dp),
-        shadowElevation = 16.dp,
-        border = BorderStroke(1.dp, InkOnAccent.copy(alpha = 0.06f)),
+        shadowElevation = 18.dp,
+        border = BorderStroke(1.dp, InkOnAccent.copy(alpha = 0.08f)),
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
         ) {
             destinations.forEach { dest ->
                 val selected = currentRoute == dest.route.route ||
                     (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
                 val title = stringResource(dest.titleRes)
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) VibrantLavender else DockItemSurface)
-                        .clickable { onSelect(dest) }
-                        .semantics { contentDescription = title }
-                ) {
-                    Icon(
-                        imageVector = dest.icon,
-                        contentDescription = title,
-                        tint = if (selected) InkOnAccent else DockInactiveIcon,
-                        modifier = Modifier.size(22.dp)
-                    )
+                Box(contentAlignment = Alignment.TopEnd) {
+                    if (selected) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(VibrantLavender)
+                                .clickable { onSelect(dest) }
+                                .padding(horizontal = 13.dp)
+                                .semantics { contentDescription = title }
+                        ) {
+                            Icon(
+                                imageVector = dest.icon,
+                                contentDescription = title,
+                                tint = InkOnAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = title,
+                                color = InkOnAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(DockItemSurface)
+                                .clickable { onSelect(dest) }
+                                .semantics { contentDescription = title }
+                        ) {
+                            Icon(
+                                imageVector = dest.icon,
+                                contentDescription = title,
+                                tint = DockInactiveIcon,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
 
                     if (dest.route == ScreenRoute.Downloads && stagedCount > 0) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = (-2).dp, y = 2.dp)
-                                .size(17.dp)
+                                .offset(x = (-1).dp, y = (-1).dp)
+                                .size(16.dp)
                                 .clip(CircleShape)
                                 .background(AcidLime)
                         ) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -190,6 +191,7 @@ fun SettingsScreen(
     var qbitUrl by remember(brokerState.qbittorrentUrl) { mutableStateOf(brokerState.qbittorrentUrl) }
     var qbitUser by remember(brokerState.qbittorrentUsername) { mutableStateOf(brokerState.qbittorrentUsername) }
     var qbitPass by remember(brokerState.qbittorrentPassword) { mutableStateOf(brokerState.qbittorrentPassword) }
+    var serverVerifyResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
 
     val pinnedClientName = remember(brokerState.preferredClientPackage, installedClients) {
@@ -223,12 +225,13 @@ fun SettingsScreen(
                 start = AppSpacing.md,
                 end = AppSpacing.md,
                 top = AppSpacing.sm,
-                bottom = AppSpacing.xxxl
+                bottom = 48.dp
             ),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.lg),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .navigationBarsPadding()
         ) {
             // 1. Appearance & Web Portal
             item {
@@ -470,15 +473,21 @@ fun SettingsScreen(
                                         prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
                                         scope.launch {
                                             val snapshot = prefs.current
+                                            val results = mutableListOf<Pair<Boolean, String>>()
                                             if (snapshot.aria2RpcUrl.isNotBlank()) {
-                                                val res = RemoteServerRelay.pushToAria2(snapshot.aria2RpcUrl, snapshot.aria2RpcSecret, emptyList())
-                                                Toast.makeText(context, res.errorMessage ?: "Aria2 reachable", Toast.LENGTH_SHORT).show()
-                                            } else if (snapshot.qbittorrentUrl.isNotBlank()) {
-                                                val res = RemoteServerRelay.pushToQbittorrent(snapshot, emptyList())
-                                                Toast.makeText(context, res.errorMessage ?: "qBittorrent reachable", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                Toast.makeText(context, "Enter Aria2 or qBittorrent URL first", Toast.LENGTH_SHORT).show()
+                                                results.add(RemoteServerRelay.testAria2Connection(snapshot.aria2RpcUrl, snapshot.aria2RpcSecret))
                                             }
+                                            if (snapshot.qbittorrentUrl.isNotBlank()) {
+                                                results.add(RemoteServerRelay.testQbittorrentConnection(snapshot))
+                                            }
+                                            val summary = if (results.isEmpty()) {
+                                                false to "Enter Aria2 or qBittorrent URL first"
+                                            } else {
+                                                val allOk = results.all { it.first }
+                                                allOk to results.joinToString(" • ") { it.second }
+                                            }
+                                            serverVerifyResult = summary
+                                            Toast.makeText(context, summary.second, Toast.LENGTH_LONG).show()
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = SoftLavender, contentColor = InkOnAccent),
@@ -487,6 +496,15 @@ fun SettingsScreen(
                                 ) {
                                     Text("Verify URL", fontWeight = FontWeight.Bold, color = InkOnAccent)
                                 }
+                            }
+
+                            serverVerifyResult?.let { (ok, msg) ->
+                                Text(
+                                    text = msg,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (ok) com.aniflow.core.ui.theme.SuccessGreen else com.aniflow.core.ui.theme.ErrorRose
+                                )
                             }
                         }
                     }
@@ -530,7 +548,7 @@ fun SettingsScreen(
                             )
                             AniSettingRow(
                                 title = "About NyaaFlow",
-                                description = "Version 2.0.0 — Multi-Download Relay Broker",
+                                description = "Version 2.1.0 — Multi-Download Relay Broker",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )

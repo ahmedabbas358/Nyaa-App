@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.0] - 2026-12-18
+
+### Engineering Overhaul & UX Fixes
+- **Header & Floating Dock Ergonomics**: Eliminated double `statusBars` insets inside `AppShell`, auto-hid the floating dock when the soft keyboard is visible, added a smooth Obsidian bottom scrim, and upgraded the selected dock item into an expanded labelled Lavender capsule (`Home`, `Search`, `Nyaa`, `Relay`, `More`).
+- **Live Nyaa Portal Overhaul**: Added persistent Activity-scoped `NyaaWebViewPool` for instant tab switching without reload or black screens, eliminated white flashes via immediate `#0E0E11` surface + `onPageCommitVisible` dark CSS injection, fixed unreadable bright green/red Nyaa rows, introduced `Mobile Fit` responsive CSS wrapping + 1-tap `⚡ Relay` row buttons, and moved controls into a horizontally scrollable `LazyRow`.
+- **Reliable External Client & Remote Server Relay**: Prevented self-looping in Android's chooser (`EXTRA_EXCLUDE_COMPONENTS`), added explicit `grantUriPermission` + `ClipData` for multi-`.torrent` `ACTION_SEND_MULTIPLE`, added single-intent batch text relay for 1DM/ADM/FDM, expanded client detection (TorrDroid, FrostWire, PikPak, 1DM Lite), made `TorrentClientDispatchModal` vertically scrollable with `✓ Sent` item states, and added real `aria2.getVersion` / qBittorrent `/api/v2/app/version` checks.
+- **Search, Relay Hub & More Polish**: Defaulted Search to direct release cards with 1-tap `Relay` & `+ Stage` actions, skipped faux single-item season wrappers in `AnimeReleaseGrouper`, used dynamic mirror URLs, streamlined `MoreScreen`, and improved disabled button legibility in `ImportLinkScreen`.
+
+---
+
 ## [2.0.0] - 2026-12-18
 
 ### Added & Changed

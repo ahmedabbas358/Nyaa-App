@@ -14,14 +14,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -49,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -109,6 +112,7 @@ fun TorrentClientDispatchModal(
     var isWorking by remember { mutableStateOf(false) }
     var progressRatio by remember { mutableFloatStateOf(0f) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
+    val relayedIndices = remember(items) { mutableStateListOf<Int>() }
     val colors = AniFlowTheme.colors
 
     val torrentDispatchItems = if (torrentFallbackItems.isNotEmpty()) torrentFallbackItems else items
@@ -137,7 +141,9 @@ fun TorrentClientDispatchModal(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             // Bento Hero Header Card
             Surface(
@@ -305,40 +311,68 @@ fun TorrentClientDispatchModal(
 
             Spacer(Modifier.height(14.dp))
 
-            // Primary Launch Button
+            // Primary Launch Button (zero OS background-launch drops)
             val selectedApp = installedApps.find { it.packageName == selectedAppPackage }
+            val fallbackUrlMap = remember(torrentFallbackItems) { torrentFallbackItems.toMap() }
             Button(
                 enabled = !isWorking && items.isNotEmpty(),
                 onClick = {
                     if (items.size == 1) {
                         val (title, uri) = items.first()
+                        val explicitTorrent = fallbackUrlMap[title]
+                            ?: (!uri.startsWith("magnet:?", ignoreCase = true)).let { if (it) uri else null }
                         val launched = TorrentClientBridge.openInExternalTorrentClient(
                             context = context,
-                            magnetUri = if (uri.startsWith("magnet:?")) uri else null,
-                            torrentUrl = if (!uri.startsWith("magnet:?")) uri else null,
+                            magnetUri = if (uri.startsWith("magnet:?", ignoreCase = true)) uri else null,
+                            torrentUrl = explicitTorrent,
                             title = title,
                             targetPackage = selectedAppPackage
                         )
                         if (launched) {
+                            relayedIndices.add(0)
                             onRelayed(selectedApp?.displayName ?: "External Client", 1)
-                        }
-                        onDismiss()
-                    } else {
-                        isWorking = true
-                        statusBanner = "Dispatching ${items.size} items to ${selectedApp?.displayName ?: "downloader"}…"
-                        scope.launch {
-                            val okCount = TorrentClientBridge.dispatchBatchSequential(
-                                context = context,
-                                items = items,
-                                targetPackage = selectedAppPackage,
-                                delayMs = 650L
-                            ) { done, total, currentTitle, _ ->
-                                progressRatio = done.toFloat() / total.toFloat()
-                                statusBanner = "Relaying $done / $total: $currentTitle"
-                            }
-                            onRelayed(selectedApp?.displayName ?: "External Client", okCount)
-                            isWorking = false
                             onDismiss()
+                        } else {
+                            statusBanner = "No compatible client opened link — copied to clipboard."
+                        }
+                    } else if (hasHttpTorrents) {
+                        isWorking = true
+                        statusBanner = "Fetching & verifying ${torrentDispatchItems.size} .torrent files…"
+                        scope.launch {
+                            val (relayed, total) = TorrentClientBridge.dispatchBatchViaTorrentFiles(
+                                context = context,
+                                items = torrentDispatchItems,
+                                targetPackage = selectedAppPackage
+                            ) { done, count, currentTitle ->
+                                progressRatio = if (count > 0) done.toFloat() / count.toFloat() else 1f
+                                statusBanner = "Preparing $done / $count: $currentTitle"
+                            }
+                            isWorking = false
+                            if (relayed > 0) {
+                                for (i in items.indices) {
+                                    if (!relayedIndices.contains(i)) relayedIndices.add(i)
+                                }
+                                onRelayed(selectedApp?.displayName ?: "Verified .torrent Bundle", relayed)
+                                statusBanner = "Dispatched $relayed / $total verified .torrent files!"
+                            } else {
+                                statusBanner = "Could not fetch .torrent files — try single-item Send below or Batch Text."
+                            }
+                        }
+                    } else {
+                        val sent = TorrentClientBridge.dispatchBatchTextToDownloader(
+                            context = context,
+                            items = items,
+                            targetPackage = selectedAppPackage,
+                            batchTitle = batchTitle
+                        )
+                        if (sent) {
+                            for (i in items.indices) {
+                                if (!relayedIndices.contains(i)) relayedIndices.add(i)
+                            }
+                            onRelayed(selectedApp?.displayName ?: "External Client", items.size)
+                            statusBanner = "Sent ${items.size} enriched links to ${selectedApp?.displayName ?: "downloader"} (also copied to clipboard)."
+                        } else {
+                            statusBanner = "Copied ${items.size} enriched links to clipboard — or tap Send on each row below."
                         }
                     }
                 },
@@ -355,13 +389,16 @@ fun TorrentClientDispatchModal(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = when {
+                        selectedApp != null && items.size > 1 && hasHttpTorrents -> "Send ${torrentDispatchItems.size} .torrents to ${selectedApp.displayName}"
                         selectedApp != null && items.size > 1 -> "Send ${items.size} Links to ${selectedApp.displayName}"
                         selectedApp != null -> "Open in ${selectedApp.displayName}"
                         items.size > 1 -> "Relay All ${items.size} Releases"
                         else -> "Open in Torrent Client"
                     },
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -568,27 +605,26 @@ fun TorrentClientDispatchModal(
 
             if (items.size > 1) {
                 Text(
-                    text = "Included Releases (${items.size})",
+                    text = "Individual 1-Tap Relay (${items.size})",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.textSecondary
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
 
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(items) { (epTitle, epUri) ->
+                    items.forEachIndexed { idx, (epTitle, epUri) ->
+                        val wasSent = relayedIndices.contains(idx)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(colors.surface)
-                                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .border(1.dp, if (wasSent) SuccessGreen.copy(alpha = 0.55f) else colors.border, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -603,10 +639,10 @@ fun TorrentClientDispatchModal(
                             )
                             Spacer(Modifier.width(8.dp))
                             Surface(
-                                color = AcidLime.copy(alpha = 0.16f),
+                                color = if (wasSent) SuccessGreen.copy(alpha = 0.18f) else AcidLime.copy(alpha = 0.16f),
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.clickable {
-                                    if (epUri.startsWith("magnet:", ignoreCase = true)) {
+                                    val launched = if (epUri.startsWith("magnet:", ignoreCase = true)) {
                                         TorrentClientBridge.openMagnetInApp(
                                             context = context,
                                             magnetUri = epUri,
@@ -622,19 +658,23 @@ fun TorrentClientDispatchModal(
                                             title = epTitle
                                         )
                                     }
+                                    if (launched && !relayedIndices.contains(idx)) {
+                                        relayedIndices.add(idx)
+                                    }
                                 }
                             ) {
                                 Text(
-                                    text = "Send",
+                                    text = if (wasSent) "✓ Sent" else "Send",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = AcidLime,
+                                    color = if (wasSent) SuccessGreen else AcidLime,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
