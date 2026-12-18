@@ -3,12 +3,14 @@ package com.aniflow.navigation
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.aniflow.core.ui.R
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * Centrally defined Typed Route Model (Sections 145, 146, 158).
@@ -17,6 +19,16 @@ import com.aniflow.core.ui.R
 sealed class ScreenRoute(val route: String) {
     data object Home : ScreenRoute("home")
     data object Search : ScreenRoute("search")
+    data object NyaaPortal : ScreenRoute("nyaa_portal?url={url}") {
+        fun createRoute(url: String? = null): String {
+            return if (url.isNullOrBlank()) {
+                "nyaa_portal"
+            } else {
+                val encoded = URLEncoder.encode(url.trim(), StandardCharsets.UTF_8.name())
+                "nyaa_portal?url=$encoded"
+            }
+        }
+    }
     data object Downloads : ScreenRoute("downloads")
     data object Library : ScreenRoute("library")
     data object More : ScreenRoute("more")
@@ -96,7 +108,7 @@ data class BottomNavDestination(
 val mainBottomNavDestinations = listOf(
     BottomNavDestination(ScreenRoute.Home, R.string.nav_home, "Home", Icons.Default.Home),
     BottomNavDestination(ScreenRoute.Search, R.string.nav_search, "Search", Icons.Default.Search),
-    BottomNavDestination(ScreenRoute.Downloads, R.string.nav_downloads, "Downloads", Icons.Default.Download),
-    BottomNavDestination(ScreenRoute.Library, R.string.nav_library, "Library", Icons.Default.Folder),
+    BottomNavDestination(ScreenRoute.NyaaPortal, R.string.nav_portal, "Nyaa Live", Icons.Default.Public),
+    BottomNavDestination(ScreenRoute.Downloads, R.string.nav_downloads, "Relay", Icons.Default.Download),
     BottomNavDestination(ScreenRoute.More, R.string.nav_more, "More", Icons.Default.MoreHoriz)
 )

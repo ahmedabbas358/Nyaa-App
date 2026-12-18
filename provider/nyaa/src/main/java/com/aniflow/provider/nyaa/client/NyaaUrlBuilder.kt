@@ -78,7 +78,46 @@ class NyaaUrlBuilder(
      * Builds details view URL.
      */
     fun buildDetailsUrl(releaseId: String): String {
-        return "$base/view/${releaseId.trim()}"
+        val cleanId = releaseId.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+        return "$base/view/$cleanId"
+    }
+
+    /**
+     * Builds Nyaa `/user/<username>` search URL with full filter, category, query, sort, order, and page params.
+     */
+    fun buildUserSearchUrl(username: String, request: ProviderSearchRequest): String {
+        val encodedUser = URLEncoder.encode(username.trim(), StandardCharsets.UTF_8.name())
+            .replace("+", "%20")
+        val queryParams = mutableListOf<String>()
+
+        val filterCode = when (request.filters) {
+            ProviderSearchFilters.NoFilter -> "0"
+            ProviderSearchFilters.NoRemakes -> "1"
+            ProviderSearchFilters.TrustedOnly -> "2"
+        }
+        queryParams.add("f=$filterCode")
+
+        val nyaaCategory = NyaaCategory.fromProviderCategory(request.category)
+        queryParams.add("c=${nyaaCategory.code}")
+
+        if (request.query.isNotBlank()) {
+            val encodedQuery = URLEncoder.encode(request.query.trim(), StandardCharsets.UTF_8.name())
+            queryParams.add("q=$encodedQuery")
+        }
+
+        val sortCode = mapSortField(request.sort.field)
+        val orderCode = when (request.sort.direction) {
+            SortDirection.Ascending -> "asc"
+            SortDirection.Descending -> "desc"
+        }
+        queryParams.add("s=$sortCode")
+        queryParams.add("o=$orderCode")
+
+        if (request.page > 1) {
+            queryParams.add("p=${request.page}")
+        }
+
+        return "$base/user/$encodedUser?${queryParams.joinToString("&")}"
     }
 
     /**

@@ -125,6 +125,22 @@ object NyaaParserSupport {
         return cleaned.toLongOrNull()
     }
 
+    private val BRACKET_GROUP_REGEX = Regex("""^\[([^\]]+)]""")
+    private val BATCH_REGEX = Regex("""\b(batch|complete|season\s*\d+|01-\d{2,3}|1-\d{2,3}|vol\.?\s*\d+)\b""", RegexOption.IGNORE_CASE)
+    private val TECHNICAL_TAGS = setOf(
+        "1080p", "720p", "480p", "2160p", "4k", "hevc", "x264", "x265",
+        "av1", "aac", "flac", "opus", "bd", "web", "webrip", "bdrip"
+    )
+
+    fun extractReleaseGroup(title: String): String? {
+        return BRACKET_GROUP_REGEX.find(title.trim())?.groupValues?.getOrNull(1)?.trim()?.takeIf { tag ->
+            val lower = tag.lowercase()
+            TECHNICAL_TAGS.none { lower.contains(it) }
+        }
+    }
+
+    fun isBatchTitle(title: String): Boolean = BATCH_REGEX.containsMatchIn(title)
+
     data class MagnetParsedData(
         val infoHash: InfoHash,
         val displayName: String?,

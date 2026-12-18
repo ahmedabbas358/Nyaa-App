@@ -1,6 +1,6 @@
 package com.aniflow.feature.settings
 
-import androidx.compose.foundation.background
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,29 +10,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoMode
-import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PrivacyTip
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -44,13 +45,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,16 +60,22 @@ import androidx.lifecycle.viewModelScope
 import com.aniflow.core.ui.components.AniConfirmationDialog
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
+import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.ThemeMode
+import com.aniflow.core.ui.util.RemoteServerRelay
+import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.domain.enums.NetworkType
 import com.aniflow.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,10 +87,10 @@ data class SettingsUiState(
     val maxConcurrentDownloads: Int = 3,
     val maxSegmentsPerDownload: Int = 4,
     val networkRule: NetworkType = NetworkType.AnyNetwork,
-    val downloadDirectory: String = "Downloads/AniFlow",
+    val downloadDirectory: String = "Download/NyaaFlow",
     val libraryDirectory: String = "Movies/Anime",
-    val themeMode: String = "System",
-    val wifiOnly: Boolean = false,
+    val themeMode: String = "Dark",
+    val wifiOnly: Boolean = true,
     val autoPlayNext: Boolean = true,
     val defaultAudioLanguage: String = "Japanese",
     val defaultSubtitleLanguage: String = "English",
@@ -120,6 +127,11 @@ class SettingsViewModel(
                 _uiState.value = _uiState.value.copy(nyaaMirror = it)
             }
         }
+        viewModelScope.launch {
+            settingsRepository.observeThemeMode().collect {
+                _uiState.value = _uiState.value.copy(themeMode = it)
+            }
+        }
     }
 
     fun setMaxConcurrentDownloads(count: Int) {
@@ -145,12 +157,14 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: String) {
         _uiState.value = _uiState.value.copy(themeMode = mode)
+        viewModelScope.launch {
+            settingsRepository?.setThemeMode(mode)
+        }
     }
 }
 
 /**
- * Hierarchical SettingsScreen (Sections 84 to 96).
- * Follows Stripe/Notion style of structured, readable settings with clear grouping.
+ * Hierarchical SettingsScreen wired directly to persisted AppBrokerPreferences & SettingsRepository.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,7 +179,27 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val prefs = remember { AppBrokerPreferences.getInstance(context) }
+    val brokerState by prefs.state.collectAsState()
+    val installedClients = remember { TorrentClientBridge.getInstalledTorrentClients(context) }
+    val scope = rememberCoroutineScope()
+
+    var aria2Url by remember(brokerState.aria2RpcUrl) { mutableStateOf(brokerState.aria2RpcUrl) }
+    var aria2Secret by remember(brokerState.aria2RpcSecret) { mutableStateOf(brokerState.aria2RpcSecret) }
+    var qbitUrl by remember(brokerState.qbittorrentUrl) { mutableStateOf(brokerState.qbittorrentUrl) }
+    var qbitUser by remember(brokerState.qbittorrentUsername) { mutableStateOf(brokerState.qbittorrentUsername) }
+    var qbitPass by remember(brokerState.qbittorrentPassword) { mutableStateOf(brokerState.qbittorrentPassword) }
     var showResetDialog by remember { mutableStateOf(false) }
+
+    val pinnedClientName = remember(brokerState.preferredClientPackage, installedClients) {
+        if (brokerState.preferredClientPackage.isBlank()) {
+            "Ask Every Time"
+        } else {
+            installedClients.firstOrNull { it.packageName == brokerState.preferredClientPackage }?.displayName
+                ?: brokerState.preferredClientPackage
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -196,141 +230,41 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // 1. Appearance Settings (Section 85)
+            // 1. Appearance & Web Portal
             item {
                 Column {
-                    AniSectionHeader(title = "Appearance", subtitle = "Theme, accents, and visual display")
+                    AniSectionHeader(title = "Appearance & Live Portal", subtitle = "Obsidian Bento palette and embedded WebView")
                     Card(
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
+                        shape = RoundedCornerShape(22.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
                             AniSettingRow(
                                 title = "Theme Mode",
-                                description = "Select Light, Dark, or System surface theme",
-                                currentValue = state.themeMode,
+                                description = "Switch Dark Obsidian, Clean Light, or System",
+                                currentValue = brokerState.themeMode.name,
                                 icon = Icons.Default.Palette,
                                 onClick = {
-                                    val nextMode = when (state.themeMode) {
-                                        "System" -> "Dark"
-                                        "Dark" -> "Light"
-                                        else -> "System"
+                                    val next = when (brokerState.themeMode) {
+                                        ThemeMode.Dark -> ThemeMode.Light
+                                        ThemeMode.Light -> ThemeMode.System
+                                        ThemeMode.System -> ThemeMode.Dark
                                     }
-                                    viewModel.setThemeMode(nextMode)
+                                    prefs.setThemeMode(next)
+                                    viewModel.setThemeMode(next.name)
                                 }
                             )
                             AniSettingRow(
-                                title = "Accent Color",
-                                description = "AniFlow Indigo (Restrained #6366F1)",
-                                currentValue = "Indigo",
-                                icon = Icons.Default.Palette
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. Playback Settings (Section 86)
-            item {
-                Column {
-                    AniSectionHeader(title = "Playback", subtitle = "Media3 video player preferences")
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            AniSettingRow(
-                                title = "Auto-play Next Episode",
-                                description = "Automatically load next episode upon reaching 90% completion",
-                                icon = Icons.Default.PlayCircle,
+                                title = "Obsidian Skin on Live Nyaa Web",
+                                description = "Inject Matte Obsidian + Acid Lime CSS inside Nyaa Live Portal",
+                                icon = Icons.Default.DarkMode,
                                 trailingContent = {
                                     Switch(
-                                        checked = state.autoPlayNext,
-                                        onCheckedChange = { viewModel.setAutoPlayNext(it) },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = PrimaryIndigo)
-                                    )
-                                }
-                            )
-                            AniSettingRow(
-                                title = "Preferred Audio Language",
-                                description = "Default audio track prioritization",
-                                currentValue = state.defaultAudioLanguage,
-                                icon = Icons.Default.PlayCircle
-                            )
-                            AniSettingRow(
-                                title = "Preferred Subtitle Language",
-                                description = "Default subtitle track prioritization",
-                                currentValue = state.defaultSubtitleLanguage,
-                                icon = Icons.Default.PlayCircle
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. Download Engine & Bandwidth (Sections 87, 88)
-            item {
-                Column {
-                    AniSectionHeader(title = "Downloads & Engine", subtitle = "Concurrency limits and bandwidth rules")
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(AppSpacing.md)) {
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("Max Concurrent Tasks", style = AppTypography.Body, color = TextPrimary)
-                                Text("${state.maxConcurrentDownloads}", style = AppTypography.numericSpeed, color = PrimaryIndigo)
-                            }
-                            Slider(
-                                value = state.maxConcurrentDownloads.toFloat(),
-                                onValueChange = { viewModel.setMaxConcurrentDownloads(it.toInt()) },
-                                valueRange = 1f..6f,
-                                steps = 4,
-                                colors = SliderDefaults.colors(thumbColor = PrimaryIndigo, activeTrackColor = PrimaryIndigo)
-                            )
-                            Spacer(modifier = Modifier.height(AppSpacing.xs))
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("HTTP Segments per task", style = AppTypography.BodySmall, color = TextMuted)
-                                Text("${state.maxSegmentsPerDownload}", style = AppTypography.Metadata, color = TextPrimary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. Network Policy (Section 89)
-            item {
-                Column {
-                    AniSectionHeader(title = "Network Policies", subtitle = "Metered connection and data limits")
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            AniSettingRow(
-                                title = "Wi-Fi Only",
-                                description = "Pause all background downloads when on cellular data",
-                                icon = Icons.Default.Wifi,
-                                trailingContent = {
-                                    Switch(
-                                        checked = state.wifiOnly,
-                                        onCheckedChange = { viewModel.setWifiOnly(it) },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = PrimaryIndigo)
+                                        checked = brokerState.webPortalDarkCss,
+                                        onCheckedChange = { prefs.setWebPortalDarkCss(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = AcidLime)
                                     )
                                 }
                             )
@@ -339,44 +273,109 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. Nyaa Provider & Mirror Domain (Censorship / ISP Block Bypass)
+            // 2. Multi-Download External Relay Broker
+            item {
+                Column {
+                    AniSectionHeader(title = "External Relay Target", subtitle = "Default downloader for single & batch dispatch")
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        shape = RoundedCornerShape(22.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            AniSettingRow(
+                                title = "Pinned Downloader App",
+                                description = "${installedClients.size} compatible torrent/download apps detected",
+                                currentValue = pinnedClientName,
+                                icon = Icons.Default.Launch,
+                                onClick = {
+                                    val packages = listOf("") + installedClients.map { it.packageName }
+                                    val idx = packages.indexOf(brokerState.preferredClientPackage).coerceAtLeast(0)
+                                    val nextPkg = packages[(idx + 1) % packages.size]
+                                    prefs.setPreferredClientPackage(nextPkg)
+                                }
+                            )
+                            Column(modifier = Modifier.padding(AppSpacing.md)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Parallel .torrent Verify Concurrency", style = AppTypography.BodySmall, color = TextPrimary)
+                                    Text("${brokerState.maxConcurrentRelays}", style = AppTypography.numericSpeed, color = AcidLime)
+                                }
+                                Slider(
+                                    value = brokerState.maxConcurrentRelays.toFloat(),
+                                    onValueChange = {
+                                        val count = it.toInt().coerceIn(1, 6)
+                                        prefs.setMaxConcurrentRelays(count)
+                                        viewModel.setMaxConcurrentDownloads(count)
+                                    },
+                                    valueRange = 1f..6f,
+                                    steps = 4,
+                                    colors = SliderDefaults.colors(thumbColor = AcidLime, activeTrackColor = AcidLime)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Nyaa Provider & Mirror Domain
             item {
                 Column {
                     AniSectionHeader(
                         title = "Nyaa Provider & Mirrors",
-                        subtitle = "Bypass ISP blocks and select active domain"
+                        subtitle = "Active mirror & Anti-Censorship DNS-over-HTTPS"
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
+                        shape = RoundedCornerShape(22.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
                             AniSettingRow(
                                 title = "Active Nyaa Mirror",
-                                description = "Switch domain if nyaa.si is blocked in your country",
-                                currentValue = when (state.nyaaMirror) {
-                                    "https://nyaa.si/" -> "Nyaa.si (Official)"
-                                    "https://nyaa.land/" -> "Nyaa.land (Fast Mirror)"
-                                    "https://nyaa.net/" -> "Nyaa.net (Alternative)"
-                                    "https://nyaa.iss.one/" -> "Nyaa.iss.one (Cloudflare/Proxy)"
-                                    else -> state.nyaaMirror
+                                description = "Tap to cycle through official and mirror domains",
+                                currentValue = when (brokerState.nyaaMirrorUrl) {
+                                    "https://nyaa.si/" -> "nyaa.si (Official)"
+                                    "https://nyaa.land/" -> "nyaa.land (Mirror)"
+                                    "https://nyaa.net/" -> "nyaa.net (Alt)"
+                                    "https://nyaa.iss.one/" -> "nyaa.iss.one (Proxy)"
+                                    else -> brokerState.nyaaMirrorUrl
                                 },
-                                icon = Icons.Default.Tune,
+                                icon = Icons.Default.Public,
                                 onClick = {
-                                    val nextMirror = when (state.nyaaMirror) {
+                                    val nextMirror = when (brokerState.nyaaMirrorUrl) {
                                         "https://nyaa.si/" -> "https://nyaa.land/"
                                         "https://nyaa.land/" -> "https://nyaa.net/"
                                         "https://nyaa.net/" -> "https://nyaa.iss.one/"
                                         else -> "https://nyaa.si/"
                                     }
+                                    prefs.setNyaaMirror(nextMirror)
                                     viewModel.setNyaaMirror(nextMirror)
                                 }
                             )
                             AniSettingRow(
+                                title = "Wi-Fi Only Background Sync",
+                                description = "Restrict background Nyaa polling to unmetered Wi-Fi",
+                                icon = Icons.Default.Wifi,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.wifiOnlySync,
+                                        onCheckedChange = {
+                                            prefs.setWifiOnlySync(it)
+                                            viewModel.setWifiOnly(it)
+                                        },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = AcidLime)
+                                    )
+                                }
+                            )
+                            AniSettingRow(
                                 title = "Anti-Censorship DNS (DoH)",
-                                description = "Cloudflare (1.1.1.1) and Google DoH are active automatically",
+                                description = "Cloudflare & Google DoH active automatically",
                                 currentValue = "Active",
                                 icon = Icons.Default.PrivacyTip
                             )
@@ -385,44 +384,153 @@ fun SettingsScreen(
                 }
             }
 
-            // 5. System Shortcuts
+            // 4. Remote Relay Servers (Aria2 JSON-RPC & qBittorrent WebUI)
             item {
                 Column {
-                    AniSectionHeader(title = "Subsystems & Diagnostics", subtitle = "Direct configuration entry points")
+                    AniSectionHeader(
+                        title = "Remote NAS / PC Relay Servers",
+                        subtitle = "Push single or batch torrents directly to Aria2 or qBittorrent"
+                    )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
+                        shape = RoundedCornerShape(22.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Dns, contentDescription = null, tint = SoftLavender)
+                                Spacer(Modifier.padding(horizontal = 4.dp))
+                                Text("Aria2 JSON-RPC", fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 14.sp)
+                            }
+                            OutlinedTextField(
+                                value = aria2Url,
+                                onValueChange = { aria2Url = it },
+                                label = { Text("RPC Endpoint (e.g. http://192.168.1.50:6800/jsonrpc)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = aria2Secret,
+                                onValueChange = { aria2Secret = it },
+                                label = { Text("RPC Secret Token (Optional)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(Modifier.height(6.dp))
+                            Text("qBittorrent WebUI v2", fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 14.sp)
+                            OutlinedTextField(
+                                value = qbitUrl,
+                                onValueChange = { qbitUrl = it },
+                                label = { Text("WebUI Base URL (e.g. http://192.168.1.50:8080)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = qbitUser,
+                                    onValueChange = { qbitUser = it },
+                                    label = { Text("Username") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = qbitPass,
+                                    onValueChange = { qbitPass = it },
+                                    label = { Text("Password") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = {
+                                        prefs.setAria2Config(aria2Url, aria2Secret)
+                                        prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
+                                        Toast.makeText(context, "Saved Aria2 & qBittorrent settings", Toast.LENGTH_SHORT).show()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AcidLime, contentColor = InkOnAccent),
+                                    shape = AppShapes.pill,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Save Servers", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                }
+
+                                Button(
+                                    onClick = {
+                                        prefs.setAria2Config(aria2Url, aria2Secret)
+                                        prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
+                                        scope.launch {
+                                            val snapshot = prefs.current
+                                            if (snapshot.aria2RpcUrl.isNotBlank()) {
+                                                val res = RemoteServerRelay.pushToAria2(snapshot.aria2RpcUrl, snapshot.aria2RpcSecret, emptyList())
+                                                Toast.makeText(context, res.errorMessage ?: "Aria2 reachable", Toast.LENGTH_SHORT).show()
+                                            } else if (snapshot.qbittorrentUrl.isNotBlank()) {
+                                                val res = RemoteServerRelay.pushToQbittorrent(snapshot, emptyList())
+                                                Toast.makeText(context, res.errorMessage ?: "qBittorrent reachable", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "Enter Aria2 or qBittorrent URL first", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = SoftLavender, contentColor = InkOnAccent),
+                                    shape = AppShapes.pill,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Verify URL", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Subsystems & Info
+            item {
+                Column {
+                    AniSectionHeader(title = "Subsystems & Diagnostics", subtitle = "Profiles, automation, and NyaaFlow info")
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        shape = RoundedCornerShape(22.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
                             AniSettingRow(
                                 title = "Quality Profiles",
-                                description = "Configure audio, codec, and resolution preference matrices",
+                                description = "Resolution, codec, and language preferences",
                                 icon = Icons.Default.Tune,
                                 onClick = onNavigateToProfiles
                             )
                             AniSettingRow(
                                 title = "Automation Rules",
-                                description = "Conditional triggers and safety threshold controls",
+                                description = "Conditional triggers for staging Nyaa updates",
                                 icon = Icons.Default.AutoMode,
                                 onClick = onNavigateToAutomation
                             )
                             AniSettingRow(
-                                title = "Storage Disks",
-                                description = "Manage root paths and low space preservation thresholds",
+                                title = "Storage Locations",
+                                description = "Export & .torrent download paths",
                                 icon = Icons.Default.Storage,
                                 onClick = onNavigateToStorage
                             )
                             AniSettingRow(
                                 title = "System Diagnostics",
-                                description = "Real-time health audits and engine telemetry export",
+                                description = "Provider health and network checks",
                                 icon = Icons.Default.Healing,
                                 onClick = onNavigateToDiagnostics
                             )
                             AniSettingRow(
-                                title = "About AniFlow",
-                                description = "Version details, open source notices, and architecture",
+                                title = "About NyaaFlow",
+                                description = "Version 2.0.0 — Multi-Download Relay Broker",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )
@@ -435,10 +543,9 @@ fun SettingsScreen(
 
     if (showResetDialog) {
         AniConfirmationDialog(
-            title = "Reset All Settings?",
-            message = "This will restore default concurrency, network policies, and playback preferences.",
-            impactWarning = "Active downloads and saved profiles will not be deleted.",
-            confirmText = "Reset Settings",
+            title = "Reset Settings?",
+            message = "Restores default broker and mirror settings.",
+            confirmText = "Reset",
             isDestructive = true,
             onConfirm = { showResetDialog = false },
             onDismiss = { showResetDialog = false }

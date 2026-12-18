@@ -1,6 +1,11 @@
 package com.aniflow.di
 
+import android.content.Context
 import com.aniflow.core.database.dao.AnimeDao
+import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.provider.nyaa.config.NyaaProviderConfig
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.map
 import com.aniflow.core.database.dao.CollectionDao
 import com.aniflow.core.database.dao.DownloadFileDao
 import com.aniflow.core.database.dao.DownloadTaskDao
@@ -50,8 +55,12 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideReleaseRepository(releaseDao: ReleaseDao): ReleaseRepository =
-        ReleaseRepositoryImpl(releaseDao)
+    fun provideReleaseRepository(
+        releaseDao: ReleaseDao,
+        uploaderDao: UploaderDao,
+        releaseGroupDao: ReleaseGroupDao
+    ): ReleaseRepository =
+        ReleaseRepositoryImpl(releaseDao, uploaderDao, releaseGroupDao)
 
     @Provides
     @Singleton
@@ -90,9 +99,10 @@ object RepositoryModule {
     @Singleton
     fun provideDownloadRepository(
         taskDao: DownloadTaskDao,
-        fileDao: DownloadFileDao
+        fileDao: DownloadFileDao,
+        releaseDao: ReleaseDao
     ): DownloadRepository =
-        DownloadRepositoryImpl(taskDao, fileDao)
+        DownloadRepositoryImpl(taskDao, fileDao, releaseDao)
 
     @Provides
     @Singleton
@@ -145,20 +155,45 @@ object RepositoryModule {
 
     @Provides
     @Singleton
-    fun provideSettingsRepository(): com.aniflow.domain.repository.SettingsRepository =
-        object : com.aniflow.domain.repository.SettingsRepository {
-            private val maxConcurrent = kotlinx.coroutines.flow.MutableStateFlow(3)
-            private val downloadDir = kotlinx.coroutines.flow.MutableStateFlow("Downloads/AniFlow")
-            private val nyaaMirror = kotlinx.coroutines.flow.MutableStateFlow("https://nyaa.si/")
+    fun provideSettingsRepository(
+        @ApplicationContext context: Context,
+        nyaaConfig: NyaaProviderConfig
+    ): com.aniflow.domain.repository.SettingsRepository {
+        val prefs = AppBrokerPreferences.getInstance(context)
+        return object : com.aniflow.domain.repository.SettingsRepository {
+            override fun observeMaxConcurrentDownloads(): kotlinx.coroutines.flow.Flow<Int> =
+                prefs.state.map { it.maxConcurrentRelays }
 
-            override fun observeMaxConcurrentDownloads(): kotlinx.coroutines.flow.Flow<Int> = maxConcurrent
-            override fun observeDownloadDirectory(): kotlinx.coroutines.flow.Flow<String> = downloadDir
+            override fun observeDownloadDirectory(): kotlinx.coroutines.flow.Flow<String> =
+                prefs.state.map { it.downloadDirectory }
+
             override suspend fun setMaxConcurrentDownloads(count: Int) {
-                maxConcurrent.value = count
+                prefs.setMaxConcurrentRelays(count)
             }
-            override fun observeNyaaMirror(): kotlinx.coroutines.flow.Flow<String> = nyaaMirror
+
+            override fun observeNyaaMirror(): kotlinx.coroutines.flow.Flow<String> =
+                prefs.state.map { it.nyaaMirrorUrl }
+
             override suspend fun setNyaaMirror(url: String) {
-                nyaaMirror.value = url
+                prefs.setNyaaMirror(url)
+                runCatching { nyaaConfig.setMirror(prefs.current.nyaaMirrorUrl) }
+            }
+
+            override fun observeThemeMode(): kotlinx.coroutines.flow.Flow<String> =
+                prefs.state.map { it.themeMode.name }
+
+            override suspend fun setThemeMode(mode: String) {
+                val parsed = runCatching { com.aniflow.core.ui.theme.ThemeMode.valueOf(mode) }
+                    .getOrDefault(com.aniflow.core.ui.theme.ThemeMode.Dark)
+                prefs.setThemeMode(parsed)
+            }
+
+            override fun observeDefaultClientPackage(): kotlinx.coroutines.flow.Flow<String?> =
+                prefs.state.map { it.preferredClientPackage.takeIf { pkg -> pkg.isNotBlank() } }
+
+            override suspend fun setDefaultClientPackage(packageName: String?) {
+                prefs.setPreferredClientPackage(packageName.orEmpty())
             }
         }
+    }
 }

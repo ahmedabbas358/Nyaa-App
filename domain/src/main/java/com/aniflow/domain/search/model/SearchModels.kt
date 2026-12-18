@@ -250,7 +250,13 @@ sealed interface SearchResultItem {
         val isBatch: Boolean = false,
         val isDownloaded: Boolean = false,
         val isDownloading: Boolean = false,
-        val isKnownSeen: Boolean = false
+        val isKnownSeen: Boolean = false,
+        val isTrusted: Boolean = false,
+        val isRemake: Boolean = false,
+        val categoryName: String? = null,
+        val commentsCount: Int = 0,
+        val downloadsCount: Long = 0L,
+        val publishedAtLabel: String = ""
     ) : SearchResultItem
 
     data class UploaderResult(

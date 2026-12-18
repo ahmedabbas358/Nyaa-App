@@ -1,0 +1,161 @@
+package com.aniflow.core.ui.settings
+
+import android.content.Context
+import com.aniflow.core.ui.theme.ThemeMode
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Snapshot of persisted broker, mirror, appearance, and self-hosted server settings.
+ */
+data class BrokerSettingsSnapshot(
+    val themeMode: ThemeMode = ThemeMode.Dark,
+    val nyaaMirrorUrl: String = "https://nyaa.si/",
+    val maxConcurrentRelays: Int = 3,
+    val downloadDirectory: String = "Download/NyaaFlow",
+    val preferredClientPackage: String = "",
+    val autoSyncIntervalSeconds: Long = 120L,
+    val wifiOnlySync: Boolean = true,
+    val webPortalDarkCss: Boolean = true,
+    val aria2RpcUrl: String = "",
+    val aria2RpcSecret: String = "",
+    val qbittorrentUrl: String = "",
+    val qbittorrentUsername: String = "",
+    val qbittorrentPassword: String = ""
+)
+
+/**
+ * Thread-safe SharedPreferences-backed store shared across DI, UI screens, and WebView portal.
+ */
+class AppBrokerPreferences private constructor(context: Context) {
+
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(loadSnapshot())
+    val state: StateFlow<BrokerSettingsSnapshot> = _state.asStateFlow()
+
+    val current: BrokerSettingsSnapshot
+        get() = _state.value
+
+    private fun loadSnapshot(): BrokerSettingsSnapshot {
+        val themeStr = prefs.getString(KEY_THEME_MODE, ThemeMode.Dark.name) ?: ThemeMode.Dark.name
+        val theme = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.Dark)
+        val mirror = normalizeMirror(prefs.getString(KEY_NYAA_MIRROR, "https://nyaa.si/") ?: "https://nyaa.si/")
+        return BrokerSettingsSnapshot(
+            themeMode = theme,
+            nyaaMirrorUrl = mirror,
+            maxConcurrentRelays = prefs.getInt(KEY_MAX_CONCURRENT, 3).coerceIn(1, 10),
+            downloadDirectory = prefs.getString(KEY_DOWNLOAD_DIR, "Download/NyaaFlow") ?: "Download/NyaaFlow",
+            preferredClientPackage = prefs.getString(KEY_PREFERRED_CLIENT, "") ?: "",
+            autoSyncIntervalSeconds = prefs.getLong(KEY_SYNC_INTERVAL_SEC, 120L).coerceAtLeast(30L),
+            wifiOnlySync = prefs.getBoolean(KEY_WIFI_ONLY, true),
+            webPortalDarkCss = prefs.getBoolean(KEY_WEB_DARK_CSS, true),
+            aria2RpcUrl = prefs.getString(KEY_ARIA2_URL, "") ?: "",
+            aria2RpcSecret = prefs.getString(KEY_ARIA2_SECRET, "") ?: "",
+            qbittorrentUrl = prefs.getString(KEY_QBIT_URL, "") ?: "",
+            qbittorrentUsername = prefs.getString(KEY_QBIT_USER, "") ?: "",
+            qbittorrentPassword = prefs.getString(KEY_QBIT_PASS, "") ?: ""
+        )
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        _state.value = _state.value.copy(themeMode = mode)
+    }
+
+    fun setNyaaMirror(url: String) {
+        val normalized = normalizeMirror(url)
+        prefs.edit().putString(KEY_NYAA_MIRROR, normalized).apply()
+        _state.value = _state.value.copy(nyaaMirrorUrl = normalized)
+    }
+
+    fun setMaxConcurrentRelays(count: Int) {
+        val clamped = count.coerceIn(1, 10)
+        prefs.edit().putInt(KEY_MAX_CONCURRENT, clamped).apply()
+        _state.value = _state.value.copy(maxConcurrentRelays = clamped)
+    }
+
+    fun setDownloadDirectory(path: String) {
+        val cleaned = path.trim().ifBlank { "Download/NyaaFlow" }
+        prefs.edit().putString(KEY_DOWNLOAD_DIR, cleaned).apply()
+        _state.value = _state.value.copy(downloadDirectory = cleaned)
+    }
+
+    fun setPreferredClientPackage(packageName: String) {
+        val cleaned = packageName.trim()
+        prefs.edit().putString(KEY_PREFERRED_CLIENT, cleaned).apply()
+        _state.value = _state.value.copy(preferredClientPackage = cleaned)
+    }
+
+    fun setAutoSyncIntervalSeconds(seconds: Long) {
+        val clamped = seconds.coerceAtLeast(30L)
+        prefs.edit().putLong(KEY_SYNC_INTERVAL_SEC, clamped).apply()
+        _state.value = _state.value.copy(autoSyncIntervalSeconds = clamped)
+    }
+
+    fun setWifiOnlySync(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WIFI_ONLY, enabled).apply()
+        _state.value = _state.value.copy(wifiOnlySync = enabled)
+    }
+
+    fun setWebPortalDarkCss(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WEB_DARK_CSS, enabled).apply()
+        _state.value = _state.value.copy(webPortalDarkCss = enabled)
+    }
+
+    fun setAria2Config(rpcUrl: String, secret: String) {
+        val cleanUrl = rpcUrl.trim()
+        val cleanSecret = secret.trim()
+        prefs.edit()
+            .putString(KEY_ARIA2_URL, cleanUrl)
+            .putString(KEY_ARIA2_SECRET, cleanSecret)
+            .apply()
+        _state.value = _state.value.copy(aria2RpcUrl = cleanUrl, aria2RpcSecret = cleanSecret)
+    }
+
+    fun setQbittorrentConfig(baseUrl: String, username: String, password: String) {
+        val cleanUrl = baseUrl.trim().trimEnd('/')
+        prefs.edit()
+            .putString(KEY_QBIT_URL, cleanUrl)
+            .putString(KEY_QBIT_USER, username.trim())
+            .putString(KEY_QBIT_PASS, password)
+            .apply()
+        _state.value = _state.value.copy(
+            qbittorrentUrl = cleanUrl,
+            qbittorrentUsername = username.trim(),
+            qbittorrentPassword = password
+        )
+    }
+
+    private fun normalizeMirror(raw: String): String {
+        val trimmed = raw.trim().ifBlank { "https://nyaa.si/" }
+        val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "https://$trimmed"
+        return if (withScheme.endsWith("/")) withScheme else "$withScheme/"
+    }
+
+    companion object {
+        private const val PREFS_NAME = "nyaaflow_broker_prefs"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_NYAA_MIRROR = "nyaa_mirror"
+        private const val KEY_MAX_CONCURRENT = "max_concurrent"
+        private const val KEY_DOWNLOAD_DIR = "download_dir"
+        private const val KEY_PREFERRED_CLIENT = "preferred_client_pkg"
+        private const val KEY_SYNC_INTERVAL_SEC = "sync_interval_sec"
+        private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_WEB_DARK_CSS = "web_dark_css"
+        private const val KEY_ARIA2_URL = "aria2_url"
+        private const val KEY_ARIA2_SECRET = "aria2_secret"
+        private const val KEY_QBIT_URL = "qbit_url"
+        private const val KEY_QBIT_USER = "qbit_user"
+        private const val KEY_QBIT_PASS = "qbit_pass"
+
+        @Volatile
+        private var instance: AppBrokerPreferences? = null
+
+        fun getInstance(context: Context): AppBrokerPreferences {
+            return instance ?: synchronized(this) {
+                instance ?: AppBrokerPreferences(context).also { instance = it }
+            }
+        }
+    }
+}

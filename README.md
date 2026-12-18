@@ -1,10 +1,14 @@
 <p align="center">
-  <img src="art/aniflow_brand_logo.png" alt="AniFlow Banner" width="100%" />
+  <img src="docs/images/banner.png" alt="NyaaFlow Banner" width="100%" />
 </p>
 
-# AniFlow
+<p align="center">
+  <img src="docs/images/app-icon.png" alt="NyaaFlow Icon" width="88" />
+</p>
 
-> **Advanced Anime Discovery, Release Intelligence, Download Management, Library, Playback, Automation & Media Organization for Android.**
+# NyaaFlow (v2.0.0)
+
+> **High-Craft Nyaa.si Browser, Interactive Live Portal & Multi-Download External Relay Broker for Android.**
 
 [![CI](https://github.com/ahmedabbas358/Nyaa-App/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmedabbas358/Nyaa-App/actions/workflows/ci.yml)
 [![Release](https://github.com/ahmedabbas358/Nyaa-App/actions/workflows/release.yml/badge.svg)](https://github.com/ahmedabbas358/Nyaa-App/actions/workflows/release.yml)
@@ -17,71 +21,27 @@
 
 ---
 
-## 🌟 Overview
+## Overview
 
-**AniFlow** is an Android-native media platform designed for anime discovery, release intelligence, multi-connection download management, and private offline library playback.
+**NyaaFlow** brings the full power of **nyaa.si** (and mirror failover domains) into an **Obsidian + Electric Acid Lime + Soft Lavender Bento** Android experience — paired with a true **Multi-Download External Relay Broker**.
 
-The user interface combines:
-* **Apple App Store**: Editorial media presentation, 2:3 posters, 16:9 thumbnails, and restrained typography.
-* **YouTube**: Frictionless content browsing, carousels, scrubbing, and familiar playback controls.
-* **Telegram**: Compact, high-density metadata rows and fast contextual action sheets.
-* **Linear**: Restrained color tokens, keyboard shortcuts (`Ctrl + K`), and clean hierarchy.
-* **Notion & Stripe**: Structured settings grouping and transparent system diagnostics.
+Instead of bloating your phone with a heavy internal P2P daemon, NyaaFlow lets you discover, group episodes, inspect `.torrent` file trees, deduplicate batches, and relay **single releases or 100+ selected links cleanly** to your favorite external downloader or self-hosted server:
 
-```text
-Discovery & Search (Nyaa Provider)
-        ↓
-Title Intelligence & Semantic Tagging (Resolution, Codec, Audio, Subs)
-        ↓
-Hierarchical Grouping (Anime → Season → Episode Mapping)
-        ↓
-Profile-Driven Quality Selection (Balanced, High Quality, Small Size, Archive, Custom)
-        ↓
-Safety Gate (Pre-flight Disk Check, Reserve Protection & Conflict Policy)
-        ↓
-Download Orchestration (Persistent Queue → Multi-Segment HTTP & Torrent Engines)
-        ↓
-Verification & Atomic Storage Organization (.part staging → SAF Destination)
-        ↓
-Library Indexing & Local Media3 Playback (Watch Progress, Up Next, Subtitle Styling)
-        ↓
-Autonomous Monitoring (Rules, Triggers & Background Execution History)
-```
+* **Android Torrent & Download Apps**: 1DM / 1DM+, ADM, FDM, Flud, LibreTorrent, BiglyBT, μTorrent, Aria2App
+* **Verified Multi-`.torrent` Bundles**: Pure Kotlin bencode verification (`TorrentMetadataParser`) rejecting DDoS-Guard HTML pages + `ACTION_SEND_MULTIPLE` handoff
+* **Self-Hosted Remote Servers**: Direct **Aria2 JSON-RPC** (`system.multicall`) & **qBittorrent WebUI v2** batch relay
+* **Live Interactive Nyaa Web Portal**: Full cookie-synced WebView (`NyaaSessionCookieStore`) with Obsidian skin CSS, mirror switcher, and JS-injected checkboxes directly on `nyaa.si` search tables
 
 ---
 
-## 📸 Screenshots
+## Key Capabilities
 
-| Home & Discover | Universal Search | Download Manager |
-| :---: | :---: | :---: |
-| ![Home](docs/images/home.png) | ![Search](docs/images/search.png) | ![Downloads](docs/images/downloads.png) |
-
-| Media Player | Quality Profiles | Rule Automation |
-| :---: | :---: | :---: |
-| ![Player](docs/images/player.png) | ![Profiles](docs/images/profiles.png) | ![Rules](docs/images/rules.png) |
-
-*(Place screenshots under `docs/images/`)*
-
----
-
-## 🚀 Key Capabilities
-
-### Implemented
-- [x] **Universal & Local Search**: Integrated search coordinator uniting local FTS with provider queries, real-time entity suggestions, filter chips, and AST query builder.
-- [x] **Release Intelligence**: Rule-based parser resolving anime title, season, episode, resolution (1080p, 720p, 4K), codec (HEVC, AV1, H.264), audio, subtitles, and release group with confidence scoring.
-- [x] **Release Comparison**: Fact-based side-by-side comparison matrix of video, audio, seeds, peers, and file sizes.
-- [x] **Professional Download Manager**: 6-tab monitoring dashboard (`Overview`, `Files`, `Connections`, `Speed Limits`, `Metadata`, `Logs`), multi-segment HTTP chunking, torrent swarm tracking, and persistent queue state.
-- [x] **Local-First Library**: Media categories (`All`, `Anime`, `Movies`, `Continue`, `Upgrades`, `Duplicates`, `Unidentified`), duplicate resolution, and manual file mapping.
-- [x] **Media3 Video Player**: Gestures for seek and scrubbing, subtitle styling presets (size, color, background, outline), audio track picker, and auto-next episode prompt.
-- [x] **Quality Profiles & Preferences**: 5 preset templates (`Balanced`, `High Quality`, `Small Size`, `Archive`, `Mobile`) with granular hard/soft preference controls.
-- [x] **Automation & Visual Rule Builder**: Conditional `WHEN / IF / THEN` execution engine, dry-run simulation with checkmarks, and global automation kill-switch.
-- [x] **Storage & Safety**: Scoped Storage & Storage Access Framework (SAF) integration with atomic `.part` file moves and low-space auto-pause threshold.
-- [x] **Responsive & Accessible**: Dynamic adaptation for Compact Phones (<600dp) and Expanded Tablets (≥600dp) with Navigation Rail, physical keyboard shortcut (`Ctrl + K`), and full Arabic RTL layout mirroring.
-
-### In Progress / Roadmap
-- [ ] Direct tracker scraping metrics optimization
-- [ ] External subtitle file side-loading (`.srt` / `.ass` importer)
-- [ ] Network-attached storage (SMB / WebDAV) integration
+- [x] **Full Nyaa.si Discovery & Filters**: All categories (`0_0`–`6_0`), trust filters (`No Filter`, `No Remakes`, `Trusted Only`), sorting (`Date`, `Seeders`, `Completed`, `Size` + Asc/Desc), `/user/<uploader>` browsing, and pagination.
+- [x] **Live Release Details & File Tree**: Enriched scraping for release descriptions, info links, InfoHash copy, `.torrent-file-list` tree, on-demand `.torrent` bencode inspection, and `#comments`.
+- [x] **Smart Season Grouping & Batch Sheet**: Groups multi-episode anime releases automatically with **Best/Ep** deduplicator, resolution pills, invert selection, and range selection.
+- [x] **Global Multi-Select Relay**: Check multiple search results or Nyaa Live Portal table rows and relay all of them in one flow, stage them into the **Relay Hub**, or save verified `.torrent` files.
+- [x] **Multi-Link Batch Import & Android Share Target**: Paste multiple magnets, `.torrent` URLs, `nyaa.si/view/...` links, or 40-char hex InfoHashes — or share directly from Chrome/Firefox into NyaaFlow.
+- [x] **Floating White Capsule Dock & Bilingual UI**: English + Arabic (RTL) localization and Obsidian Dark / Clean Light / System themes.
 
 ---
 

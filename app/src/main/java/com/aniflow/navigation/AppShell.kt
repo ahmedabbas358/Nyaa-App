@@ -1,60 +1,65 @@
 package com.aniflow.navigation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.aniflow.core.ui.R
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
-import com.aniflow.core.ui.theme.AppElevation
-
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.DockContainer
+import com.aniflow.core.ui.theme.DockInactiveIcon
+import com.aniflow.core.ui.theme.DockItemSurface
+import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.VibrantLavender
 
 enum class WindowWidthSize {
     Compact,   // Phones (< 600dp)
@@ -63,14 +68,8 @@ enum class WindowWidthSize {
 }
 
 /**
- * AppShell (Sections 11, 106, 107, 110, 113, 114).
- *
- * Responsive, localized shell adapting between:
- * - Bottom Navigation for compact phones (< 600dp)
- * - Navigation Rail for medium and expanded tablets (>= 600dp)
- * - YouTube-style Floating Mini-Download Player docked right above bottom navigation.
- *
- * Fully themed for Light/Dark modes, RTL-safe, and listening for global Ctrl+K search shortcut.
+ * NyaaFlow AppShell featuring the signature Floating White Capsule Bottom Navigation Dock
+ * with Vibrant Periwinkle active circles, plus a truthful Staged Relay Pill above the dock.
  */
 @Composable
 fun AppShell(
@@ -78,11 +77,12 @@ fun AppShell(
     currentRoute: String?,
     windowWidthSize: WindowWidthSize? = null,
     onQuickImportClick: () -> Unit = {},
+    stagedCount: Int = 0,
     activeDownloadTitle: String? = null,
-    activeDownloadSpeed: String? = null,
-    activeDownloadProgress: Float = 0f,
-    isDownloadActive: Boolean = false,
-    onTogglePauseResume: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") activeDownloadSpeed: String? = null,
+    @Suppress("UNUSED_PARAMETER") activeDownloadProgress: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") isDownloadActive: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") onTogglePauseResume: () -> Unit = {},
     content: @Composable (Modifier) -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -95,7 +95,10 @@ fun AppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = AniFlowTheme.colors
 
-    val isTopLevelRoute = mainBottomNavDestinations.any { it.route.route == currentRoute }
+    val isTopLevelRoute = mainBottomNavDestinations.any { dest ->
+        currentRoute == dest.route.route ||
+            (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
+    }
 
     val keyModifier = Modifier.onKeyEvent { keyEvent ->
         if (keyEvent.isCtrlPressed && keyEvent.key == Key.K) {
@@ -108,67 +111,25 @@ fun AppShell(
         }
     }
 
+    val navigateTopLevel: (BottomNavDestination) -> Unit = { dest ->
+        val targetRoute = if (dest.route == ScreenRoute.NyaaPortal) {
+            ScreenRoute.NyaaPortal.createRoute(null)
+        } else {
+            dest.route.route
+        }
+        navController.navigate(targetRoute) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
     if (effectiveWindowSize == WindowWidthSize.Compact) {
-        // Phone Layout: Bottom Navigation Bar + YouTube-style Mini Player
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                Column {
-                    // YouTube-style Floating Mini-Download Player
-                    if (activeDownloadTitle != null) {
-                        YouTubeMiniDownloadPlayer(
-                            title = activeDownloadTitle,
-                            speed = activeDownloadSpeed ?: "0 B/s",
-                            progress = activeDownloadProgress,
-                            isDownloading = isDownloadActive,
-                            onTogglePauseResume = onTogglePauseResume,
-                            onClick = {
-                                navController.navigate(ScreenRoute.Downloads.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
-                        )
-                    }
-
-                    if (isTopLevelRoute) {
-                        NavigationBar(
-                            containerColor = colors.surface,
-                            tonalElevation = AppElevation.card
-                        ) {
-                            mainBottomNavDestinations.forEach { dest ->
-                                val selected = currentRoute == dest.route.route
-                                val title = stringResource(dest.titleRes)
-
-                                NavigationBarItem(
-                                    icon = { Icon(dest.icon, contentDescription = title) },
-                                    label = { Text(title, style = AniFlowTheme.typography.caption) },
-                                    selected = selected,
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = colors.primary,
-                                        selectedTextColor = colors.primary,
-                                        indicatorColor = colors.primary.copy(alpha = 0.15f),
-                                        unselectedIconColor = colors.textSecondary,
-                                        unselectedTextColor = colors.textSecondary
-                                    ),
-                                    onClick = {
-                                        navController.navigate(dest.route.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            },
+            containerColor = colors.background,
             modifier = Modifier
                 .fillMaxSize()
                 .then(keyModifier)
@@ -178,13 +139,63 @@ fun AppShell(
                     .fillMaxSize()
                     .background(colors.background)
             ) {
-                content(Modifier.padding(paddingValues))
+                val showStagedPill = stagedCount > 0 && currentRoute != ScreenRoute.Downloads.route
+                val bottomOverlayPadding = if (isTopLevelRoute) {
+                    if (showStagedPill) 140.dp else 94.dp
+                } else {
+                    paddingValues.calculateBottomPadding()
+                }
+
+                content(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = paddingValues.calculateTopPadding(),
+                            bottom = bottomOverlayPadding
+                        )
+                )
+
+                // Floating Staged Relay Pill + Floating White Capsule Bottom Dock
+                if (isTopLevelRoute) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                    ) {
+                        AnimatedVisibility(visible = showStagedPill) {
+                            StagedRelayPill(
+                                stagedCount = stagedCount,
+                                previewTitle = activeDownloadTitle,
+                                onClick = {
+                                    navController.navigate(ScreenRoute.Downloads.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                modifier = Modifier.padding(bottom = 10.dp)
+                            )
+                        }
+
+                        FloatingCapsuleBottomDock(
+                            destinations = mainBottomNavDestinations,
+                            currentRoute = currentRoute,
+                            stagedCount = stagedCount,
+                            onSelect = navigateTopLevel
+                        )
+                    }
+                }
             }
         }
     } else {
-        // Tablet / Expanded Layout: Navigation Rail Sidebar
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
+            containerColor = colors.background,
             modifier = Modifier
                 .fillMaxSize()
                 .then(keyModifier)
@@ -200,8 +211,8 @@ fun AppShell(
                     header = {
                         FloatingActionButton(
                             onClick = onQuickImportClick,
-                            containerColor = colors.primary,
-                            contentColor = colors.textPrimary,
+                            containerColor = AcidLime,
+                            contentColor = InkOnAccent,
                             modifier = Modifier.padding(vertical = 16.dp)
                         ) {
                             Icon(
@@ -213,7 +224,8 @@ fun AppShell(
                     modifier = Modifier.fillMaxHeight()
                 ) {
                     mainBottomNavDestinations.forEach { dest ->
-                        val selected = currentRoute == dest.route.route
+                        val selected = currentRoute == dest.route.route ||
+                            (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
                         val title = stringResource(dest.titleRes)
 
                         NavigationRailItem(
@@ -221,21 +233,13 @@ fun AppShell(
                             label = { Text(title, style = AniFlowTheme.typography.caption) },
                             selected = selected,
                             colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = colors.primary,
-                                selectedTextColor = colors.primary,
-                                indicatorColor = colors.primary.copy(alpha = 0.15f),
+                                selectedIconColor = InkOnAccent,
+                                selectedTextColor = AcidLime,
+                                indicatorColor = VibrantLavender,
                                 unselectedIconColor = colors.textSecondary,
                                 unselectedTextColor = colors.textSecondary
                             ),
-                            onClick = {
-                                navController.navigate(dest.route.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            onClick = { navigateTopLevel(dest) }
                         )
                     }
                 }
@@ -253,92 +257,114 @@ fun AppShell(
     }
 }
 
-/**
- * YouTube-style Floating Mini-Download Player.
- * Docks directly above bottom navigation with real-time speed, progress,
- * and play/pause controls.
- */
 @Composable
-fun YouTubeMiniDownloadPlayer(
-    title: String,
-    speed: String,
-    progress: Float,
-    isDownloading: Boolean,
-    onTogglePauseResume: () -> Unit,
+private fun FloatingCapsuleBottomDock(
+    destinations: List<BottomNavDestination>,
+    currentRoute: String?,
+    stagedCount: Int,
+    onSelect: (BottomNavDestination) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = DockContainer,
+        shape = RoundedCornerShape(36.dp),
+        shadowElevation = 16.dp,
+        border = BorderStroke(1.dp, InkOnAccent.copy(alpha = 0.06f)),
+        modifier = modifier
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            destinations.forEach { dest ->
+                val selected = currentRoute == dest.route.route ||
+                    (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
+                val title = stringResource(dest.titleRes)
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) VibrantLavender else DockItemSurface)
+                        .clickable { onSelect(dest) }
+                        .semantics { contentDescription = title }
+                ) {
+                    Icon(
+                        imageVector = dest.icon,
+                        contentDescription = title,
+                        tint = if (selected) InkOnAccent else DockInactiveIcon,
+                        modifier = Modifier.size(22.dp)
+                    )
+
+                    if (dest.route == ScreenRoute.Downloads && stagedCount > 0) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-2).dp, y = 2.dp)
+                                .size(17.dp)
+                                .clip(CircleShape)
+                                .background(AcidLime)
+                        ) {
+                            Text(
+                                text = if (stagedCount > 9) "9+" else stagedCount.toString(),
+                                color = InkOnAccent,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StagedRelayPill(
+    stagedCount: Int,
+    previewTitle: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = AniFlowTheme.colors.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border)
+        color = AcidLime,
+        shape = RoundedCornerShape(50),
+        shadowElevation = 10.dp,
+        modifier = modifier.clickable(onClick = onClick)
     ) {
-        Column {
-            Row(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(InkOnAccent)
             ) {
-                // Mini 16:9 thumbnail preview / glowing icon
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(AniFlowTheme.colors.primary.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = null,
-                        tint = AniFlowTheme.colors.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Spacer(Modifier.width(10.dp))
-
-                // Title & Speed
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = AniFlowTheme.typography.body.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
-                        color = AniFlowTheme.colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(1.dp))
-                    Text(
-                        text = "$speed • ${(progress * 100).toInt()}% • 1DM Parallel Engine",
-                        style = AniFlowTheme.typography.caption.copy(fontSize = 10.sp),
-                        color = AniFlowTheme.colors.textMuted
-                    )
-                }
-
-                // Play / Pause Toggle
-                IconButton(
-                    onClick = onTogglePauseResume,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isDownloading) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isDownloading) "Pause" else "Resume",
-                        tint = AniFlowTheme.colors.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Default.Launch,
+                    contentDescription = null,
+                    tint = AcidLime,
+                    modifier = Modifier.size(13.dp)
+                )
             }
-
-            // Crisp bottom progress bar
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
-                color = AniFlowTheme.colors.primary,
-                trackColor = AniFlowTheme.colors.surfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = if (!previewTitle.isNullOrBlank()) {
+                    "$stagedCount staged • ${previewTitle.take(28)}"
+                } else {
+                    "$stagedCount staged in Relay Queue"
+                },
+                color = InkOnAccent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

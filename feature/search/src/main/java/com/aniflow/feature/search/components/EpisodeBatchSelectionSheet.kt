@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.theme.AccentCyan
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -80,7 +81,9 @@ import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
 import com.aniflow.core.ui.theme.DarkSurfaceVariant
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.theme.TextSecondary
@@ -117,13 +120,23 @@ fun EpisodeBatchSelectionSheet(
     }
 
     var selectedUploader by remember { mutableStateOf("All") }
+    var selectedResolution by remember { mutableStateOf("All") }
 
-    // Filter releases by selected uploader (if not "All")
-    val filteredReleases = remember(selectedUploader, groupedAnime) {
-        if (selectedUploader == "All") {
-            groupedAnime.releases
-        } else {
-            groupedAnime.releases.filter { it.uploader.equals(selectedUploader, ignoreCase = true) }
+    val availableResolutions = remember(groupedAnime) {
+        val list = groupedAnime.releases
+            .map { it.resolution }
+            .filter { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+            .distinct()
+            .sorted()
+        if (list.isEmpty()) listOf("All") else listOf("All") + list
+    }
+
+    // Filter releases by selected uploader + resolution
+    val filteredReleases = remember(selectedUploader, selectedResolution, groupedAnime) {
+        groupedAnime.releases.filter { rel ->
+            val matchesUploader = selectedUploader == "All" || rel.uploader.equals(selectedUploader, ignoreCase = true)
+            val matchesRes = selectedResolution == "All" || rel.resolution.equals(selectedResolution, ignoreCase = true)
+            matchesUploader && matchesRes
         }
     }
 
@@ -262,7 +275,7 @@ fun EpisodeBatchSelectionSheet(
                 )
             }
 
-            // Uploader Filter Chips
+            // Uploader + Resolution Filter Chips
             LazyRow(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -291,21 +304,40 @@ fun EpisodeBatchSelectionSheet(
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = DarkSurface,
                             labelColor = TextSecondary,
-                            selectedContainerColor = PrimaryIndigo.copy(alpha = 0.15f),
-                            selectedLabelColor = PrimaryIndigo
+                            selectedContainerColor = SoftLavender,
+                            selectedLabelColor = InkOnAccent
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = isSelected,
                             borderColor = DarkCardBorder,
-                            selectedBorderColor = PrimaryIndigo.copy(alpha = 0.5f)
+                            selectedBorderColor = SoftLavender
                         ),
-                        shape = RoundedCornerShape(6.dp)
+                        shape = RoundedCornerShape(50)
                     )
+                }
+                if (availableResolutions.size > 2) {
+                    items(availableResolutions.drop(1)) { res ->
+                        val isResSelected = selectedResolution == res
+                        FilterChip(
+                            selected = isResSelected,
+                            onClick = {
+                                selectedResolution = if (isResSelected) "All" else res
+                            },
+                            label = { Text(res, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = DarkSurface,
+                                labelColor = TextSecondary,
+                                selectedContainerColor = AcidLime,
+                                selectedLabelColor = InkOnAccent
+                            ),
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
                 }
             }
 
-            // Selection Actions Bar
+            // Selection Actions Bar (All, None, Invert, Smart Best, Range)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -313,12 +345,28 @@ fun EpisodeBatchSelectionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     SelectionActionChip("All") {
                         filteredReleases.forEach { rel -> selectionMap[rel.id] = true }
                     }
                     SelectionActionChip("None") {
                         filteredReleases.forEach { rel -> selectionMap[rel.id] = false }
+                    }
+                    SelectionActionChip("Invert") {
+                        filteredReleases.forEach { rel -> selectionMap[rel.id] = !(selectionMap[rel.id] ?: false) }
+                    }
+                    SelectionActionChip("Best/Ep") {
+                        // Smart deduplicator: keeps highest-seeder/trusted single release per episode
+                        val bestIds = filteredReleases
+                            .groupBy { AnimeReleaseGrouper.extractEpisodeNumber(it.title) ?: it.id.hashCode() }
+                            .values
+                            .mapNotNull { group ->
+                                group.maxByOrNull { (if (it.isTrusted) 1_000_000 else 0) + it.seeders }?.id
+                            }
+                            .toSet()
+                        groupedAnime.releases.forEach { rel ->
+                            selectionMap[rel.id] = rel.id in bestIds
+                        }
                     }
                     SelectionActionChip("Range…") {
                         showRangeDialog = true
@@ -338,9 +386,9 @@ fun EpisodeBatchSelectionSheet(
                 }
 
                 Text(
-                    text = "$selectedCount selected",
-                    style = AppTypography.Caption.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (selectedCount > 0) PrimaryIndigo else TextMuted
+                    text = "$selectedCount sel",
+                    style = AppTypography.Caption.copy(fontWeight = FontWeight.Bold),
+                    color = if (selectedCount > 0) AcidLime else TextMuted
                 )
             }
 
@@ -385,104 +433,117 @@ fun EpisodeBatchSelectionSheet(
 
                     Spacer(Modifier.height(8.dp))
 
-                    // Action buttons row
+                    // Action buttons row (Primary: Acid-Lime Relay to External App)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Open in External App (1DM/Flud/LibreTorrent)
-                        OutlinedButton(
+                        // 1. Primary CTA: Relay to External App (1DM/Flud/ADM/Aria2/qBit)
+                        Button(
                             onClick = { showClientDispatchModal = true },
                             enabled = selectedCount > 0,
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AcidLime,
+                                contentColor = InkOnAccent,
+                                disabledContainerColor = DarkCardBorder
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1.35f)
                         ) {
-                            Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.OpenInNew, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Open App", fontSize = 10.sp, maxLines = 1)
+                            Text(
+                                "Relay ($selectedCount)",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InkOnAccent,
+                                maxLines = 1
+                            )
                         }
 
-                        // 2. Save .torrent files
+                        // 2. Stage to Queue
                         OutlinedButton(
-                            onClick = {
-                                val items = selectedReleases.map {
-                                    val url = it.torrentUrl?.takeIf { u -> u.isNotBlank() }
-                                        ?: "https://nyaa.si/download/${it.id}.torrent"
-                                    it.title to url
-                                }
-                                val safeTitle = groupedAnime.title.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
-                                TorrentClientBridge.batchDownloadTorrentFiles(
-                                    context = context,
-                                    items = items,
-                                    destinationSubFolder = "$safeTitle/Season_${groupedAnime.seasonNumber}"
-                                )
-                            },
-                            enabled = selectedCount > 0,
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(".torrent", fontSize = 10.sp, maxLines = 1)
-                        }
-
-                        // 3. Copy magnets for 1DM
-                        OutlinedButton(
-                            onClick = {
-                                val magnetItems = selectedReleases.map { rel ->
-                                    val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
-                                        ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
-                                        ?: "https://nyaa.si/download/${rel.id}.torrent"
-                                    rel.title to uri
-                                }
-                                // Export text file + copy to clipboard
-                                TorrentClientBridge.exportBatchMagnetsToTextFile(
-                                    context = context,
-                                    batchTitle = "${groupedAnime.title}_S${groupedAnime.seasonNumber}",
-                                    items = magnetItems
-                                )
-                                val allMagnets = magnetItems.map { it.second }.joinToString("\n")
-                                TorrentClientBridge.copyToClipboard(
-                                    context,
-                                    allMagnets,
-                                    toastMessage = "Copied $selectedCount links & exported file"
-                                )
-                            },
-                            enabled = selectedCount > 0,
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Copy", fontSize = 10.sp, maxLines = 1)
-                        }
-
-                        // 4. Queue internally
-                        Button(
                             onClick = {
                                 if (selectedReleases.isNotEmpty()) {
                                     onQueueBatchDownload(selectedReleases)
                                 }
                             },
                             enabled = selectedCount > 0,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryIndigo,
-                                disabledContainerColor = DarkCardBorder
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1.2f)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(0.95f)
                         ) {
                             Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = "Queue ($selectedCount)",
-                                style = AppTypography.Caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                            )
+                            Text("Stage", fontSize = 10.sp, maxLines = 1)
+                        }
+
+                        // 3. Save .torrent files
+                        OutlinedButton(
+                            onClick = {
+                                val items = selectedReleases.mapNotNull {
+                                    val cleanId = it.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                                    val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
+                                        ?.let { id -> "https://nyaa.si/download/$id.torrent" }
+                                    val url = it.torrentUrl?.takeIf { u -> u.isNotBlank() } ?: fallbackUrl ?: return@mapNotNull null
+                                    it.title to url
+                                }
+                                if (items.isNotEmpty()) {
+                                    val safeTitle = groupedAnime.title.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+                                    TorrentClientBridge.batchDownloadTorrentFiles(
+                                        context = context,
+                                        items = items,
+                                        destinationSubFolder = "$safeTitle/Season_${groupedAnime.seasonNumber}"
+                                    )
+                                }
+                            },
+                            enabled = selectedCount > 0,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(0.95f)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(".torrent", fontSize = 10.sp, maxLines = 1)
+                        }
+
+                        // 4. Copy magnets
+                        OutlinedButton(
+                            onClick = {
+                                val magnetItems = selectedReleases.mapNotNull { rel ->
+                                    val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                                    val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
+                                        ?.let { id -> "https://nyaa.si/download/$id.torrent" }
+                                    val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
+                                        ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
+                                        ?: fallbackUrl
+                                        ?: return@mapNotNull null
+                                    rel.title to uri
+                                }
+                                if (magnetItems.isNotEmpty()) {
+                                    TorrentClientBridge.exportBatchMagnetsToTextFile(
+                                        context = context,
+                                        batchTitle = "${groupedAnime.title}_S${groupedAnime.seasonNumber}",
+                                        items = magnetItems
+                                    )
+                                    val allMagnets = magnetItems.joinToString("\n") { it.second }
+                                    TorrentClientBridge.copyToClipboard(
+                                        context,
+                                        allMagnets,
+                                        toastMessage = "Copied ${magnetItems.size} links & exported file"
+                                    )
+                                }
+                            },
+                            enabled = selectedCount > 0,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(0.85f)
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy", fontSize = 10.sp, maxLines = 1)
                         }
                     }
                 }
@@ -522,9 +583,12 @@ fun EpisodeBatchSelectionSheet(
                             }
                             showRangeDialog = false
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AcidLime,
+                            contentColor = InkOnAccent
+                        )
                     ) {
-                        Text("Apply")
+                        Text("Apply", fontWeight = FontWeight.Bold, color = InkOnAccent)
                     }
                 },
                 dismissButton = {
@@ -537,15 +601,27 @@ fun EpisodeBatchSelectionSheet(
         }
 
         if (showClientDispatchModal) {
-            val items = selectedReleases.map { rel ->
+            val items = selectedReleases.mapNotNull { rel ->
+                val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
+                    ?.let { id -> "https://nyaa.si/download/$id.torrent" }
                 val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
                     ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
-                    ?: "https://nyaa.si/download/${rel.id}.torrent"
+                    ?: fallbackUrl
+                    ?: return@mapNotNull null
                 rel.title to uri
+            }
+            val torrentFallbacks = selectedReleases.mapNotNull { rel ->
+                val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
+                    ?.let { id -> "https://nyaa.si/download/$id.torrent" }
+                val tUrl = rel.torrentUrl?.takeIf { it.isNotBlank() } ?: fallbackUrl ?: return@mapNotNull null
+                rel.title to tUrl
             }
             TorrentClientDispatchModal(
                 batchTitle = "${groupedAnime.title} Season ${groupedAnime.seasonNumber}",
                 items = items,
+                torrentFallbackItems = torrentFallbacks,
                 onDismiss = { showClientDispatchModal = false }
             )
         }
@@ -606,7 +682,8 @@ private fun EpisodeItemRow(
                 checked = isChecked,
                 onCheckedChange = onToggle,
                 colors = CheckboxDefaults.colors(
-                    checkedColor = PrimaryIndigo,
+                    checkedColor = AcidLime,
+                    checkmarkColor = InkOnAccent,
                     uncheckedColor = TextMuted
                 ),
                 modifier = Modifier.size(22.dp)

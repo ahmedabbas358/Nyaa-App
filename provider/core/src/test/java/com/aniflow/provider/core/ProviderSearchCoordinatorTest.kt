@@ -102,9 +102,9 @@ class ProviderSearchCoordinatorTest {
                 capabilities = ProviderCapabilities()
             )
             override suspend fun search(request: ProviderSearchRequest) =
-                AniFlowResult.Error(ErrorType.NetworkError("Server down"), "Provider offline")
+                AniFlowResult.Error(ErrorType.NetworkError, "Provider offline")
             override suspend fun getRelease(providerReleaseId: String) =
-                AniFlowResult.Error(ErrorType.NetworkError("Failed"), "Failed")
+                AniFlowResult.Error(ErrorType.NetworkError, "Failed")
             override suspend fun searchByUploader(uploader: String, request: ProviderSearchRequest) = search(request)
             override suspend fun healthCheck() = ProviderHealth.Healthy(ProviderHealthMetrics())
         }
@@ -134,7 +134,7 @@ class ProviderSearchCoordinatorTest {
             override suspend fun search(request: ProviderSearchRequest) =
                 AniFlowResult.Success(ProviderSearchPage(releases, 1, false))
             override suspend fun getRelease(providerReleaseId: String) =
-                AniFlowResult.Error(ErrorType.DatabaseError("Not implemented"))
+                AniFlowResult.Error(ErrorType.DatabaseError("Not implemented"), "Not implemented")
             override suspend fun searchByUploader(uploader: String, request: ProviderSearchRequest) = search(request)
             override suspend fun healthCheck() = ProviderHealth.Healthy(ProviderHealthMetrics())
         }

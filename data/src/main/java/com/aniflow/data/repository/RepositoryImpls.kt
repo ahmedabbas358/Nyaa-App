@@ -17,6 +17,7 @@ import com.aniflow.core.database.dao.SeasonDao
 import com.aniflow.core.database.dao.UploaderDao
 import com.aniflow.core.database.entity.CollectionItemEntity
 import com.aniflow.core.database.entity.DownloadProfileEntity
+import com.aniflow.core.database.entity.ReleaseEntity
 import com.aniflow.core.database.entity.ReleaseEpisodeEntity
 import com.aniflow.core.database.entity.RuleEntity
 import com.aniflow.core.database.entity.SavedSearchEntity
@@ -80,34 +81,66 @@ import kotlinx.coroutines.flow.map
 import java.time.Instant
 
 class ReleaseRepositoryImpl(
-    private val releaseDao: ReleaseDao
+    private val releaseDao: ReleaseDao,
+    private val uploaderDao: UploaderDao? = null,
+    private val releaseGroupDao: ReleaseGroupDao? = null
 ) : ReleaseRepository {
 
+    private suspend fun ReleaseEntity.toDomainResolved(): Release {
+        val prov = ProviderRef(ProviderId(providerId), providerId)
+        val up = uploaderId?.let { uploaderDao?.getById(it)?.toDomain(prov) }
+        val grp = releaseGroupId?.let { releaseGroupDao?.getById(it)?.toDomain(prov) }
+        return toDomain(uploader = up, group = grp)
+    }
+
+    private suspend fun prepareSafeEntity(release: Release): ReleaseEntity {
+        val up = release.uploader
+        val uDao = uploaderDao
+        val safeUploaderId = if (up != null && uDao != null) {
+            runCatching { uDao.insert(up.toEntity()) }
+            up.id.value
+        } else {
+            null
+        }
+        val grp = release.releaseGroup
+        val gDao = releaseGroupDao
+        val safeGroupId = if (grp != null && gDao != null) {
+            runCatching { gDao.insert(grp.toEntity()) }
+            grp.id.value
+        } else {
+            null
+        }
+        // Null out animeId / seasonId unless guaranteed in anime/seasons tables so FK constraints never crash
+        return release.toEntity().copy(
+            animeId = null,
+            seasonId = null,
+            uploaderId = safeUploaderId,
+            releaseGroupId = safeGroupId
+        )
+    }
+
     override suspend fun getById(id: ReleaseId): Release? {
-        return releaseDao.getById(id.value)?.toDomain()
+        return releaseDao.getById(id.value)?.toDomainResolved()
     }
 
     override suspend fun getByProviderId(providerId: ProviderId, providerReleaseId: String): Release? {
-        return releaseDao.getByProviderId(providerId.value, providerReleaseId)?.toDomain()
+        return releaseDao.getByProviderId(providerId.value, providerReleaseId)?.toDomainResolved()
     }
 
     override suspend fun getByInfoHash(infoHash: InfoHash): Release? {
-        return releaseDao.getByTorrentHash(infoHash.hexString)?.toDomain()
+        return releaseDao.getByTorrentHash(infoHash.hexString)?.toDomainResolved()
     }
 
     override fun search(query: SearchQuery): Flow<AniFlowResult<PageResult<Release>>> = flow {
         emit(AniFlowResult.Loading(0.1f))
         try {
             val offset = (query.pagination.page - 1) * query.pagination.pageSize
-            val results = if (query.text.isBlank()) {
+            val domainList = if (query.text.isBlank()) {
                 releaseDao.queryProjectionsPaged(limit = query.pagination.pageSize, offset = offset)
+                    .mapNotNull { releaseDao.getById(it.id)?.toDomainResolved() }
             } else {
                 releaseDao.searchFts(query.text, limit = query.pagination.pageSize, offset = offset)
-                    .map { it.toDomain() }
-            }
-
-            val domainList = results.mapNotNull {
-                if (it is Release) it else releaseDao.getById((it as com.aniflow.core.database.relation.ReleaseListProjection).id)?.toDomain()
+                    .map { it.toDomainResolved() }
             }
 
             emit(
@@ -125,15 +158,17 @@ class ReleaseRepositoryImpl(
     }
 
     override suspend fun save(release: Release) {
-        releaseDao.insert(release.toEntity())
+        releaseDao.insert(prepareSafeEntity(release))
     }
 
     override suspend fun saveAll(releases: List<Release>) {
-        releaseDao.insertAll(releases.map { it.toEntity() })
+        if (releases.isEmpty()) return
+        val entities = releases.map { prepareSafeEntity(it) }
+        releaseDao.insertAll(entities)
     }
 
     override fun observeById(id: ReleaseId): Flow<Release?> {
-        return releaseDao.observeById(id.value).map { it?.toDomain() }
+        return releaseDao.observeById(id.value).map { it?.toDomainResolved() }
     }
 }
 
@@ -328,7 +363,8 @@ class CollectionRepositoryImpl(
 
 class DownloadRepositoryImpl(
     private val taskDao: DownloadTaskDao,
-    private val fileDao: DownloadFileDao
+    private val fileDao: DownloadFileDao,
+    private val releaseDao: ReleaseDao? = null
 ) : DownloadRepository {
 
     override suspend fun getTaskById(id: DownloadTaskId): DownloadTask? =
@@ -343,7 +379,16 @@ class DownloadRepositoryImpl(
     override fun observeTasksByState(states: Set<DownloadState>): Flow<List<DownloadTask>> =
         taskDao.observeTasksByStates(states.map { it.name }).map { list -> list.map { it.toDomain() } }
 
-    override suspend fun saveTask(task: DownloadTask) = taskDao.insert(task.toEntity())
+    override suspend fun saveTask(task: DownloadTask) {
+        val rawEntity = task.toEntity()
+        val relId = rawEntity.releaseId
+        val safeEntity = if (relId != null && releaseDao?.getById(relId) == null) {
+            rawEntity.copy(releaseId = null)
+        } else {
+            rawEntity
+        }
+        taskDao.insert(safeEntity)
+    }
 
     override suspend fun getFilesForTask(taskId: DownloadTaskId): List<DownloadFile> =
         fileDao.getByTaskId(taskId.value).map { it.toDomain() }

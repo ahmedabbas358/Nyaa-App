@@ -131,6 +131,7 @@ data class DownloadTaskUiModel(
     val etaSeconds: Long? = null,
     val destinationPath: String = "Internal / Anime",
     val sourceUrlOrMagnet: String? = null,
+    val torrentUrl: String? = null,
     val errorMessage: String? = null,
     val whyCreatedReason: String = "Manual selection (1080p HEVC preferred)",
     val isBatch: Boolean = false,

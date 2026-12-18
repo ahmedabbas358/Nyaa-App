@@ -78,25 +78,42 @@ class SearchReleasesCoordinatorUseCase(
                 SortOption.Title -> ProviderSortField.Date
             }
 
+            val category = mapCategory(request.filters.category)
             val providerRequest = ProviderSearchRequest(
                 query = queryText,
                 page = request.page,
-                pageSize = 50,
-                category = ProviderCategory.All,
+                pageSize = 75,
+                category = category,
                 filters = filter,
                 sort = ProviderSort(sortField, request.sort.direction)
             )
 
-            val mergedResult = coordinator.search(providerRequest)
+            val uploaderFilter = request.filters.uploader?.trim()?.takeIf { it.isNotBlank() }
+            val mergedResult = if (uploaderFilter != null) {
+                coordinator.searchByUploader(uploaderFilter, providerRequest)
+            } else {
+                coordinator.search(providerRequest)
+            }
+
+            if (mergedResult.items.isEmpty() && mergedResult.successfulProviders.isEmpty() && mergedResult.providerErrors.isNotEmpty()) {
+                val firstErr = mergedResult.providerErrors.values.firstOrNull()?.message ?: "Provider request failed"
+                emit(
+                    AniFlowResult.Error(
+                        error = com.aniflow.core.common.result.ErrorType.NetworkError,
+                        message = firstErr
+                    )
+                )
+                return@flow
+            }
 
             // Normalize and parse remote releases into domain aggregates
             val domainReleases = mergedResult.items.map { providerRelease ->
                 mapToDomainRelease(providerRelease)
             }
 
-            // Section 13: Atomic Persistence into cache
+            // Section 13: Atomic Persistence into cache (non-fatal)
             if (domainReleases.isNotEmpty()) {
-                releaseRepository.saveAll(domainReleases)
+                runCatching { releaseRepository.saveAll(domainReleases) }
             }
 
             // Emit discovery events for automation / listener tracing (Section 43)
@@ -124,6 +141,23 @@ class SearchReleasesCoordinatorUseCase(
         }
     }
 
+    private fun mapCategory(rawCategory: String?): ProviderCategory {
+        return when (val code = rawCategory?.trim()) {
+            null, "", "0_0", "all" -> ProviderCategory.All
+            "1_0", "anime_all" -> ProviderCategory.Anime.AllAnime
+            "1_1", "anime_amv" -> ProviderCategory.Anime.MusicVideo
+            "1_2", "anime_en" -> ProviderCategory.Anime.EnglishTranslated
+            "1_3", "anime_non_en" -> ProviderCategory.Anime.NonEnglishTranslated
+            "1_4", "anime_raw" -> ProviderCategory.Anime.Raw
+            "2_0", "audio" -> ProviderCategory.NonAnime.Audio
+            "3_0", "literature_manga" -> ProviderCategory.NonAnime.Manga
+            "4_0", "live_action" -> ProviderCategory.NonAnime.LiveAction
+            "5_0", "pictures" -> ProviderCategory.NonAnime.Pictures
+            "6_0", "software" -> ProviderCategory.NonAnime.Software
+            else -> ProviderCategory.Custom(id = code, displayName = code)
+        }
+    }
+
     private fun mapToDomainRelease(pr: ProviderRelease): Release {
         val parsed = releaseParser.parse(pr.title)
         val cleanTitle = ReleaseNormalizationService.normalizeTitle(pr.title)
@@ -131,8 +165,13 @@ class SearchReleasesCoordinatorUseCase(
 
         val infoHash = pr.magnetUri?.let { uri ->
             val match = Regex("""xt=urn:btih:([a-fA-F0-9]{40}|[a-zA-Z2-7]{32})""", RegexOption.IGNORE_CASE).find(uri)
-            match?.groupValues?.get(1)?.let { InfoHash(it) }
-        } ?: InfoHash("0000000000000000000000000000000000000000")
+            match?.groupValues?.get(1)?.lowercase()?.let { InfoHash(it) }
+        } ?: pr.rawMetadata["nyaa_info_hash"]
+            ?.trim()
+            ?.takeIf { it.length == 40 || it.length == 32 }
+            ?.lowercase()
+            ?.let { InfoHash(it) }
+            ?: InfoHash("0000000000000000000000000000000000000000")
 
         val source = when {
             pr.magnetUri != null || pr.torrentUrl != null -> {
@@ -164,6 +203,10 @@ class SearchReleasesCoordinatorUseCase(
         }
 
         val releaseId = ReleaseId("rel-${pr.providerReleaseId ?: UUID.randomUUID().toString().take(8)}")
+        val isTrusted = pr.isTrusted || (pr.rawMetadata["nyaa_is_trusted"]?.toBooleanStrictOrNull() == true)
+        val isRemake = pr.isRemake || (pr.rawMetadata["nyaa_is_remake"]?.toBooleanStrictOrNull() == true)
+        val isBatchFlag = parsed.releaseType == ReleaseType.Batch ||
+            (pr.rawMetadata["nyaa_is_batch"]?.toBooleanStrictOrNull() == true)
 
         return Release(
             id = releaseId,
@@ -171,7 +214,7 @@ class SearchReleasesCoordinatorUseCase(
             providerReleaseId = pr.providerReleaseId,
             title = pr.title,
             normalizedTitle = if (cleanTitle.isNotBlank()) cleanTitle else pr.title,
-            releaseType = parsed.releaseType,
+            releaseType = if (isBatchFlag && parsed.releaseType == ReleaseType.SingleEpisode) ReleaseType.Batch else parsed.releaseType,
             animeIdentity = animeIdentity,
             seasonHint = parsed.seasonHint,
             episodeRange = parsed.episodeRange,
@@ -195,7 +238,14 @@ class SearchReleasesCoordinatorUseCase(
                 episodeRange = parsed.episodeRange,
                 technicalSignature = parsed.technical.resolution?.displayName
             ),
-            parseInfo = parsed.parseInfo
+            parseInfo = parsed.parseInfo,
+            isTrusted = isTrusted,
+            isRemake = isRemake,
+            categoryName = pr.rawMetadata["nyaa_category_name"] ?: pr.category?.displayName,
+            categoryCode = pr.rawMetadata["nyaa_category_code"],
+            description = pr.description,
+            informationUrl = pr.rawMetadata["nyaa_information_url"],
+            commentsCount = pr.rawMetadata["nyaa_comments_count"]?.toIntOrNull() ?: 0
         )
     }
 }

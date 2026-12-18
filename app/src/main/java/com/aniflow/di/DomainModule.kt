@@ -1,6 +1,10 @@
 package com.aniflow.di
 
+import com.aniflow.core.common.result.AniFlowResult
+import com.aniflow.core.common.result.ErrorType
+import com.aniflow.data.mapper.ProviderReleaseMapper
 import com.aniflow.domain.event.AniFlowEventBus
+import com.aniflow.domain.identity.ProviderId
 import com.aniflow.domain.repository.DownloadRepository
 import com.aniflow.domain.repository.LibraryRepository
 import com.aniflow.domain.repository.ProfileRepository
@@ -17,9 +21,14 @@ import com.aniflow.domain.usecase.PauseDownloadUseCase
 import com.aniflow.domain.usecase.PrepareDownloadPlanUseCase
 import com.aniflow.domain.usecase.QueueDownloadUseCase
 import com.aniflow.domain.usecase.ReconcileDownloadsUseCase
+import com.aniflow.domain.usecase.ReleaseDetailComment
+import com.aniflow.domain.usecase.ReleaseDetailFile
+import com.aniflow.domain.usecase.ReleaseDetailSnapshot
+import com.aniflow.domain.usecase.RemoteReleaseDetailFetcher
 import com.aniflow.domain.usecase.ResumeDownloadUseCase
 import com.aniflow.domain.usecase.SearchReleasesCoordinatorUseCase
 import com.aniflow.provider.core.coordinator.ProviderSearchCoordinator
+import com.aniflow.provider.core.registry.ProviderRegistry
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -127,9 +136,68 @@ object DomainModule {
 
     @Provides
     fun provideGetReleaseDetailsUseCase(
-        releaseRepository: ReleaseRepository
-    ): com.aniflow.domain.usecase.GetReleaseDetailsUseCase =
-        com.aniflow.domain.usecase.GetReleaseDetailsUseCase(releaseRepository)
+        releaseRepository: ReleaseRepository,
+        providerRegistry: ProviderRegistry
+    ): com.aniflow.domain.usecase.GetReleaseDetailsUseCase {
+        val fetcher = RemoteReleaseDetailFetcher { providerReleaseId ->
+            val provider = providerRegistry.get(ProviderId("nyaa"))
+                ?: return@RemoteReleaseDetailFetcher AniFlowResult.Error(
+                    ErrorType.ProviderUnavailable("nyaa"),
+                    "Nyaa provider is unavailable"
+                )
+            when (val res = provider.getRelease(providerReleaseId)) {
+                is AniFlowResult.Success -> {
+                    val pr = res.data
+                    val domainRelease = ProviderReleaseMapper.toDomainRelease(pr)
+                    val files = pr.rawMetadata["nyaa_files"]
+                        ?.lineSequence()
+                        ?.filter { it.isNotBlank() }
+                        ?.map { line ->
+                            val parts = line.split('\t')
+                            ReleaseDetailFile(
+                                path = parts.getOrElse(0) { "" },
+                                sizeDisplay = parts.getOrNull(1)?.takeIf { it.isNotBlank() },
+                                sizeBytes = parts.getOrNull(2)?.toLongOrNull()?.takeIf { it > 0L }
+                            )
+                        }
+                        ?.toList()
+                        .orEmpty()
+                    val comments = pr.rawMetadata["nyaa_comments"]
+                        ?.lineSequence()
+                        ?.filter { it.isNotBlank() }
+                        ?.map { line ->
+                            val parts = line.split('\t')
+                            ReleaseDetailComment(
+                                author = parts.getOrElse(0) { "User" },
+                                dateText = parts.getOrNull(1)?.takeIf { it.isNotBlank() },
+                                text = parts.getOrElse(2) { "" }
+                            )
+                        }
+                        ?.toList()
+                        .orEmpty()
+                    AniFlowResult.Success(
+                        ReleaseDetailSnapshot(
+                            release = domainRelease,
+                            files = files,
+                            description = pr.description,
+                            informationUrl = pr.rawMetadata["nyaa_information_url"],
+                            comments = comments,
+                            infoHash = pr.rawMetadata["nyaa_info_hash"],
+                            detailsUrl = pr.detailsUrl?.rawValue,
+                            isTrusted = pr.isTrusted,
+                            isRemake = pr.isRemake
+                        )
+                    )
+                }
+                is AniFlowResult.Error -> res
+                is AniFlowResult.Loading -> AniFlowResult.Error(
+                    ErrorType.NetworkError,
+                    "Unexpected loading state from provider"
+                )
+            }
+        }
+        return com.aniflow.domain.usecase.GetReleaseDetailsUseCase(releaseRepository, fetcher)
+    }
 
     @Provides
     fun provideGetAnimeUseCase(

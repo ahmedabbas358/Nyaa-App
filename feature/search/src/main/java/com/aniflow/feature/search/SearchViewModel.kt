@@ -27,6 +27,9 @@ import com.aniflow.domain.usecase.PrepareDownloadPlanUseCase
 import com.aniflow.domain.usecase.SearchReleasesCoordinatorUseCase
 import com.aniflow.domain.usecase.SearchReleasesUseCase
 import com.aniflow.domain.valueobject.SearchFilters
+import com.aniflow.domain.valueobject.SearchSorting
+import com.aniflow.domain.valueobject.SortDirection
+import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.feature.search.components.AdvancedFilterSelection
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -117,11 +120,45 @@ class SearchViewModel(
                 )
             }
             is SearchUiEvent.SetUploaderFilter -> {
-                _uiState.value = _uiState.value.copy(
-                    selectedUploaderFilter = event.uploader,
-                    results = applyGroupingAndFilters(rawResults, uploader = event.uploader)
-                )
+                _uiState.value = _uiState.value.copy(selectedUploaderFilter = event.uploader)
+                executeSearch(page = 1)
             }
+            is SearchUiEvent.SetNyaaCategory -> {
+                _uiState.value = _uiState.value.copy(nyaaCategoryCode = event.categoryCode)
+                executeSearch(page = 1)
+            }
+            is SearchUiEvent.SetNyaaFilterMode -> {
+                val trusted = event.filterCode == "2"
+                val noRemakes = event.filterCode == "1"
+                _uiState.value = _uiState.value.copy(
+                    nyaaFilterMode = event.filterCode,
+                    filterSelection = _uiState.value.filterSelection.copy(
+                        isTrustedOnly = trusted,
+                        excludeRemakes = noRemakes
+                    )
+                )
+                executeSearch(page = 1)
+            }
+            is SearchUiEvent.SetSortOption -> {
+                _uiState.value = _uiState.value.copy(
+                    sortOption = event.option,
+                    sortBy = event.option.name
+                )
+                executeSearch(page = 1)
+            }
+            SearchUiEvent.ToggleSortDirection -> {
+                val nextDir = if (_uiState.value.sortDirection == SortDirection.Descending) {
+                    SortDirection.Ascending
+                } else {
+                    SortDirection.Descending
+                }
+                _uiState.value = _uiState.value.copy(sortDirection = nextDir)
+                executeSearch(page = 1)
+            }
+            is SearchUiEvent.ToggleBatchSelection -> toggleBatchSelection(event.releaseId)
+            SearchUiEvent.SelectAllVisibleForBatch -> selectAllVisibleForBatch()
+            SearchUiEvent.ClearBatchSelection -> _uiState.value = _uiState.value.copy(selectedBatchIds = emptySet())
+            SearchUiEvent.StageSelectedReleases -> stageSelectedReleases()
             is SearchUiEvent.BatchQueueDownloads -> {
                 batchQueueReleases(event.releases)
             }
@@ -134,18 +171,60 @@ class SearchViewModel(
     private fun applyGroupingAndFilters(
         items: List<SearchResultItem>,
         isGrouped: Boolean = _uiState.value.isGroupedView,
-        uploader: String? = _uiState.value.selectedUploaderFilter
+        uploader: String? = _uiState.value.selectedUploaderFilter,
+        adv: AdvancedFilterSelection = _uiState.value.filterSelection
     ): List<SearchResultItem> {
-        val filtered = if (!uploader.isNullOrBlank()) {
+        val afterUploader = if (!uploader.isNullOrBlank()) {
             items.filter { item ->
                 when (item) {
-                    is SearchResultItem.ReleaseResult -> item.uploader.equals(uploader, ignoreCase = true)
-                    is SearchResultItem.GroupedAnimeResult -> item.availableUploaders.any { it.equals(uploader, ignoreCase = true) }
+                    is SearchResultItem.ReleaseResult ->
+                        item.uploader.equals(uploader, ignoreCase = true) ||
+                            item.releaseGroup?.equals(uploader, ignoreCase = true) == true ||
+                            item.title.contains(uploader, ignoreCase = true)
+                    is SearchResultItem.GroupedAnimeResult ->
+                        item.availableUploaders.any { it.equals(uploader, ignoreCase = true) } ||
+                            item.releases.any { it.title.contains(uploader, ignoreCase = true) }
                     else -> true
                 }
             }
         } else {
             items
+        }
+
+        val filtered = afterUploader.filter { item ->
+            if (item !is SearchResultItem.ReleaseResult) return@filter true
+
+            val matchesResolution = adv.resolution.isNullOrBlank() || run {
+                val target = adv.resolution
+                if (target.contains("4K", ignoreCase = true) || target.contains("2160", ignoreCase = true)) {
+                    item.resolution.contains("4K", ignoreCase = true) ||
+                        item.resolution.contains("2160", ignoreCase = true) ||
+                        item.title.contains("4K", ignoreCase = true) ||
+                        item.title.contains("2160p", ignoreCase = true)
+                } else {
+                    item.resolution.contains(target, ignoreCase = true) ||
+                        item.title.contains(target, ignoreCase = true)
+                }
+            }
+            val matchesCodec = adv.codec.isNullOrBlank() || run {
+                val target = adv.codec
+                val hevcAlias = target.equals("HEVC", ignoreCase = true) &&
+                    (item.codec.contains("265", ignoreCase = true) || item.title.contains("265", ignoreCase = true))
+                val h264Alias = target.equals("H.264", ignoreCase = true) &&
+                    (item.codec.contains("AVC", ignoreCase = true) || item.codec.contains("264", ignoreCase = true) ||
+                        item.title.contains("x264", ignoreCase = true) || item.title.contains("H264", ignoreCase = true))
+                hevcAlias || h264Alias ||
+                    item.codec.contains(target, ignoreCase = true) ||
+                    item.title.contains(target, ignoreCase = true)
+            }
+            val matchesBatch = !adv.isBatchOnly || item.isBatch
+            val matchesTrusted = !adv.isTrustedOnly || item.isTrusted
+            val matchesRemake = !adv.excludeRemakes || !item.isRemake
+            val matchesMinSeeds = adv.minSeeds == null || item.seeders >= adv.minSeeds
+            val matchesSource = adv.source.isNullOrBlank() ||
+                item.title.contains(adv.source, ignoreCase = true)
+
+            matchesResolution && matchesCodec && matchesBatch && matchesTrusted && matchesRemake && matchesMinSeeds && matchesSource
         }
 
         return if (isGrouped) {
@@ -155,21 +234,61 @@ class SearchViewModel(
         }
     }
 
+    fun searchByUploader(uploader: String) {
+        _uiState.value = _uiState.value.copy(
+            query = "",
+            selectedUploaderFilter = uploader.trim().takeIf { it.isNotBlank() },
+            isGroupedView = false
+        )
+        executeSearch(page = 1)
+    }
+
+    private fun toggleBatchSelection(releaseId: String) {
+        val next = _uiState.value.selectedBatchIds.toMutableSet()
+        if (next.contains(releaseId)) next.remove(releaseId) else next.add(releaseId)
+        _uiState.value = _uiState.value.copy(selectedBatchIds = next)
+    }
+
+    private fun selectAllVisibleForBatch() {
+        val ids = _uiState.value.results
+            .filterIsInstance<SearchResultItem.ReleaseResult>()
+            .map { it.id }
+            .toSet()
+        _uiState.value = _uiState.value.copy(selectedBatchIds = ids)
+    }
+
+    private fun stageSelectedReleases() {
+        val selectedIds = _uiState.value.selectedBatchIds
+        if (selectedIds.isEmpty()) return
+        val releases = rawResults
+            .filterIsInstance<SearchResultItem.ReleaseResult>()
+            .filter { selectedIds.contains(it.id) }
+        if (releases.isNotEmpty()) {
+            batchQueueReleases(releases)
+            _uiState.value = _uiState.value.copy(selectedBatchIds = emptySet())
+        }
+    }
+
     private fun batchQueueReleases(releases: List<SearchResultItem.ReleaseResult>) {
         val group = _uiState.value.selectedGroupForBatch
         val destinationFolder = if (group != null) {
             val safeTitle = group.title.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
             "Anime/$safeTitle/Season ${group.seasonNumber}"
         } else {
-            "Anime/Downloads"
+            "Relay/Nyaa"
         }
 
         viewModelScope.launch {
             var queuedCount = 0
             for (release in releases) {
+                val cleanNumericId = release.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                val safeFallback = cleanNumericId
+                    .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+                    ?.let { "https://nyaa.si/download/$it.torrent" }
                 val effectiveUri: String = release.magnetUri?.takeIf { it.isNotBlank() }
                     ?: release.torrentUrl?.takeIf { it.isNotBlank() }
-                    ?: "https://nyaa.si/download/${release.id}.torrent"
+                    ?: safeFallback
+                    ?: continue
 
                 queueDownloadUseCase?.queueFromLink(
                     link = effectiveUri,
@@ -182,7 +301,7 @@ class SearchViewModel(
             _uiState.value = _uiState.value.copy(
                 showBatchSelectionSheet = false,
                 selectedGroupForBatch = null,
-                batchSuccessNotification = "Queued $queuedCount episode(s) into $destinationFolder"
+                batchSuccessNotification = "Staged $queuedCount item(s) in Relay Queue"
             )
         }
     }
@@ -192,7 +311,11 @@ class SearchViewModel(
         debounceJob?.cancel()
 
         if (newQuery.isBlank()) {
-            _uiState.value = _uiState.value.copy(status = SearchStatus.Idle, suggestions = emptyList())
+            _uiState.value = _uiState.value.copy(suggestions = emptyList())
+            debounceJob = viewModelScope.launch {
+                delay(250L)
+                executeSearch(page = 1)
+            }
             return
         }
 
@@ -217,19 +340,24 @@ class SearchViewModel(
     private fun onClearQuery() {
         _uiState.value = _uiState.value.copy(
             query = "",
-            status = SearchStatus.Idle,
             suggestions = emptyList(),
-            results = emptyList(),
             currentPage = 1,
             hasNextPage = false
         )
+        executeSearch(page = 1)
     }
 
     private fun onApplyFilters(filters: AdvancedFilterSelection) {
-        _uiState.value = _uiState.value.copy(filterSelection = filters)
-        if (_uiState.value.query.isNotBlank()) {
-            executeSearch(page = 1)
+        val filterCode = when {
+            filters.isTrustedOnly -> "2"
+            filters.excludeRemakes -> "1"
+            else -> "0"
         }
+        _uiState.value = _uiState.value.copy(
+            filterSelection = filters,
+            nyaaFilterMode = filterCode
+        )
+        executeSearch(page = 1)
     }
 
     private fun executeSearch(page: Int = 1) {
@@ -261,12 +389,15 @@ class SearchViewModel(
                 )
             )
             val filters = SearchFilters(
-                trustedOnly = _uiState.value.filterSelection.isTrustedOnly,
-                excludeRemakes = _uiState.value.filterSelection.excludeRemakes
+                uploader = _uiState.value.selectedUploaderFilter,
+                category = _uiState.value.nyaaCategoryCode,
+                trustedOnly = _uiState.value.filterSelection.isTrustedOnly || _uiState.value.nyaaFilterMode == "2",
+                excludeRemakes = _uiState.value.filterSelection.excludeRemakes || _uiState.value.nyaaFilterMode == "1"
             )
             val searchReq = SearchRequest(
                 query = searchExpr,
                 page = page,
+                sort = SearchSorting(_uiState.value.sortOption, _uiState.value.sortDirection),
                 filters = filters
             )
 
@@ -422,7 +553,11 @@ class SearchViewModel(
     private fun Release.toSearchResultItem(): SearchResultItem.ReleaseResult {
         val torrentSource = source as? ReleaseSource.Torrent
         val magnet = torrentSource?.magnetUri?.rawValue
-        val torrentUrl = torrentSource?.torrentUrl?.rawValue ?: "https://nyaa.si/download/${id.value}.torrent"
+        val cleanNumericId = (providerReleaseId ?: id.value)
+            .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+        val torrentUrl = torrentSource?.torrentUrl?.rawValue
+            ?: cleanNumericId.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+                ?.let { "https://nyaa.si/download/$it.torrent" }
         val sizeBytes = availability.size?.bytes ?: 0L
         val sizeStr = if (sizeBytes > 0) UiFormatters.formatBytes(sizeBytes) else "—"
         val effectiveUploader = uploader?.name?.takeIf { it.isNotBlank() && it != "Unknown" }
@@ -446,7 +581,13 @@ class SearchViewModel(
             leechers = availability.leechers ?: 0,
             magnetUri = magnet,
             torrentUrl = torrentUrl,
-            isBatch = releaseType == ReleaseType.Batch,
+            isBatch = isBatch || releaseType == ReleaseType.Batch,
+            isTrusted = isTrusted,
+            isRemake = isRemake,
+            categoryName = categoryName,
+            commentsCount = commentsCount,
+            downloadsCount = availability.completedDownloads ?: 0L,
+            publishedAtLabel = publishedAt?.toString()?.take(10),
             isDownloaded = false,
             isDownloading = false
         )

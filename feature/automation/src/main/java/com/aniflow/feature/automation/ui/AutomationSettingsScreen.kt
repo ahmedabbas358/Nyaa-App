@@ -190,7 +190,7 @@ fun AutomationSettingsScreen(
             item {
                 SliderSettingCard(
                     title = "Periodic Sync Frequency",
-                    subtitle = "How often AniFlow polls Nyaa.si feeds for new releases (sub-minute to minutes).",
+                    subtitle = "How often NyaaFlow polls Nyaa.si feeds for new releases (sub-minute to minutes).",
                     value = syncIntervalSeconds,
                     valueRange = 30f..300f,
                     steps = 4,
@@ -227,7 +227,7 @@ fun AutomationSettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "When multiple uploaders release the same episode, AniFlow prioritizes your preference based on file size and video encoding.",
+                            text = "When multiple uploaders release the same episode, NyaaFlow prioritizes your preference based on file size and video encoding.",
                             style = AppTypography.caption,
                             color = TextSecondary
                         )
@@ -244,7 +244,7 @@ fun AutomationSettingsScreen(
                                     label = { Text(uploader, style = AppTypography.caption) },
                                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = PrimaryIndigo,
-                                        selectedLabelColor = Color.White,
+                                        selectedLabelColor = com.aniflow.core.ui.theme.InkOnAccent,
                                         containerColor = DarkBackground,
                                         labelColor = TextSecondary
                                     )

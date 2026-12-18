@@ -266,7 +266,7 @@ fun LibraryScreen(
                         Icon(Icons.Default.Movie, contentDescription = null, tint = PrimaryIndigo)
                         Spacer(modifier = Modifier.width(AppSpacing.sm))
                         Text(
-                            text = "AniFlow Library",
+                            text = "NyaaFlow Library",
                             style = AppTypography.headlineMedium,
                             color = TextPrimary
                         )

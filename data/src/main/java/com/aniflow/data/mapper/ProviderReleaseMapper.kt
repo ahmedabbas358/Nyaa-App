@@ -34,7 +34,11 @@ object ProviderReleaseMapper {
         val infoHash = providerRelease.magnetUri?.let { uri ->
             val match = Regex("""xt=urn:btih:([a-fA-F0-9]{40}|[a-zA-Z2-7]{32})""", RegexOption.IGNORE_CASE).find(uri)
             match?.groupValues?.get(1)?.lowercase()?.let { InfoHash(it) }
-        }
+        } ?: providerRelease.rawMetadata["nyaa_info_hash"]
+            ?.trim()
+            ?.takeIf { it.length == 40 || it.length == 32 }
+            ?.lowercase()
+            ?.let { InfoHash(it) }
 
         val releaseId = ReleaseId(
             if (infoHash != null) "rel_${infoHash.hexString.take(16)}"
@@ -122,7 +126,16 @@ object ProviderReleaseMapper {
             identity = identity,
             parseInfo = ParseInfo.perfect(),
             discoveredAt = Instant.now(),
-            lastUpdatedAt = Instant.now()
+            lastUpdatedAt = Instant.now(),
+            isTrusted = providerRelease.isTrusted ||
+                (providerRelease.rawMetadata["nyaa_is_trusted"]?.toBooleanStrictOrNull() == true),
+            isRemake = providerRelease.isRemake ||
+                (providerRelease.rawMetadata["nyaa_is_remake"]?.toBooleanStrictOrNull() == true),
+            categoryName = providerRelease.rawMetadata["nyaa_category_name"] ?: providerRelease.category?.displayName,
+            categoryCode = providerRelease.rawMetadata["nyaa_category_code"],
+            description = providerRelease.description,
+            informationUrl = providerRelease.rawMetadata["nyaa_information_url"],
+            commentsCount = providerRelease.rawMetadata["nyaa_comments_count"]?.toIntOrNull() ?: 0
         )
     }
 }

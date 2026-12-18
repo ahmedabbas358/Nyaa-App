@@ -1,5 +1,6 @@
 package com.aniflow.provider.nyaa.parser
 
+import com.aniflow.core.common.torrent.MagnetBuilder
 import com.aniflow.provider.core.error.ProviderError
 import com.aniflow.provider.nyaa.model.NyaaReleaseDto
 import com.aniflow.provider.nyaa.model.NyaaSearchPageDto
@@ -7,13 +8,17 @@ import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /**
- * Fallback RSS 2.0 XML Feed Parser for Nyaa (Sections 26, 27).
- * Used when HTML structure fails or lightweight discovery is requested.
+ * Fallback & lightweight RSS 2.0 XML Feed Parser for Nyaa (Sections 26, 27).
  */
-class NyaaRssParser {
+class NyaaRssParser(
+    private val baseUrlProvider: () -> String = { "https://nyaa.si" }
+) {
+    constructor(baseUrl: String) : this({ baseUrl })
+
+    private val baseUrl: String
+        get() = baseUrlProvider().trimEnd('/')
 
     companion object {
         private val RSS_DATE_FORMAT = DateTimeFormatter.RFC_1123_DATE_TIME
@@ -25,7 +30,7 @@ class NyaaRssParser {
         }
 
         val document = try {
-            Jsoup.parse(xml, "", Parser.xmlParser())
+            Jsoup.parse(xml, baseUrl, Parser.xmlParser())
         } catch (e: Exception) {
             throw ProviderError.ParserFailure("XML parsing failed: ${e.message}", e)
         }
@@ -37,7 +42,7 @@ class NyaaRssParser {
             val title = item.selectFirst("title")?.text()?.trim() ?: continue
             val link = item.selectFirst("link")?.text()?.trim()
             val guid = item.selectFirst("guid")?.text()?.trim() ?: link ?: title.hashCode().toString()
-            val id = guid.substringAfterLast("/view/").substringBefore('?').substringBefore('#')
+            val id = guid.substringAfterLast("/view/").substringBefore('?').substringBefore('#').trim()
 
             val pubDateStr = item.selectFirst("pubDate")?.text()?.trim()
             val timestamp = pubDateStr?.let {
@@ -56,13 +61,30 @@ class NyaaRssParser {
             val categoryName = item.selectFirst("nyaa|category, category")?.text()?.trim()
             val sizeStr = item.selectFirst("nyaa|size, size")?.text()?.trim()
             val sizeBytes = NyaaParserSupport.parseSizeBytes(sizeStr)
+            val commentsCount = item.selectFirst("nyaa|comments, comments")?.text()?.toIntOrNull() ?: 0
+            val isTrusted = item.selectFirst("nyaa|trusted, trusted")?.text()?.trim()
+                ?.equals("Yes", ignoreCase = true) == true
+            val isRemake = item.selectFirst("nyaa|remake, remake")?.text()?.trim()
+                ?.equals("Yes", ignoreCase = true) == true
+            val extractedGroup = NyaaParserSupport.extractReleaseGroup(title)
 
-            // Construct magnet from infoHash if available
             val magnetUri = if (infoHash != null) {
-                "magnet:?xt=urn:btih:$infoHash&dn=${title}"
+                MagnetBuilder.buildEnrichedMagnet(infoHash = infoHash, title = title)
             } else null
 
-            val torrentUrl = if (id.isNotBlank()) "https://nyaa.si/download/$id.torrent" else null
+            val torrentUrl = when {
+                !link.isNullOrBlank() && link.contains(".torrent", ignoreCase = true) -> {
+                    if (link.startsWith("http")) link else "$baseUrl$link"
+                }
+                id.isNotBlank() -> "$baseUrl/download/$id.torrent"
+                else -> null
+            }
+
+            val viewUrl = when {
+                guid.startsWith("http", ignoreCase = true) -> guid
+                id.isNotBlank() -> "$baseUrl/view/$id"
+                else -> link
+            }
 
             releases.add(
                 NyaaReleaseDto(
@@ -70,7 +92,7 @@ class NyaaRssParser {
                     title = title,
                     categoryCode = categoryId,
                     categoryName = categoryName,
-                    viewUrl = link ?: guid,
+                    viewUrl = viewUrl,
                     torrentUrl = torrentUrl,
                     magnetUri = magnetUri,
                     sizeBytes = sizeBytes,
@@ -79,9 +101,11 @@ class NyaaRssParser {
                     seeders = seeders,
                     leechers = leechers,
                     completedDownloads = downloads,
-                    isTrusted = false,
-                    isRemake = false,
-                    uploaderName = null,
+                    isTrusted = isTrusted,
+                    isRemake = isRemake,
+                    isBatch = NyaaParserSupport.isBatchTitle(title),
+                    commentsCount = commentsCount,
+                    uploaderName = extractedGroup,
                     infoHash = infoHash
                 )
             )
@@ -90,7 +114,7 @@ class NyaaRssParser {
         return NyaaSearchPageDto(
             releases = releases,
             currentPage = 1,
-            hasNextPage = false, // RSS does not reliably support deep pagination
+            hasNextPage = false,
             totalResultsEstimate = releases.size.toLong()
         )
     }

@@ -48,7 +48,7 @@ jobs:
             echo "Using secret-provided production keystore."
           else
             echo "Generating automated release signing keystore for CI..."
-            keytool -genkeypair -v -keystore /tmp/release.keystore -alias aniflow -keyalg RSA -keysize 2048 -validity 10000 -storepass aniflow -keypass aniflow -dname "CN=AniFlow, OU=AniFlow, O=AniFlow, L=Tokyo, S=Tokyo, C=JP"
+            keytool -genkeypair -v -keystore /tmp/release.keystore -alias aniflow -keyalg RSA -keysize 2048 -validity 10000 -storepass aniflow -keypass aniflow -dname "CN=NyaaFlow, OU=NyaaFlow, O=NyaaFlow, L=Tokyo, S=Tokyo, C=JP"
             echo "KEYSTORE_FILE=/tmp/release.keystore" >> $GITHUB_ENV
             echo "KEYSTORE_PASSWORD=aniflow" >> $GITHUB_ENV
             echo "KEY_ALIAS=aniflow" >> $GITHUB_ENV
@@ -58,14 +58,10 @@ jobs:
 
       - name: Run Full Pre-Release Verification Suites
         run: |
-          ./gradlew :testing:test :domain:test --stacktrace --info > gradle-build.log 2>&1 || STATUS=$?
+          ./gradlew :core:common:test :core:database:testDebugUnitTest :provider:core:test :provider:nyaa:test :domain:test :testing:test --stacktrace --info > gradle-build.log 2>&1 || STATUS=$?
           if [ -n "$STATUS" ] && [ "$STATUS" -ne 0 ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git checkout -B ci-diagnostics
-            git add gradle-build.log -f
-            git commit -m "ci(diagnostics): dump gradle-build.log"
-            git push origin ci-diagnostics --force || true
+            echo "=== RELEASE TEST FAILURE (TAIL 300) ==="
+            tail -n 300 gradle-build.log
             exit $STATUS
           fi
 
@@ -85,12 +81,6 @@ jobs:
           if [ -n "$STATUS" ] && [ "$STATUS" -ne 0 ]; then
             echo "=== ASSEMBLE RELEASE FAILURE (TAIL 300) ==="
             tail -n 300 gradle-assemble.log
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git checkout -B ci-diagnostics
-            git add gradle-assemble.log -f
-            git commit -m "ci(diagnostics): dump gradle-assemble.log"
-            git push origin ci-diagnostics --force || true
             exit $STATUS
           fi
 
@@ -103,38 +93,41 @@ jobs:
             gradle-assemble.log
             app/build/reports/
 
+      - name: Verify Release APK Signature
+        run: |
+          keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk
+
       - name: Organize & Rename Artifacts
         id: organize_artifacts
         run: |
           RAW_VERSION="${{ inputs.version_override || github.ref_name }}"
           VERSION="${RAW_VERSION#v}"
           if [ -z "$VERSION" ] || [ "$VERSION" = "main" ]; then
-            VERSION="1.0.0"
+            VERSION="2.0.0"
           fi
           echo "RELEASE_VERSION=${VERSION}" >> $GITHUB_ENV
           
           mkdir -p output/
           
-          # Copy and rename APK
-          cp app/build/outputs/apk/release/app-release.apk "output/AniFlow-${VERSION}.apk"
-          # Copy and rename AAB
-          cp app/build/outputs/bundle/release/app-release.aab "output/AniFlow-${VERSION}.aab"
+          # Copy and rename APK & AAB
+          cp app/build/outputs/apk/release/app-release.apk "output/NyaaFlow-${VERSION}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "output/NyaaFlow-${VERSION}.aab"
           
           # Generate SHA256 checksums
           cd output
-          sha256sum "AniFlow-${VERSION}.apk" > "AniFlow-${VERSION}.apk.sha256"
-          sha256sum "AniFlow-${VERSION}.aab" > "AniFlow-${VERSION}.aab.sha256"
+          sha256sum "NyaaFlow-${VERSION}.apk" > "NyaaFlow-${VERSION}.apk.sha256"
+          sha256sum "NyaaFlow-${VERSION}.aab" > "NyaaFlow-${VERSION}.aab.sha256"
           
           # Generate Artifact Manifest
           cat <<EOF > release-manifest.json
           {
-            "appName": "AniFlow",
+            "appName": "NyaaFlow",
             "version": "${VERSION}",
             "commitSha": "${{ github.sha }}",
             "buildDate": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "appId": "com.aniflow.app",
             "dbVersion": 1,
-            "parserVersion": 1
+            "parserVersion": 2
           }
           EOF
           cd ..
@@ -147,10 +140,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "v${{ env.RELEASE_VERSION }}"
-          name: "AniFlow v${{ env.RELEASE_VERSION }}"
+          name: "NyaaFlow v${{ env.RELEASE_VERSION }}"
           files: |
-            output/AniFlow-*.apk
-            output/AniFlow-*.aab
+            output/NyaaFlow-*.apk
+            output/NyaaFlow-*.aab
             output/*.sha256
             output/release-manifest.json
           generate_release_notes: true

@@ -41,10 +41,10 @@ jobs:
 
       - name: Run Unit & Integration Test Suites
         run: |
-          ./gradlew :testing:test :domain:test --stacktrace --info > gradle-ci-test.log 2>&1 || STATUS=$?
+          ./gradlew :core:common:test :core:database:testDebugUnitTest :provider:core:test :provider:nyaa:test :domain:test :testing:test --stacktrace --info > gradle-ci-test.log 2>&1 || STATUS=$?
           if [ -n "$STATUS" ] && [ "$STATUS" -ne 0 ]; then
             echo "=== CI GRADLE FAILURE LOG START ==="
-            cat gradle-ci-test.log
+            tail -n 300 gradle-ci-test.log
             echo "=== CI GRADLE FAILURE LOG END ==="
             exit $STATUS
           fi
@@ -55,12 +55,6 @@ jobs:
           if [ -n "$STATUS" ] && [ "$STATUS" -ne 0 ]; then
             echo "=== CI ASSEMBLE DEBUG FAILURE (TAIL 300) ==="
             tail -n 300 gradle-ci-assemble.log
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git checkout -B ci-diagnostics
-            git add gradle-ci-assemble.log -f
-            git commit -m "ci(diagnostics): dump gradle-ci-assemble.log"
-            git push origin ci-diagnostics --force || true
             exit $STATUS
           fi
 

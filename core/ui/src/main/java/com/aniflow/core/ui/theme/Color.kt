@@ -4,68 +4,80 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * AniFlow Color Palette v2 — Warm, Human-crafted Design.
- *
- * Design philosophy:
- * - Warm amber-gold accent paired with cool slate backgrounds
- * - Multi-tiered dark surfaces with subtle blue undertones (not pure black)
- * - Organic feel: warmer neutrals, softer contrasts, no harsh neon
- * - Light theme with cream/ivory warmth instead of clinical white
+ * NyaaFlow / AniFlow Color Palette — Obsidian + Electric Acid Lime + Soft Lavender.
  */
 
-// Primary Accent — Warm Amber-Gold (distinctive, not generic)
-val AccentBlueViolet = Color(0xFFD4A857)        // Warm amber-gold primary
-val AccentBlueVioletHover = Color(0xFFC49A4B)    // Hover: slightly deeper
-val AccentBlueVioletSubtle = Color(0xFF2A2419)   // Subtle dark tint
-val AccentBlueVioletLight = Color(0xFFBF8F3A)    // Light theme primary
-val AccentBlueVioletSubtleLight = Color(0xFFFBF5E9) // Light subtle bg
+// Core Brand Accents — Electric Acid Lime & Soft Lavender
+val AcidLime = Color(0xFFD5EE64)                // Hero Electric Acid Lime bento surface
+val AcidLimePressed = Color(0xFFC5E048)         // Pressed / subtle dark lime
+val AcidLimeSubtle = Color(0xFF232814)          // Deep lime tint for dark badges
+val AcidLimeSubtleLight = Color(0xFFF3F8D8)     // Light lime tint
 
-// Legacy alias compatibility so other screens compile seamlessly
-val PrimaryIndigo = AccentBlueViolet
-val PrimaryIndigoVariant = Color(0xFFC49A4B)
-val SecondaryTeal = Color(0xFF5BA89D)            // Muted sage-teal
-val AccentCyan = Color(0xFF6BA3BE)               // Dusty sky blue
+val SoftLavender = Color(0xFFD8CBF9)            // Secondary Soft Lavender bento surface
+val VibrantLavender = Color(0xFFA99DF5)         // Active bottom-dock pill & crisp accent
+val SoftOrchid = Color(0xFFEBC6FF)              // Tertiary Soft Orchid bento surface
+val PillActiveWhite = Color(0xFFFFFFFF)         // Active filter pill container
+val LavenderSubtle = Color(0xFF242133)          // Deep lavender tint for dark badges
+val LavenderSubtleLight = Color(0xFFF0ECFD)     // Light lavender tint
 
-// Dark Theme Surfaces — warm undertones, no pure black
-val DarkBackground = Color(0xFF111318)           // Very dark slate with warmth
-val DarkSurface = Color(0xFF181B22)              // Base card surface
-val DarkSurfaceElevated = Color(0xFF1F232D)      // Elevated cards/sheets
-val DarkSurfaceVariant = Color(0xFF262B38)       // Chips, inset areas
-val DarkCardBorder = Color(0xFF2E3444)           // Structural divider
-val DarkCardBorderSubtle = Color(0xFF232834)
+val InkOnAccent = Color(0xFF111113)             // Crisp matte obsidian ink on Lime/Lavender/White
+val DockContainer = Color(0xFFF6F6FA)           // Floating light capsule dock container
+val DockContainerDark = Color(0xFF1C1C23)       // Alternative dark dock surface
+val DockInactiveIcon = Color(0xFF7D7E8A)        // Calm graphite for inactive dock icons
+val DockItemSurface = Color(0xFFECECF2)         // Circular button resting fill inside dock
 
-// Light Theme Surfaces — warm ivory, not clinical white
-val LightBackground = Color(0xFFF8F6F2)          // Warm off-white
-val LightSurface = Color(0xFFFFFEFB)             // Cream white
-val LightSurfaceElevated = Color(0xFFFFFEFB)
-val LightSurfaceVariant = Color(0xFFF0ECE5)      // Warm light grey
-val LightCardBorder = Color(0xFFE2DDD4)          // Warm border
-val LightCardBorderSubtle = Color(0xFFEBE7E0)
+// Primary Accent Aliases (preserves backward compatibility across modules)
+val AccentBlueViolet = AcidLime
+val AccentBlueVioletHover = AcidLimePressed
+val AccentBlueVioletSubtle = AcidLimeSubtle
+val AccentBlueVioletLight = Color(0xFF6B5CE7)
+val AccentBlueVioletSubtleLight = LavenderSubtleLight
 
-// Status Colors — slightly desaturated for elegance
-val SuccessGreen = Color(0xFF3DA87A)             // Sage green
-val WarningAmber = Color(0xFFE8A84C)             // Warm amber
-val ErrorRose = Color(0xFFD4574B)                // Brick red (not neon)
-val InfoBlue = Color(0xFF5B9FCA)                 // Dusty blue
+val PrimaryIndigo = AcidLime
+val PrimaryIndigoVariant = VibrantLavender
+val SecondaryTeal = SoftLavender
+val AccentCyan = VibrantLavender
 
-// Quality Badges — muted, cohesive palette
-val Badge1080p = Color(0xFFD4A857)               // Gold (matches primary)
-val Badge720p = Color(0xFF6B8EC4)                // Steel blue
-val Badge4K = Color(0xFF9B7AC4)                  // Dusty purple
-val BadgeHevc = Color(0xFF4D9E7D)                // Muted emerald
-val BadgeAv1 = Color(0xFF5B9FCA)                 // Dusty sky
-val BadgeTrusted = Color(0xFF4D9E7D)             // Same as HEVC for coherence
-val BadgeRemake = Color(0xFFCB7644)              // Terracotta
+// Dark Theme Surfaces — Deep Matte Obsidian Bento Canvas
+val DarkBackground = Color(0xFF0E0E11)          // Matte Obsidian canvas
+val DarkSurface = Color(0xFF17171C)             // Dark Bento card
+val DarkSurfaceElevated = Color(0xFF1E1E25)     // Elevated bottom sheet & menus
+val DarkSurfaceVariant = Color(0xFF25252E)      // Chips, inputs, nested tiles
+val DarkCardBorder = Color(0xFF2D2D38)          // Crisp hairline card stroke
+val DarkCardBorderSubtle = Color(0xFF22222B)
 
-// Text Colors - Dark — warmer, not blue-grey
-val TextPrimary = Color(0xFFF0EBE3)              // Warm off-white
-val TextSecondary = Color(0xFF9E978C)            // Warm grey
-val TextMuted = Color(0xFF6B6560)                // Muted warm grey
+// Light Theme Surfaces — Cool Platinum Bento Canvas
+val LightBackground = Color(0xFFF5F5F8)         // Clean platinum-ivory canvas
+val LightSurface = Color(0xFFFFFFFF)            // Crisp white Bento card
+val LightSurfaceElevated = Color(0xFFFFFFFF)
+val LightSurfaceVariant = Color(0xFFECECF2)     // Light pill & input surface
+val LightCardBorder = Color(0xFFE0E0EA)         // Crisp light border
+val LightCardBorderSubtle = Color(0xFFEAEAF1)
 
-// Text Colors - Light — deep ink, not pure black
-val TextPrimaryLight = Color(0xFF1A1714)         // Deep warm black
-val TextSecondaryLight = Color(0xFF56504A)        // Warm charcoal
-val TextMutedLight = Color(0xFF8A8279)           // Muted warm
+// Nyaa Semantic Status Colors
+val SuccessGreen = Color(0xFF34D399)            // Trusted Nyaa / Healthy seeds
+val WarningAmber = Color(0xFFF59E0B)            // Queue pending / Warning
+val ErrorRose = Color(0xFFEF4444)               // Remake / Zero seeders / Failed
+val InfoBlue = Color(0xFF60A5FA)                // Info / Magnet link
+
+// Quality Badges
+val Badge1080p = AcidLime
+val Badge720p = Color(0xFF60A5FA)
+val Badge4K = VibrantLavender
+val BadgeHevc = SuccessGreen
+val BadgeAv1 = Color(0xFF38BDF8)
+val BadgeTrusted = SuccessGreen
+val BadgeRemake = Color(0xFFF97316)
+
+// Text Colors - Dark
+val TextPrimary = Color(0xFFF5F5F7)
+val TextSecondary = Color(0xFFA0A0AE)
+val TextMuted = Color(0xFF6E6E7D)
+
+// Text Colors - Light
+val TextPrimaryLight = Color(0xFF111113)
+val TextSecondaryLight = Color(0xFF525260)
+val TextMutedLight = Color(0xFF858594)
 
 /**
  * Immutable Color Scheme for AniFlow's Design System.
@@ -88,13 +100,20 @@ data class AniFlowColorScheme(
     val warning: Color = WarningAmber,
     val error: Color = ErrorRose,
     val info: Color = InfoBlue,
-    val isDark: Boolean = true
+    val isDark: Boolean = true,
+    val acidLime: Color = AcidLime,
+    val inkOnAccent: Color = InkOnAccent,
+    val softLavender: Color = SoftLavender,
+    val vibrantLavender: Color = VibrantLavender,
+    val softOrchid: Color = SoftOrchid,
+    val pillActiveWhite: Color = PillActiveWhite,
+    val dockContainer: Color = DockContainer
 )
 
 val DarkAniFlowColorScheme = AniFlowColorScheme(
-    primary = AccentBlueViolet,
-    primaryVariant = PrimaryIndigoVariant,
-    primarySubtle = AccentBlueVioletSubtle,
+    primary = AcidLime,
+    primaryVariant = VibrantLavender,
+    primarySubtle = AcidLimeSubtle,
     background = DarkBackground,
     surface = DarkSurface,
     surfaceElevated = DarkSurfaceElevated,
@@ -104,13 +123,20 @@ val DarkAniFlowColorScheme = AniFlowColorScheme(
     textPrimary = TextPrimary,
     textSecondary = TextSecondary,
     textMuted = TextMuted,
-    isDark = true
+    isDark = true,
+    acidLime = AcidLime,
+    inkOnAccent = InkOnAccent,
+    softLavender = SoftLavender,
+    vibrantLavender = VibrantLavender,
+    softOrchid = SoftOrchid,
+    pillActiveWhite = PillActiveWhite,
+    dockContainer = DockContainer
 )
 
 val LightAniFlowColorScheme = AniFlowColorScheme(
     primary = AccentBlueVioletLight,
-    primaryVariant = PrimaryIndigoVariant,
-    primarySubtle = AccentBlueVioletSubtleLight,
+    primaryVariant = VibrantLavender,
+    primarySubtle = LavenderSubtleLight,
     background = LightBackground,
     surface = LightSurface,
     surfaceElevated = LightSurfaceElevated,
@@ -120,5 +146,12 @@ val LightAniFlowColorScheme = AniFlowColorScheme(
     textPrimary = TextPrimaryLight,
     textSecondary = TextSecondaryLight,
     textMuted = TextMutedLight,
-    isDark = false
+    isDark = false,
+    acidLime = AcidLime,
+    inkOnAccent = InkOnAccent,
+    softLavender = SoftLavender,
+    vibrantLavender = VibrantLavender,
+    softOrchid = SoftOrchid,
+    pillActiveWhite = PillActiveWhite,
+    dockContainer = DockContainer
 )

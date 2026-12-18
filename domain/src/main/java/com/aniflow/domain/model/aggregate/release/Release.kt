@@ -52,6 +52,25 @@ sealed interface ReleaseSource {
 }
 
 /**
+ * Represents an individual file entry inside a release's torrent payload.
+ */
+data class ReleaseFileItem(
+    val path: String,
+    val sizeDisplay: String,
+    val sizeBytes: Long? = null
+)
+
+/**
+ * Represents a user comment posted on a release page (e.g. Nyaa.si #comments).
+ */
+data class ReleaseComment(
+    val author: String,
+    val timestampDisplay: String,
+    val text: String,
+    val isUploader: Boolean = false
+)
+
+/**
  * Dynamic network availability metrics (Section 29).
  * Decoupled from static release identity as these values fluctuate constantly.
  */
@@ -94,7 +113,16 @@ data class Release(
     val identity: ReleaseIdentity,
     val parseInfo: ParseInfo = ParseInfo.perfect(),
     val discoveredAt: Instant = Instant.now(),
-    val lastUpdatedAt: Instant = Instant.now()
+    val lastUpdatedAt: Instant = Instant.now(),
+    val isTrusted: Boolean = false,
+    val isRemake: Boolean = false,
+    val categoryName: String? = null,
+    val categoryCode: String? = null,
+    val description: String? = null,
+    val informationUrl: String? = null,
+    val commentsCount: Int = 0,
+    val files: List<ReleaseFileItem> = emptyList(),
+    val comments: List<ReleaseComment> = emptyList()
 ) {
     init {
         require(title.isNotBlank()) { "Release title cannot be blank" }

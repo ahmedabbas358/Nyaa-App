@@ -1,17 +1,19 @@
 package com.aniflow
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
+import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.repository.DownloadRepository
 import com.aniflow.domain.repository.LibraryRepository
 import com.aniflow.domain.repository.ReleaseRepository
 import com.aniflow.domain.repository.SettingsRepository
-import com.aniflow.domain.usecase.BuildDownloadPlanUseCase
 import com.aniflow.domain.usecase.CancelDownloadUseCase
 import com.aniflow.domain.usecase.PauseDownloadUseCase
 import com.aniflow.domain.usecase.QueueDownloadUseCase
@@ -24,7 +26,14 @@ import com.aniflow.feature.search.SearchViewModel
 import com.aniflow.feature.settings.SettingsViewModel
 import com.aniflow.navigation.AniFlowApp
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+sealed interface IncomingAppIntent {
+    data class OpenNyaaPortal(val url: String) : IncomingAppIntent
+    data class OpenImportLink(val rawText: String) : IncomingAppIntent
+}
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -44,27 +53,16 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var watchProgressRepository: com.aniflow.domain.library.repository.WatchProgressRepository
     @Inject lateinit var downloadExecutionCoordinator: com.aniflow.download.service.DownloadExecutionCoordinator
     @Inject lateinit var nyaaProviderConfig: com.aniflow.provider.nyaa.config.NyaaProviderConfig
+    @Inject lateinit var searchHistoryManager: com.aniflow.domain.search.usecase.SearchHistoryManager
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+    private val incomingIntentFlow = MutableStateFlow<IncomingAppIntent?>(null)
 
-        // Sync Nyaa mirror preference to active network config
-        lifecycleScope.launch {
-            settingsRepository.observeNyaaMirror().collect { mirrorUrl ->
-                nyaaProviderConfig.setMirror(mirrorUrl)
-            }
-        }
-
-        // Start active download execution coordinator (Nyaa torrent + HTTP engines, concurrency slots, notifications)
-        downloadExecutionCoordinator.start()
-
+    private val homeViewModel by lazy {
         val realtimeSyncScheduler = com.aniflow.feature.automation.scheduler.NyaaRealtimeSyncScheduler(
             searchCoordinatorUseCase = searchReleasesCoordinatorUseCase,
             queueDownloadUseCase = queueDownloadUseCase
         )
-
-        val homeViewModel = HomeViewModel(
+        HomeViewModel(
             releaseRepository = releaseRepository,
             downloadRepository = downloadRepository,
             watchProgressRepository = watchProgressRepository,
@@ -72,13 +70,20 @@ class MainActivity : ComponentActivity() {
             queueDownloadUseCase = queueDownloadUseCase,
             syncScheduler = realtimeSyncScheduler
         )
-        val searchViewModel = SearchViewModel(
+    }
+
+    private val searchViewModel by lazy {
+        SearchViewModel(
             searchReleasesUseCase = searchReleasesUseCase,
             searchCoordinatorUseCase = searchReleasesCoordinatorUseCase,
+            historyManager = searchHistoryManager,
             preparePlanUseCase = prepareDownloadPlanUseCase,
             queueDownloadUseCase = queueDownloadUseCase
         )
-        val downloadsViewModel = DownloadsViewModel(
+    }
+
+    private val downloadsViewModel by lazy {
+        DownloadsViewModel(
             downloadRepository = downloadRepository,
             pauseDownloadUseCase = pauseDownloadUseCase,
             resumeDownloadUseCase = resumeDownloadUseCase,
@@ -86,17 +91,42 @@ class MainActivity : ComponentActivity() {
             queueDownloadUseCase = queueDownloadUseCase,
             downloadController = downloadExecutionCoordinator
         )
-        val libraryViewModel = LibraryViewModel(libraryRepository)
-        val settingsViewModel = SettingsViewModel(settingsRepository)
+    }
+
+    private val libraryViewModel by lazy { LibraryViewModel(libraryRepository) }
+    private val settingsViewModel by lazy { SettingsViewModel(settingsRepository) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val brokerPrefs = AppBrokerPreferences.getInstance(this)
+        nyaaProviderConfig.setMirror(brokerPrefs.current.nyaaMirrorUrl)
+
+        // Sync Nyaa mirror preference to active network config whenever changed
+        lifecycleScope.launch {
+            settingsRepository.observeNyaaMirror().collect { mirrorUrl ->
+                nyaaProviderConfig.setMirror(mirrorUrl)
+            }
+        }
+
+        // NOTE: Do NOT auto-start downloadExecutionCoordinator — NyaaFlow acts strictly as a
+        // Multi-Download Relay Broker that stages links/magnets for 1DM/Flud/ADM/Aria2/qBittorrent.
+        handleIncomingIntent(intent)
 
         setContent {
-            AniFlowTheme {
+            val brokerState by brokerPrefs.state.collectAsState()
+            val pendingIntent by incomingIntentFlow.collectAsState()
+
+            AniFlowTheme(themeMode = brokerState.themeMode) {
                 AniFlowApp(
                     homeViewModel = homeViewModel,
                     searchViewModel = searchViewModel,
                     downloadsViewModel = downloadsViewModel,
                     libraryViewModel = libraryViewModel,
                     settingsViewModel = settingsViewModel,
+                    pendingIncomingIntent = pendingIntent,
+                    onConsumeIncomingIntent = { incomingIntentFlow.value = null },
                     releaseDetailViewModelFactory = { releaseId ->
                         ReleaseDetailViewModel(
                             releaseRepository = releaseRepository,
@@ -106,6 +136,33 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data?.toString()?.trim().orEmpty()
+                if (uri.isBlank()) return
+                if (uri.startsWith("magnet:?", ignoreCase = true) || uri.endsWith(".torrent", ignoreCase = true)) {
+                    incomingIntentFlow.value = IncomingAppIntent.OpenImportLink(uri)
+                } else if (uri.contains("nyaa.", ignoreCase = true)) {
+                    incomingIntentFlow.value = IncomingAppIntent.OpenNyaaPortal(uri)
+                }
+            }
+            Intent.ACTION_SEND -> {
+                val shared = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+                if (shared.isNotBlank()) {
+                    incomingIntentFlow.value = IncomingAppIntent.OpenImportLink(shared)
+                }
             }
         }
     }

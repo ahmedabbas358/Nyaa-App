@@ -5,20 +5,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.Card
@@ -33,7 +31,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,24 +38,19 @@ import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniDataRow
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 /**
- * AboutScreen (Section 97).
- * Minimal, premium product identity screen detailing:
- * - App Identity & Version
- * - Build & Engine specifications
- * - Open Source & Architecture Notices
- * - Privacy Principles (Local-first, zero telemetry tracking)
+ * AboutScreen — NyaaFlow v2.0.0 Identity & Multi-Download Relay Architecture.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +61,7 @@ fun AboutScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("About AniFlow", style = AppTypography.Title, color = TextPrimary) },
+                title = { Text("About NyaaFlow", style = AppTypography.Title, color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Navigate back", tint = TextPrimary)
@@ -93,7 +85,6 @@ fun AboutScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // Hero Brand Header
             item {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -104,91 +95,89 @@ fun AboutScreen(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(72.dp)
-                            .background(PrimaryIndigo, shape = CircleShape)
+                            .size(76.dp)
+                            .background(AcidLime, shape = CircleShape)
                     ) {
                         Text(
-                            text = "AF",
+                            text = "NF",
                             style = AppTypography.Display.copy(fontSize = 28.sp),
                             fontWeight = FontWeight.Black,
-                            color = Color.White
+                            color = InkOnAccent
                         )
                     }
                     Spacer(modifier = Modifier.height(AppSpacing.md))
                     Text(
-                        text = "AniFlow",
+                        text = "NyaaFlow",
                         style = AppTypography.LargeTitle,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = TextPrimary
                     )
                     Text(
-                        text = "Release Intelligence & Private Media Platform",
+                        text = "Nyaa.si Multi-Download Relay Broker & Live Portal",
                         style = AppTypography.BodySmall,
                         color = TextMuted,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(AppSpacing.xs))
                     Text(
-                        text = "Version 1.0.0 (Build 2026.10)",
+                        text = "Version 2.0.0 (Build 200)",
                         style = AppTypography.Caption,
-                        color = PrimaryIndigo,
-                        fontWeight = FontWeight.SemiBold
+                        color = AcidLime,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
 
-            // Technical Runtime Specifications
             item {
                 Column {
                     AniSectionHeader(
-                        title = "Runtime Environment",
-                        subtitle = "Native subsystem architectures"
+                        title = "Broker Architecture",
+                        subtitle = "Pure relay design — delegates transfers to dedicated downloaders"
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
+                        shape = RoundedCornerShape(22.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(AppSpacing.sm)) {
-                            AniDataRow(property = "UI Framework", value = "Jetpack Compose + Material 3")
-                            AniDataRow(property = "Torrent Engine", value = "libtorrent4j v2.1.0-native")
-                            AniDataRow(property = "HTTP Engine", value = "Multi-segment OkHttp3 Coordinator")
-                            AniDataRow(property = "Playback Engine", value = "Media3 ExoPlayer v1.4.1")
-                            AniDataRow(property = "Persistence", value = "SQLite FTS4 + Encrypted Metadata")
-                            AniDataRow(property = "Target Architecture", value = "arm64-v8a / x86_64")
+                            AniDataRow(property = "UI System", value = "Jetpack Compose Bento Obsidian")
+                            AniDataRow(property = "External Relays", value = "1DM, ADM, FDM, Flud, LibreTorrent")
+                            AniDataRow(property = "Server RPC", value = "Aria2 JSON-RPC & qBittorrent v2")
+                            AniDataRow(property = "Live Portal", value = "Cookie-Synced WebView + JS Batch")
+                            AniDataRow(property = "Metadata", value = "Pure Kotlin Bencode + OkHttp + DoH")
+                            AniDataRow(property = "Local Store", value = "Room SQLite Cache & Queue")
                         }
                     }
                 }
             }
 
-            // Privacy & Open Standards
             item {
                 Column {
                     AniSectionHeader(
                         title = "Privacy & Open Standards",
-                        subtitle = "Zero telemetry, local-first computing"
+                        subtitle = "Local-first, zero telemetry"
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = AppShapes.medium,
+                        shape = RoundedCornerShape(22.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
                             AniSettingRow(
-                                title = "Local-First Architecture",
-                                description = "All search history, profiles, downloads, and progress stay strictly on-device",
+                                title = "No Internal P2P Bloat",
+                                description = "All heavy torrent/HTTP transfers execute cleanly inside your chosen downloader app or remote NAS",
                                 icon = Icons.Default.PrivacyTip
                             )
                             AniSettingRow(
                                 title = "Open Source Licenses",
-                                description = "Apache 2.0, MIT, and BSD notices for incorporated libraries",
+                                description = "Apache 2.0 & MIT libraries (OkHttp, Jsoup, Room, Compose)",
                                 icon = Icons.Default.Code
                             )
                             AniSettingRow(
-                                title = "No Cloud Telemetry",
-                                description = "No tracking trackers, advertisements, or external logging",
+                                title = "Zero Telemetry",
+                                description = "No analytics SDKs, ads, or external tracking",
                                 icon = Icons.Default.Security
                             )
                         }

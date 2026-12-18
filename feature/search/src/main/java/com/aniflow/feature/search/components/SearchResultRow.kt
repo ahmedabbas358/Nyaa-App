@@ -15,12 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Speed
@@ -29,6 +30,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -38,6 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.components.NyaaTrustBadge
+import com.aniflow.core.ui.components.SwarmMetricPill
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -45,10 +50,14 @@ import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
 import com.aniflow.core.ui.theme.DarkSurfaceVariant
+import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.PillActiveWhite
 import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.VibrantLavender
 import com.aniflow.domain.search.model.SearchResultItem
 import com.aniflow.domain.search.model.SearchSource
 
@@ -62,6 +71,9 @@ fun SearchResultRow(
     isSelectedForCompare: Boolean = false,
     showCompareCheckbox: Boolean = false,
     onToggleCompare: (Boolean) -> Unit = {},
+    isSelectedForBatch: Boolean = isSelectedForCompare,
+    showBatchCheckbox: Boolean = showCompareCheckbox,
+    onToggleBatch: (Boolean) -> Unit = onToggleCompare,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -78,26 +90,31 @@ fun SearchResultRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-        shape = RoundedCornerShape(AppShapes.sm),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelectedForBatch) AcidLime.copy(alpha = 0.08f) else DarkSurface
+        ),
+        shape = RoundedCornerShape(20.dp),
         border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isSelectedForCompare) PrimaryIndigo else DarkCardBorder
+            if (isSelectedForBatch) 1.5.dp else 1.dp,
+            if (isSelectedForBatch) AcidLime else DarkCardBorder
         )
     ) {
-        Column(modifier = Modifier.padding(AppSpacing.md)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    if (showCompareCheckbox && item is SearchResultItem.ReleaseResult) {
+                    if ((showBatchCheckbox || showCompareCheckbox) && item is SearchResultItem.ReleaseResult) {
                         Checkbox(
-                            checked = isSelectedForCompare,
-                            onCheckedChange = onToggleCompare,
-                            colors = CheckboxDefaults.colors(checkedColor = PrimaryIndigo),
-                            modifier = Modifier.padding(end = 4.dp)
+                            checked = isSelectedForBatch,
+                            onCheckedChange = onToggleBatch,
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = AcidLime,
+                                checkmarkColor = InkOnAccent
+                            ),
+                            modifier = Modifier.padding(end = 6.dp)
                         )
                     }
 
@@ -105,26 +122,35 @@ fun SearchResultRow(
                     val icon = when (item) {
                         is SearchResultItem.AnimeResult -> Icons.Default.Movie
                         is SearchResultItem.EpisodeResult -> Icons.Default.PlayCircle
-                        is SearchResultItem.ReleaseResult -> Icons.Default.Download
+                        is SearchResultItem.ReleaseResult -> Icons.Default.Launch
                         is SearchResultItem.LibraryResult -> Icons.Default.Folder
                         is SearchResultItem.DownloadResult -> Icons.Default.Speed
                         else -> Icons.Default.Movie
                     }
-                    Icon(icon, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(18.dp))
+                    Icon(icon, contentDescription = null, tint = AcidLime, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(AppSpacing.sm))
 
                     Column {
+                        if (item is SearchResultItem.ReleaseResult) {
+                            NyaaTrustBadge(
+                                isTrusted = item.isTrusted,
+                                isRemake = item.isRemake,
+                                isBatch = item.isBatch,
+                                modifier = Modifier.padding(bottom = 4.dp)
+                            )
+                        }
                         Text(
                             text = item.title,
                             style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
                             color = TextPrimary,
-                            maxLines = 1
+                            maxLines = 2
                         )
+                        Spacer(Modifier.height(4.dp))
                         ItemSubtitle(item)
                     }
                 }
 
-                // Source Badge (Local, Provider, Hybrid)
+                Spacer(Modifier.width(6.dp))
                 SearchSourceBadge(item.source)
             }
 
@@ -142,8 +168,7 @@ fun SearchResultRow(
 }
 
 /**
- * Anime & Season card with warm atmospheric design,
- * season badge, episode counter, uploader pills, and batch selector.
+ * Bento Obsidian Anime & Season group card with Pastel/White EP pill and Acid-Lime CTA.
  */
 @Composable
 fun GroupedAnimeCard(
@@ -156,171 +181,128 @@ fun GroupedAnimeCard(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(24.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
     ) {
-        Column {
-            // Warm atmospheric banner with subtle gradient
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(88.dp)
-                    .background(
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(
-                            listOf(
-                                Color(0xFF1E1A14),   // Warm dark
-                                Color(0xFF2A2218),   // Deep amber tint
-                                Color(0xFF1A1B20)    // Cool dark slate
-                            )
-                        )
-                    )
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Season tag — top-left, integrated feel
-                Surface(
-                    color = PrimaryIndigo.copy(alpha = 0.18f),
-                    shape = RoundedCornerShape(bottomEnd = 8.dp),
-                    modifier = Modifier.align(Alignment.TopStart)
-                ) {
-                    Text(
-                        text = "S${item.seasonNumber}",
-                        style = AppTypography.caption.copy(
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        color = VibrantLavender,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "S${item.seasonNumber}",
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = PrimaryIndigo,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
-                }
-
-                // Episode count — bottom-right, glass effect
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = "${item.totalEpisodes} EP",
-                        style = AppTypography.caption.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.3.sp
-                        ),
-                        color = Color(0xFFE8DFD3)
-                    )
-                }
-
-                // Title overlay in banner
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(start = 12.dp, bottom = 10.dp, end = 80.dp)
-                ) {
-                    Text(
-                        text = item.title,
-                        style = AppTypography.body.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                            letterSpacing = (-0.2).sp
-                        ),
-                        color = Color(0xFFF0EBE3),
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Body section
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                // Metadata row: size, release count
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = item.formattedSize,
-                        style = AppTypography.caption.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp
-                        ),
-                        color = TextSecondary
-                    )
-                    Text(
-                        text = " · ",
-                        style = AppTypography.caption,
-                        color = TextMuted
-                    )
-                    Text(
-                        text = "${item.releases.size} releases",
-                        style = AppTypography.caption.copy(fontSize = 11.sp),
-                        color = TextMuted
-                    )
-
-                    Spacer(Modifier.weight(1f))
-
-                    // Uploader pills — compact
-                    if (item.availableUploaders.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            item.availableUploaders.take(2).forEach { uploader ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(DarkSurfaceVariant)
-                                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = uploader,
-                                        style = AppTypography.caption.copy(
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        color = TextSecondary
-                                    )
-                                }
-                            }
-                            if (item.availableUploaders.size > 2) {
-                                Text(
-                                    text = "+${item.availableUploaders.size - 2}",
-                                    style = AppTypography.caption.copy(fontSize = 9.sp),
-                                    color = TextMuted
-                                )
-                            }
-                        }
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InkOnAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        color = PillActiveWhite,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "${item.totalEpisodes} EP",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = InkOnAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = item.formattedSize,
+                    style = AppTypography.numericSize.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                    color = TextSecondary
+                )
+            }
 
-                // Download CTA — warm accent, not too loud
-                androidx.compose.material3.Button(
-                    onClick = onClick,
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = PrimaryIndigo.copy(alpha = 0.15f)
-                    ),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryIndigo.copy(alpha = 0.4f)),
-                    contentPadding = PaddingValues(vertical = 10.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                        tint = PrimaryIndigo
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Select Episodes (${item.totalEpisodes})",
-                        style = AppTypography.caption.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = PrimaryIndigo,
-                            fontSize = 12.sp
-                        )
-                    )
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = item.title,
+                style = AppTypography.body.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp,
+                    letterSpacing = (-0.2).sp
+                ),
+                color = TextPrimary,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "${item.releases.size} releases",
+                    style = AppTypography.caption.copy(fontSize = 11.sp),
+                    color = TextMuted
+                )
+
+                Spacer(Modifier.weight(1f))
+
+                if (item.availableUploaders.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        item.availableUploaders.take(2).forEach { uploader ->
+                            Surface(
+                                color = DarkSurfaceVariant,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = uploader,
+                                    style = AppTypography.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                    color = SoftLavender,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        if (item.availableUploaders.size > 2) {
+                            Text(
+                                text = "+${item.availableUploaders.size - 2}",
+                                style = AppTypography.caption.copy(fontSize = 10.sp),
+                                color = TextMuted
+                            )
+                        }
+                    }
                 }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            androidx.compose.material3.Button(
+                onClick = onClick,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = AcidLime,
+                    contentColor = InkOnAccent
+                ),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 10.dp)
+            ) {
+                Icon(
+                    Icons.Default.Launch,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = InkOnAccent
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "Batch Select & Relay (${item.totalEpisodes})",
+                    fontWeight = FontWeight.ExtraBold,
+                    color = InkOnAccent,
+                    fontSize = 12.sp
+                )
             }
         }
     }
@@ -344,11 +326,18 @@ private fun ItemSubtitle(item: SearchResultItem) {
             )
         }
         is SearchResultItem.ReleaseResult -> {
-            Text(
-                text = "${item.resolution} • ${item.codec} • ${item.sizeFormatted} • ${item.seeders} seeds • By ${item.uploader}",
-                style = AppTypography.caption,
-                color = TextMuted
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SwarmMetricPill(
+                    seeders = item.seeders,
+                    leechers = item.leechers,
+                    sizeFormatted = item.sizeFormatted
+                )
+                Text(
+                    text = "${item.resolution} • ${item.codec} • By ${item.uploader}",
+                    style = AppTypography.caption,
+                    color = TextMuted
+                )
+            }
         }
         is SearchResultItem.LibraryResult -> {
             Text(

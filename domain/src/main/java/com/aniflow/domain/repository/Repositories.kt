@@ -178,4 +178,8 @@ interface SettingsRepository {
     suspend fun setMaxConcurrentDownloads(count: Int)
     fun observeNyaaMirror(): Flow<String> = kotlinx.coroutines.flow.flowOf("https://nyaa.si/")
     suspend fun setNyaaMirror(url: String) {}
+    fun observeThemeMode(): Flow<String> = kotlinx.coroutines.flow.flowOf("Dark")
+    suspend fun setThemeMode(mode: String) {}
+    fun observeDefaultClientPackage(): Flow<String?> = kotlinx.coroutines.flow.flowOf(null)
+    suspend fun setDefaultClientPackage(packageName: String?) {}
 }

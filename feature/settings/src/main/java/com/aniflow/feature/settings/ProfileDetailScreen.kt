@@ -67,6 +67,7 @@ import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
@@ -283,7 +284,7 @@ fun ProfileDetailScreen(
                                         label = { Text(res.displayName) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = InkOnAccent
                                         )
                                     )
                                 }
@@ -308,7 +309,7 @@ fun ProfileDetailScreen(
                                         label = { Text(cdc.displayName) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = InkOnAccent
                                         )
                                     )
                                 }
@@ -332,7 +333,7 @@ fun ProfileDetailScreen(
                                         label = { Text(mode.name) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = InkOnAccent
                                         )
                                     )
                                 }
@@ -359,7 +360,7 @@ fun ProfileDetailScreen(
                                         label = { Text(lang.code.uppercase()) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = InkOnAccent
                                         )
                                     )
                                 }
@@ -383,7 +384,7 @@ fun ProfileDetailScreen(
                                         label = { Text(req.name) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = InkOnAccent
                                         )
                                     )
                                 }
@@ -408,7 +409,7 @@ fun ProfileDetailScreen(
                                         label = { Text(mode.name) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = Color.White
+                                            selectedLabelColor = InkOnAccent
                                         )
                                     )
                                 }

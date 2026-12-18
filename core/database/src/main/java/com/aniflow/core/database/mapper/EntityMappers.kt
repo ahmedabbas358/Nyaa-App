@@ -209,7 +209,7 @@ object EntityMappers {
             normalizedTitle = normalizedTitle,
             releaseType = try { ReleaseType.valueOf(releaseType) } catch (_: Exception) { ReleaseType.SingleEpisode },
             animeIdentity = AnimeIdentity(normalizedTitle = normalizedTitle, rawTitle = title),
-            seasonHint = seasonId?.let { SeasonNumber.of(1) },
+            seasonHint = seasonId?.toIntOrNull()?.takeIf { it > 0 }?.let { SeasonNumber.of(it) },
             episodeRange = epRange,
             uploader = uploader,
             releaseGroup = group,
@@ -235,7 +235,9 @@ object EntityMappers {
                 state = try { ParseState.valueOf(parseState) } catch (_: Exception) { ParseState.Parsed }
             ),
             discoveredAt = Instant.ofEpochMilli(discoveredAt),
-            lastUpdatedAt = Instant.ofEpochMilli(lastUpdatedAt)
+            lastUpdatedAt = Instant.ofEpochMilli(lastUpdatedAt),
+            isTrusted = trusted,
+            isRemake = remake
         )
     }
 
@@ -268,8 +270,8 @@ object EntityMappers {
         torrentHash = (source as? ReleaseSource.Torrent)?.infoHash?.hexString,
         magnetUri = (source as? ReleaseSource.Torrent)?.magnetUri?.rawValue,
         downloadUri = (source as? ReleaseSource.Torrent)?.torrentUrl?.rawValue,
-        trusted = false,
-        remake = false,
+        trusted = isTrusted,
+        remake = isRemake,
         parserVersion = parseInfo.parserVersion,
         parseConfidence = parseInfo.confidence,
         parseState = parseInfo.state.name
@@ -279,11 +281,21 @@ object EntityMappers {
     fun DownloadTaskEntity.toDomain(): DownloadTask {
         val resolvedName = destinationRelativePath.ifBlank { id }
         val src = when (sourceType) {
-            "Torrent" -> DownloadSource.TorrentSource(
-                infoHash = torrentHash?.let { InfoHash(it) } ?: InfoHash("0000000000000000000000000000000000000000"),
-                magnetUri = if (sourceUri.startsWith("magnet:?")) UrlValue.MagnetUri(sourceUri) else null,
-                name = resolvedName
-            )
+            "Torrent" -> {
+                val lines = sourceUri.split('\n').map { it.trim() }.filter { it.isNotBlank() }
+                val magnet = lines.firstOrNull { it.startsWith("magnet:?", ignoreCase = true) }
+                    ?.let { UrlValue.MagnetUri(it) }
+                val torrentUrl = lines.firstOrNull {
+                    (it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)) &&
+                        (it.endsWith(".torrent", ignoreCase = true) || it.contains("torrent", ignoreCase = true))
+                }?.let { UrlValue.TorrentUrl(it) }
+                DownloadSource.TorrentSource(
+                    infoHash = torrentHash?.let { InfoHash(it) } ?: InfoHash("0000000000000000000000000000000000000000"),
+                    magnetUri = magnet,
+                    torrentFileUrl = torrentUrl,
+                    name = resolvedName
+                )
+            }
             "Http" -> DownloadSource.HttpSource(
                 url = UrlValue.HttpsUrl(sourceUri),
                 fileName = resolvedName
@@ -329,7 +341,10 @@ object EntityMappers {
             is DownloadSource.DirectSource -> "Direct"
         },
         sourceUri = when (val s = source) {
-            is DownloadSource.TorrentSource -> s.magnetUri?.rawValue ?: s.infoHash.hexString
+            is DownloadSource.TorrentSource -> {
+                val parts = listOfNotNull(s.magnetUri?.rawValue, s.torrentFileUrl?.rawValue)
+                if (parts.isNotEmpty()) parts.joinToString("\n") else s.infoHash.hexString
+            }
             is DownloadSource.HttpSource -> s.url.rawValue
             is DownloadSource.DirectSource -> s.url.rawValue
         },
@@ -379,7 +394,7 @@ object EntityMappers {
         id = LibraryItemId(id),
         mediaIdentity = MediaIdentity(
             animeId = animeId?.let { AnimeId(it) },
-            seasonNumber = seasonId?.let { SeasonNumber.of(1) },
+            seasonNumber = seasonId?.toIntOrNull()?.takeIf { it > 0 }?.let { SeasonNumber.of(it) },
             episodeRange = episodeId?.let { EpisodeRange.ofSingle(1) },
             canonicalTitle = displayTitle
         ),

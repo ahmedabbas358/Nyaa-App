@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,12 +24,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -40,29 +48,31 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.components.AniErrorState
+import com.aniflow.core.ui.components.BentoPillChip
+import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -71,12 +81,15 @@ import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
 import com.aniflow.core.ui.theme.DarkSurfaceVariant
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.theme.TextSecondary
-import com.aniflow.domain.search.model.SearchScope
 import com.aniflow.domain.search.model.SearchResultItem
+import com.aniflow.domain.valueobject.SortDirection
+import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.feature.search.components.AdvancedFilterBuilderSheet
 import com.aniflow.feature.search.components.EpisodeBatchSelectionSheet
 import com.aniflow.feature.search.components.ReleaseComparisonSheet
@@ -99,21 +112,28 @@ fun SearchScreen(
     viewModel: SearchViewModel,
     onAnimeClick: (String) -> Unit = {},
     onReleaseClick: (String) -> Unit = {},
+    onOpenPortal: (String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var showMultiRelayModal by remember { mutableStateOf(false) }
 
-    val scopes = listOf(
-        "All" to SearchScope.Universal,
-        "Anime" to SearchScope.Anime(),
-        "Library" to SearchScope.Library,
-        "Downloads" to SearchScope.Downloads
-    )
-    var selectedScopeIndex by remember { mutableIntStateOf(0) }
+    val nyaaCategories = remember {
+        listOf(
+            "0_0" to "All",
+            "1_2" to "Anime Eng",
+            "1_0" to "All Anime",
+            "1_4" to "Raw",
+            "1_3" to "Non-Eng",
+            "2_0" to "Audio",
+            "3_0" to "Literature",
+            "4_0" to "Live Action",
+            "5_0" to "Pictures",
+            "6_0" to "Software"
+        )
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isTabletLandscape = maxWidth > 840.dp
-
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -123,13 +143,13 @@ fun SearchScreen(
                             onValueChange = { viewModel.onEvent(SearchUiEvent.QueryChanged(it)) },
                             placeholder = {
                                 Text(
-                                    "Search anime, episodes, uploader…",
+                                    "Search Nyaa, anime, uploader…",
                                     style = AppTypography.Caption,
                                     color = TextMuted
                                 )
                             },
                             leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = "Search", tint = PrimaryIndigo)
+                                Icon(Icons.Default.Search, contentDescription = "Search", tint = AcidLime)
                             },
                             trailingIcon = {
                                 if (uiState.query.isNotEmpty()) {
@@ -139,9 +159,11 @@ fun SearchScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
+                            shape = RoundedCornerShape(50),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryIndigo,
+                                focusedBorderColor = AcidLime,
                                 unfocusedBorderColor = DarkCardBorder,
                                 focusedContainerColor = DarkSurface,
                                 unfocusedContainerColor = DarkSurface
@@ -152,6 +174,18 @@ fun SearchScreen(
                         )
                     },
                     actions = {
+                        IconButton(onClick = {
+                            val portalUrl = if (uiState.selectedUploaderFilter != null) {
+                                "https://nyaa.si/user/${uiState.selectedUploaderFilter}"
+                            } else if (uiState.query.isNotBlank()) {
+                                "https://nyaa.si/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}&q=${java.net.URLEncoder.encode(uiState.query, "UTF-8")}"
+                            } else {
+                                "https://nyaa.si/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}"
+                            }
+                            onOpenPortal(portalUrl)
+                        }) {
+                            Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = SoftLavender)
+                        }
                         IconButton(onClick = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(true)) }) {
                             Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = TextSecondary)
                         }
@@ -166,43 +200,24 @@ fun SearchScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                // Scope tabs
-                TabRow(
-                    selectedTabIndex = selectedScopeIndex,
-                    containerColor = DarkSurface,
-                    contentColor = PrimaryIndigo,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            Modifier.tabIndicatorOffset(tabPositions[selectedScopeIndex]),
-                            color = PrimaryIndigo,
-                            height = 2.dp
-                        )
-                    }
+                // 1. Nyaa Category White-Pill Bar
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    scopes.forEachIndexed { index, (title, scope) ->
-                        Tab(
-                            selected = selectedScopeIndex == index,
-                            onClick = {
-                                selectedScopeIndex = index
-                                viewModel.onEvent(SearchUiEvent.ScopeChanged(scope))
-                            },
-                            text = {
-                                Text(
-                                    text = title,
-                                    style = AppTypography.Caption.copy(fontSize = 12.sp),
-                                    fontWeight = if (selectedScopeIndex == index) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedScopeIndex == index) PrimaryIndigo else TextMuted
-                                )
-                            }
+                    items(nyaaCategories) { (code, label) ->
+                        BentoPillChip(
+                            label = label,
+                            selected = uiState.nyaaCategoryCode == code,
+                            onClick = { viewModel.onEvent(SearchUiEvent.SetNyaaCategory(code)) }
                         )
                     }
                 }
 
-                // Filter chips: Batch grouping + Uploader selection
+                // 2. Trust Mode + Sort + Grouping + Uploader Chips Row
                 LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     item {
@@ -212,52 +227,111 @@ fun SearchScreen(
                             label = {
                                 Text(
                                     "Season Batches",
-                                    style = AppTypography.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    style = AppTypography.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryIndigo.copy(alpha = 0.15f),
-                                selectedLabelColor = PrimaryIndigo,
+                                selectedContainerColor = SoftLavender,
+                                selectedLabelColor = InkOnAccent,
                                 containerColor = DarkSurface,
                                 labelColor = TextSecondary
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = uiState.isGroupedView,
-                                selectedBorderColor = PrimaryIndigo.copy(alpha = 0.4f),
-                                borderColor = DarkCardBorder
-                            ),
-                            shape = RoundedCornerShape(6.dp)
+                            shape = RoundedCornerShape(50)
                         )
                     }
 
-                    val popularUploaders = listOf("All Uploaders", "SubsPlease", "Erai-raws", "EMBER", "Judas")
-                    items(popularUploaders) { uploaderName ->
-                        val isSelected = if (uploaderName == "All Uploaders") uiState.selectedUploaderFilter == null else uiState.selectedUploaderFilter == uploaderName
+                    // Active custom uploader chip if not in defaults
+                    val popularUploaders = listOf("SubsPlease", "Erai-raws", "EMBER", "Judas")
+                    val activeCustomUploader = uiState.selectedUploaderFilter?.takeIf {
+                        it.isNotBlank() && popularUploaders.none { pop -> pop.equals(it, ignoreCase = true) }
+                    }
+                    if (activeCustomUploader != null) {
+                        item {
+                            FilterChip(
+                                selected = true,
+                                onClick = { viewModel.onEvent(SearchUiEvent.SetUploaderFilter(null)) },
+                                label = {
+                                    Text("User: $activeCustomUploader ✕", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = AcidLime,
+                                    selectedLabelColor = InkOnAccent
+                                ),
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                    }
+
+                    // Trust filter chips
+                    items(listOf("0" to "All Filters", "1" to "No Remakes", "2" to "Trusted Only")) { (code, label) ->
+                        val isSel = uiState.nyaaFilterMode == code
                         FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                viewModel.onEvent(SearchUiEvent.SetUploaderFilter(if (uploaderName == "All Uploaders") null else uploaderName))
-                            },
-                            label = {
-                                Text(
-                                    uploaderName,
-                                    style = AppTypography.Caption.copy(fontSize = 11.sp)
-                                )
-                            },
+                            selected = isSel,
+                            onClick = { viewModel.onEvent(SearchUiEvent.SetNyaaFilterMode(code)) },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryIndigo.copy(alpha = 0.15f),
-                                selectedLabelColor = PrimaryIndigo,
+                                selectedContainerColor = AcidLime,
+                                selectedLabelColor = InkOnAccent,
                                 containerColor = DarkSurface,
                                 labelColor = TextSecondary
                             ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = isSelected,
-                                selectedBorderColor = PrimaryIndigo.copy(alpha = 0.4f),
-                                borderColor = DarkCardBorder
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+
+                    // Sort chips
+                    items(
+                        listOf(
+                            SortOption.PublishedDate to "Date",
+                            SortOption.Seeders to "Seeders",
+                            SortOption.Downloads to "Completed",
+                            SortOption.Size to "Size"
+                        )
+                    ) { (option, label) ->
+                        val isSel = uiState.sortOption == option
+                        FilterChip(
+                            selected = isSel,
+                            onClick = {
+                                if (isSel) {
+                                    viewModel.onEvent(SearchUiEvent.ToggleSortDirection)
+                                } else {
+                                    viewModel.onEvent(SearchUiEvent.SetSortOption(option))
+                                }
+                            },
+                            label = {
+                                val dirArrow = if (isSel) {
+                                    if (uiState.sortDirection == SortDirection.Descending) " ↓" else " ↑"
+                                } else ""
+                                Text("$label$dirArrow", fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SoftLavender,
+                                selectedLabelColor = InkOnAccent,
+                                containerColor = DarkSurface,
+                                labelColor = TextSecondary
                             ),
-                            shape = RoundedCornerShape(6.dp)
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+
+                    // Popular uploaders
+                    items(popularUploaders) { uploaderName ->
+                        val isSelected = uiState.selectedUploaderFilter.equals(uploaderName, ignoreCase = true)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                viewModel.onEvent(
+                                    SearchUiEvent.SetUploaderFilter(if (isSelected) null else uploaderName)
+                                )
+                            },
+                            label = { Text(uploaderName, fontSize = 11.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AcidLime,
+                                selectedLabelColor = InkOnAccent,
+                                containerColor = DarkSurface,
+                                labelColor = TextSecondary
+                            ),
+                            shape = RoundedCornerShape(50)
                         )
                     }
                 }
@@ -267,7 +341,7 @@ fun SearchScreen(
                     Surface(
                         color = AppSemanticColors.Warning.copy(alpha = 0.1f),
                         border = androidx.compose.foundation.BorderStroke(1.dp, AppSemanticColors.Warning.copy(alpha = 0.3f)),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
@@ -283,99 +357,263 @@ fun SearchScreen(
                     }
                 }
 
-                // Content: Suggestions vs Results
-                if (uiState.status is SearchStatus.Suggesting || uiState.query.isBlank()) {
-                    SearchSuggestionsView(
-                        suggestions = uiState.suggestions,
-                        recentHistory = uiState.history,
-                        onSelectSuggestion = { viewModel.onEvent(SearchUiEvent.SelectSuggestion(it)) },
-                        onDeleteHistoryEntry = { viewModel.onEvent(SearchUiEvent.DeleteHistoryEntry(it)) },
-                        onClearAllHistory = { viewModel.onEvent(SearchUiEvent.ClearAllHistory) },
-                        onConvertToSavedSearch = { viewModel.onEvent(SearchUiEvent.ConvertToSavedSearch(it)) }
-                    )
-                } else if (uiState.status is SearchStatus.SearchingLocal || uiState.status is SearchStatus.SearchingProvider) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(
-                                color = PrimaryIndigo,
-                                modifier = Modifier.size(32.dp),
-                                strokeWidth = 2.5.dp
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text("Searching…", style = AppTypography.Caption, color = TextMuted)
+                // Content: Only show suggestions if actively suggesting with suggestions, otherwise render live results!
+                when {
+                    uiState.status is SearchStatus.Suggesting && uiState.suggestions.isNotEmpty() -> {
+                        SearchSuggestionsView(
+                            suggestions = uiState.suggestions,
+                            recentHistory = uiState.history,
+                            onSelectSuggestion = { viewModel.onEvent(SearchUiEvent.SelectSuggestion(it)) },
+                            onDeleteHistoryEntry = { viewModel.onEvent(SearchUiEvent.DeleteHistoryEntry(it)) },
+                            onClearAllHistory = { viewModel.onEvent(SearchUiEvent.ClearAllHistory) },
+                            onConvertToSavedSearch = { viewModel.onEvent(SearchUiEvent.ConvertToSavedSearch(it)) }
+                        )
+                    }
+                    (uiState.status is SearchStatus.SearchingLocal || uiState.status is SearchStatus.SearchingProvider) && uiState.results.isEmpty() -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(
+                                    color = AcidLime,
+                                    modifier = Modifier.size(34.dp),
+                                    strokeWidth = 3.dp
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                Text("Fetching live Nyaa index…", style = AppTypography.Caption, color = TextMuted)
+                            }
                         }
                     }
-                } else if (uiState.status is SearchStatus.Empty) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("No results", style = AppTypography.Title, color = TextPrimary)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Try different keywords or relax filters", style = AppTypography.Caption, color = TextMuted)
+                    uiState.status is SearchStatus.Failed && uiState.results.isEmpty() -> {
+                        AniErrorState(
+                            title = "Search failed",
+                            reason = (uiState.status as SearchStatus.Failed).message,
+                            onRetry = { viewModel.onEvent(SearchUiEvent.Retry) },
+                            secondaryActionText = "Open Live Nyaa Portal",
+                            onSecondaryAction = { onOpenPortal(null) },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    uiState.status is SearchStatus.Empty || uiState.results.isEmpty() -> {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
+                                Text("No results found", style = AppTypography.Title, color = TextPrimary)
+                                Spacer(Modifier.height(4.dp))
+                                Text("Try different keywords, clear uploader filter, or browse Live Nyaa Web", style = AppTypography.Caption, color = TextMuted)
+                                Spacer(Modifier.height(12.dp))
+                                Button(
+                                    onClick = { onOpenPortal(null) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AcidLime, contentColor = InkOnAccent),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Icon(Icons.Default.Public, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Open Live Nyaa Portal", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                }
+                            }
                         }
                     }
-                } else {
-                    // Results list
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(uiState.results, key = { it.id }) { item ->
-                            SearchResultRow(
-                                item = item,
-                                isSelectedForCompare = uiState.selectedForCompareIds.contains(item.id),
-                                showCompareCheckbox = true,
-                                onToggleCompare = { viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id)) },
-                                onClick = {
-                                    when (item) {
-                                        is SearchResultItem.GroupedAnimeResult -> viewModel.onEvent(SearchUiEvent.OpenBatchSelectionSheet(item))
-                                        is SearchResultItem.AnimeResult -> onAnimeClick(item.id)
-                                        is SearchResultItem.ReleaseResult -> onReleaseClick(item.id)
-                                        else -> Unit
+                    else -> {
+                        // Results list + Select All header + Pagination
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!uiState.isGroupedView) {
+                                item(key = "search_multiselect_header") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${uiState.results.size} releases (Page ${uiState.currentPage})",
+                                            style = AppTypography.Caption,
+                                            color = TextMuted
+                                        )
+                                        Surface(
+                                            color = DarkSurfaceVariant,
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.SelectAllVisibleForBatch) }
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            ) {
+                                                Icon(Icons.Default.SelectAll, contentDescription = null, tint = AcidLime, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Select All", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                            }
+                                        }
                                     }
                                 }
-                            )
-                        }
-                    }
+                            }
 
-                    // Compare bar
-                    if (uiState.selectedForCompareIds.size >= 2) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            color = DarkSurfaceVariant,
-                            shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryIndigo.copy(alpha = 0.4f))
-                        ) {
-                            Row(
+                            items(uiState.results, key = { it.id }) { item ->
+                                val isBatchSelected = uiState.selectedBatchIds.contains(item.id)
+                                val isCompareSelected = uiState.selectedForCompareIds.contains(item.id)
+                                SearchResultRow(
+                                    item = item,
+                                    isSelectedForCompare = isCompareSelected,
+                                    showCompareCheckbox = false,
+                                    onToggleCompare = { viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id)) },
+                                    isSelectedForBatch = isBatchSelected,
+                                    showBatchCheckbox = true,
+                                    onToggleBatch = {
+                                        viewModel.onEvent(SearchUiEvent.ToggleBatchSelection(item.id))
+                                        viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id))
+                                    },
+                                    onClick = {
+                                        when (item) {
+                                            is SearchResultItem.GroupedAnimeResult -> viewModel.onEvent(SearchUiEvent.OpenBatchSelectionSheet(item))
+                                            is SearchResultItem.AnimeResult -> onAnimeClick(item.id)
+                                            is SearchResultItem.ReleaseResult -> onReleaseClick(item.id)
+                                            else -> Unit
+                                        }
+                                    }
+                                )
+                            }
+
+                            if (uiState.hasNextPage) {
+                                item(key = "search_load_more") {
+                                    OutlinedButton(
+                                        onClick = { viewModel.onEvent(SearchUiEvent.LoadMore) },
+                                        enabled = uiState.status !is SearchStatus.SearchingProvider,
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                    ) {
+                                        if (uiState.status is SearchStatus.SearchingProvider) {
+                                            CircularProgressIndicator(color = AcidLime, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            Spacer(Modifier.width(8.dp))
+                                        }
+                                        Text("Load Page ${uiState.currentPage + 1}", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Global Multi-Select Relay & Compare Action Bar
+                        if (uiState.selectedBatchIds.isNotEmpty()) {
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                color = AcidLime,
+                                shape = RoundedCornerShape(20.dp),
+                                shadowElevation = 10.dp
                             ) {
-                                Text(
-                                    text = "${uiState.selectedForCompareIds.size} selected",
-                                    style = AppTypography.BodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = PrimaryIndigo
-                                )
-                                Button(
-                                    onClick = { viewModel.onEvent(SearchUiEvent.OpenCompareSheet) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
-                                    shape = RoundedCornerShape(6.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(Icons.Default.CompareArrows, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Compare", style = AppTypography.Caption.copy(fontWeight = FontWeight.SemiBold))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${uiState.selectedBatchIds.size} selected",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = InkOnAccent
+                                        )
+                                        Text(
+                                            text = "Tap Clear to deselect",
+                                            fontSize = 10.sp,
+                                            color = InkOnAccent.copy(alpha = 0.7f),
+                                            modifier = Modifier.clickable {
+                                                viewModel.onEvent(SearchUiEvent.ClearBatchSelection)
+                                                viewModel.onEvent(SearchUiEvent.ClearCompareSelection)
+                                            }
+                                        )
+                                    }
+
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (uiState.selectedForCompareIds.size >= 2) {
+                                            Surface(
+                                                color = Color.White,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.OpenCompareSheet) }
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                                ) {
+                                                    Icon(Icons.Default.CompareArrows, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                                                }
+                                            }
+                                        }
+
+                                        Surface(
+                                            color = SoftLavender,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.StageSelectedReleases) }
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                            ) {
+                                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                            }
+                                        }
+
+                                        Button(
+                                            onClick = { showMultiRelayModal = true },
+                                            colors = ButtonDefaults.buttonColors(containerColor = InkOnAccent, contentColor = AcidLime),
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.height(34.dp)
+                                        ) {
+                                            Icon(Icons.Default.Launch, contentDescription = null, tint = AcidLime, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = AcidLime)
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+
+        // Global Multi-Select Dispatch Modal
+        if (showMultiRelayModal) {
+            val selectedReleases = uiState.results
+                .filterIsInstance<SearchResultItem.ReleaseResult>()
+                .filter { it.id in uiState.selectedBatchIds }
+            val dispatchItems = selectedReleases.mapNotNull { rel ->
+                val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                val fallback = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
+                    ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
+                    ?: fallback
+                    ?: return@mapNotNull null
+                rel.title to uri
+            }
+            val torrentFallbacks = selectedReleases.mapNotNull { rel ->
+                val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                val fallback = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                val url = rel.torrentUrl?.takeIf { it.isNotBlank() } ?: fallback ?: return@mapNotNull null
+                rel.title to url
+            }
+            if (dispatchItems.isNotEmpty()) {
+                TorrentClientDispatchModal(
+                    batchTitle = "Search Selection (${dispatchItems.size})",
+                    items = dispatchItems,
+                    torrentFallbackItems = torrentFallbacks,
+                    onDismiss = { showMultiRelayModal = false }
+                )
+            } else {
+                showMultiRelayModal = false
             }
         }
 
@@ -429,19 +667,19 @@ fun SearchScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = msg,
-                            style = AppTypography.Caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
+                            style = AppTypography.Caption.copy(fontWeight = FontWeight.Bold),
+                            color = InkOnAccent
                         )
                         Spacer(Modifier.width(12.dp))
                         IconButton(
                             onClick = { viewModel.onEvent(SearchUiEvent.DismissBatchSuccessNotification) },
                             modifier = Modifier.size(18.dp)
                         ) {
-                            Icon(Icons.Default.Clear, contentDescription = "Dismiss", tint = Color.White, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.Clear, contentDescription = "Dismiss", tint = InkOnAccent, modifier = Modifier.size(14.dp))
                         }
                     }
                 }

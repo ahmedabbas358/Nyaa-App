@@ -29,8 +29,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
@@ -56,10 +59,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,18 +81,28 @@ import com.aniflow.core.common.result.AniFlowResult
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.AniErrorState
-import com.aniflow.core.ui.components.AniReleaseRow
 import com.aniflow.core.ui.components.AniSectionHeader
-import com.aniflow.core.ui.components.AniStatusBadge
+import com.aniflow.core.ui.components.BentoHeroCard
+import com.aniflow.core.ui.components.BentoPastelCard
+import com.aniflow.core.ui.components.BentoPillChip
+import com.aniflow.core.ui.components.NyaaTrustBadge
+import com.aniflow.core.ui.components.SwarmMetricPill
+import com.aniflow.core.ui.components.TorrentClientDispatchModal
 import com.aniflow.core.ui.model.ReleaseUiModel
 import com.aniflow.core.ui.model.toUiModel
+import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppElevation
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
+import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.SoftLavender
+import com.aniflow.core.ui.theme.SoftOrchid
 import com.aniflow.core.ui.theme.ThemeMode
+import com.aniflow.core.ui.theme.VibrantLavender
 import com.aniflow.core.ui.util.BidiFormatter
 import com.aniflow.core.ui.util.UiFormatters
 import com.aniflow.domain.controlplane.models.ComparisonExpression
@@ -95,6 +112,9 @@ import com.aniflow.domain.controlplane.models.SearchField
 import com.aniflow.domain.library.model.ContinueWatchingItem
 import com.aniflow.domain.library.repository.WatchProgressRepository
 import com.aniflow.domain.valueobject.SearchFilters
+import com.aniflow.domain.valueobject.SearchSorting
+import com.aniflow.domain.valueobject.SortDirection
+import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.domain.model.SearchRequest
 import com.aniflow.domain.model.aggregate.download.DownloadTask
 import com.aniflow.domain.model.aggregate.release.Release
@@ -147,12 +167,23 @@ data class UpgradeHomeItem(
  * UI State for AniFlow Home Screen (Section 17, 157).
  * Real-time synchronization and live YouTube-style anime discovery from Nyaa.si.
  */
+enum class HomeQuickFilter(val label: String) {
+    All("All"),
+    AnimeEng("Anime Eng"),
+    Trusted("Trusted"),
+    Batches("Batches"),
+    Raw("Raw"),
+    TopSeeded("Top Seeded")
+}
+
 data class HomeUiState(
     val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
     val isLiveSyncActive: Boolean = true,
     val syncCountdownSeconds: Long = 60L,
     val syncInterval: SyncInterval = SyncInterval.FAST_1M,
+    val selectedQuickFilter: HomeQuickFilter = HomeQuickFilter.All,
+    val liveReleases: List<ReleaseUiModel> = emptyList(),
     val groupedAnime: List<SearchResultItem.GroupedAnimeResult> = emptyList(),
     val selectedGroupForBatch: SearchResultItem.GroupedAnimeResult? = null,
     val showBatchSelectionSheet: Boolean = false,
@@ -179,6 +210,8 @@ class HomeViewModel(
 
     private val _uiState = MutableStateFlow(HomeUiState(isLoading = true))
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
+
+    private var liveFetchJob: kotlinx.coroutines.Job? = null
 
     init {
         observeDomainStreams()
@@ -219,14 +252,22 @@ class HomeViewModel(
         }
     }
 
+    fun onQuickFilterSelected(filter: HomeQuickFilter) {
+        if (_uiState.value.selectedQuickFilter == filter) return
+        _uiState.value = _uiState.value.copy(selectedQuickFilter = filter)
+        fetchLiveNyaaReleases()
+    }
+
     fun fetchLiveNyaaReleases(query: String = "") {
         if (searchCoordinatorUseCase == null) {
             _uiState.value = _uiState.value.copy(isLoading = false, isSyncing = false)
             return
         }
 
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isSyncing = true)
+        val activeFilter = _uiState.value.selectedQuickFilter
+        liveFetchJob?.cancel()
+        liveFetchJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSyncing = true, error = null)
             val searchExpr = SearchExpression(
                 root = ComparisonExpression(
                     field = SearchField.Anime,
@@ -234,10 +275,25 @@ class HomeViewModel(
                     value = query
                 )
             )
+            val nyaaCategory = when (activeFilter) {
+                HomeQuickFilter.AnimeEng -> "1_2"
+                HomeQuickFilter.Raw -> "1_4"
+                else -> "1_0"
+            }
+            val sort = if (activeFilter == HomeQuickFilter.TopSeeded) {
+                SearchSorting(SortOption.Seeders, SortDirection.Descending)
+            } else {
+                SearchSorting(SortOption.PublishedDate, SortDirection.Descending)
+            }
             val searchReq = SearchRequest(
                 query = searchExpr,
                 page = 1,
-                filters = SearchFilters(trustedOnly = false, excludeRemakes = false)
+                sort = sort,
+                filters = SearchFilters(
+                    category = nyaaCategory,
+                    trustedOnly = activeFilter == HomeQuickFilter.Trusted,
+                    excludeRemakes = false
+                )
             )
 
             searchCoordinatorUseCase(searchReq).collect { result ->
@@ -246,20 +302,29 @@ class HomeViewModel(
                         _uiState.value = _uiState.value.copy(isSyncing = true)
                     }
                     is AniFlowResult.Success -> {
-                        val releaseItems = result.data.items.map { it.toSearchResultItem() }
+                        val filteredDomain = if (activeFilter == HomeQuickFilter.Batches) {
+                            result.data.items.filter { it.isBatch }
+                        } else {
+                            result.data.items
+                        }
+                        val releaseItems = filteredDomain.map { it.toSearchResultItem() }
                         val grouped = AnimeReleaseGrouper.groupReleases(releaseItems)
                             .filterIsInstance<SearchResultItem.GroupedAnimeResult>()
+                        val liveUiModels = filteredDomain.map { it.toUiModel() }
 
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
                             isSyncing = false,
-                            groupedAnime = grouped
+                            liveReleases = liveUiModels,
+                            groupedAnime = grouped,
+                            error = null
                         )
                     }
                     is AniFlowResult.Error -> {
                         _uiState.value = _uiState.value.copy(
                             isLoading = false,
-                            isSyncing = false
+                            isSyncing = false,
+                            error = result.message.ifBlank { "Unable to reach Nyaa.si — try Live Portal or switch mirror" }
                         )
                     }
                 }
@@ -293,7 +358,11 @@ class HomeViewModel(
                     queuedCount = queued,
                     failedCount = failed,
                     completedCount = completed,
-                    speedFormatted = if (active > 0) "$active downloading" else "0 KB/s",
+                    speedFormatted = when {
+                        queued > 0 -> "$queued staged"
+                        completed > 0 -> "$completed relayed"
+                        else -> "Ready"
+                    },
                     aggregateProgress = progress
                 )
             } else null
@@ -307,7 +376,7 @@ class HomeViewModel(
                 recentReleases = releasesUi,
                 downloadSummary = downloadSummary,
                 actionableUpgrades = emptyList(),
-                error = null
+                error = _uiState.value.error
             )
         }.catch { e ->
             _uiState.value = _uiState.value.copy(
@@ -321,7 +390,6 @@ class HomeViewModel(
 
     fun onRefresh() {
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
-        observeDomainStreams()
         fetchLiveNyaaReleases()
     }
 
@@ -363,9 +431,14 @@ class HomeViewModel(
         viewModelScope.launch {
             var queuedCount = 0
             for (release in releases) {
+                val cleanNumericId = release.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                val safeFallback = cleanNumericId
+                    .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+                    ?.let { "https://nyaa.si/download/$it.torrent" }
                 val effectiveUri = release.magnetUri?.takeIf { it.isNotBlank() }
                     ?: release.torrentUrl?.takeIf { it.isNotBlank() }
-                    ?: "https://nyaa.si/download/${release.id}.torrent"
+                    ?: safeFallback
+                    ?: continue
 
                 queueDownloadUseCase?.queueFromLink(
                     link = effectiveUri,
@@ -378,7 +451,7 @@ class HomeViewModel(
             _uiState.value = _uiState.value.copy(
                 showBatchSelectionSheet = false,
                 selectedGroupForBatch = null,
-                batchSuccessNotification = "Queued $queuedCount episode(s) into $destinationFolder"
+                batchSuccessNotification = "Staged $queuedCount item(s) in Relay Queue"
             )
         }
     }
@@ -388,16 +461,22 @@ class HomeViewModel(
     }
 
     fun onDownloadRelease(release: ReleaseUiModel) {
+        val cleanNumericId = (release.providerReleaseId ?: release.id)
+            .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+        val safeFallback = cleanNumericId
+            .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+            ?.let { "https://nyaa.si/download/$it.torrent" }
         val effectiveUri = release.magnetUrl?.takeIf { it.isNotBlank() }
             ?: release.torrentUrl?.takeIf { it.isNotBlank() }
-            ?: "https://nyaa.si/download/${release.id}.torrent"
+            ?: safeFallback
+            ?: return
 
         viewModelScope.launch {
             val destinationFolder = if (release.seasonNumber != null) {
                 val safeTitle = release.animeTitle.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
                 "Anime/$safeTitle/Season ${release.seasonNumber}"
             } else {
-                "Anime/Downloads"
+                "Relay/Nyaa"
             }
             queueDownloadUseCase?.queueFromLink(
                 link = effectiveUri,
@@ -406,7 +485,7 @@ class HomeViewModel(
                 destinationFolder = destinationFolder
             )
             _uiState.value = _uiState.value.copy(
-                batchSuccessNotification = "Queued for download: ${release.title}"
+                batchSuccessNotification = "Staged in Relay Queue: ${release.title}"
             )
         }
     }
@@ -414,14 +493,18 @@ class HomeViewModel(
     private fun Release.toSearchResultItem(): SearchResultItem.ReleaseResult {
         val torrentSource = source as? ReleaseSource.Torrent
         val magnet = torrentSource?.magnetUri?.rawValue
-        val torrentUrl = torrentSource?.torrentUrl?.rawValue ?: "https://nyaa.si/download/${id.value}.torrent"
+        val cleanNumericId = (providerReleaseId ?: id.value)
+            .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+        val torrentUrl = torrentSource?.torrentUrl?.rawValue
+            ?: cleanNumericId.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+                ?.let { "https://nyaa.si/download/$it.torrent" }
         val sizeBytes = availability.size?.bytes ?: 0L
         val sizeStr = if (sizeBytes > 0) UiFormatters.formatBytes(sizeBytes) else "—"
         return SearchResultItem.ReleaseResult(
             id = id.value,
             title = title,
             animeTitle = animeIdentity?.rawTitle ?: title,
-            resolution = technical.resolution?.displayName ?: "Unknown",
+            resolution = technical.resolution?.displayName ?: "1080p",
             codec = technical.videoCodec?.displayName ?: "Unknown",
             uploader = uploader?.name ?: "Unknown",
             releaseGroup = releaseGroup?.name,
@@ -431,6 +514,12 @@ class HomeViewModel(
             magnetUri = magnet,
             torrentUrl = torrentUrl,
             isBatch = isBatch,
+            isTrusted = isTrusted,
+            isRemake = isRemake,
+            categoryName = categoryName,
+            commentsCount = commentsCount,
+            downloadsCount = availability.completedDownloads ?: 0L,
+            publishedAtLabel = publishedAt?.toString()?.take(10),
             isDownloaded = false,
             isDownloading = false
         )
@@ -455,12 +544,16 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToSearch: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},
+    onOpenPortal: (String?) -> Unit = {},
     onReleaseClick: (String) -> Unit = {},
     onMediaPlayClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
     val colors = AniFlowTheme.colors
+    val context = LocalContext.current
+    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    var directRelayRelease by remember { mutableStateOf<ReleaseUiModel?>(null) }
 
     Scaffold(
         topBar = {
@@ -468,18 +561,25 @@ fun HomeScreen(
                 title = {
                     Column {
                         Text(
-                            text = stringResource(R.string.home_title),
+                            text = stringResource(R.string.app_name),
                             style = AppTypography.LargeTitle,
                             color = colors.textPrimary
                         )
                         Text(
-                            text = stringResource(R.string.home_subtitle),
+                            text = "Multi-Download Relay Broker • Nyaa.si",
                             style = AppTypography.Caption,
                             color = colors.textMuted
                         )
                     }
                 },
                 actions = {
+                    IconButton(onClick = { onOpenPortal(null) }) {
+                        Icon(
+                            imageVector = Icons.Default.Public,
+                            contentDescription = stringResource(R.string.broker_open_live_portal),
+                            tint = SoftLavender
+                        )
+                    }
                     IconButton(onClick = onNavigateToSearch) {
                         Icon(
                             imageVector = Icons.Default.Search,
@@ -498,7 +598,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Default.Sync,
                                 contentDescription = "Sync Nyaa",
-                                tint = colors.primary
+                                tint = AcidLime
                             )
                         }
                     }
@@ -512,7 +612,7 @@ fun HomeScreen(
         modifier = modifier
     ) { paddingValues ->
         when {
-            state.isLoading && state.groupedAnime.isEmpty() -> {
+            state.isLoading && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -520,16 +620,18 @@ fun HomeScreen(
                         .padding(paddingValues)
                 ) {
                     CircularProgressIndicator(
-                        color = colors.primary,
+                        color = AcidLime,
                         modifier = Modifier.size(36.dp)
                     )
                 }
             }
-            state.error != null && state.groupedAnime.isEmpty() -> {
+            state.error != null && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
                 AniErrorState(
                     title = stringResource(R.string.state_error),
                     reason = state.error.orEmpty(),
                     onRetry = viewModel::onRefresh,
+                    secondaryActionText = stringResource(R.string.broker_open_live_portal),
+                    onSecondaryAction = { onOpenPortal(null) },
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues)
@@ -538,15 +640,18 @@ fun HomeScreen(
             else -> {
                 HomeDashboardContent(
                     state = state,
+                    activeMirror = brokerSettings.nyaaMirrorUrl,
                     onNavigateToSearch = onNavigateToSearch,
                     onNavigateToDownloads = onNavigateToDownloads,
+                    onOpenPortal = { onOpenPortal(null) },
                     onReleaseClick = onReleaseClick,
-                    onMediaPlayClick = onMediaPlayClick,
+                    onQuickFilterSelected = viewModel::onQuickFilterSelected,
                     onTriggerSync = viewModel::onTriggerImmediateSync,
                     onSetSyncInterval = viewModel::onSetSyncInterval,
                     onOpenBatchSelection = viewModel::onOpenBatchSelection,
                     onDismissBatchSuccess = viewModel::onDismissBatchSuccessNotification,
-                    onDownloadRelease = viewModel::onDownloadRelease,
+                    onStageRelease = viewModel::onDownloadRelease,
+                    onRelayRelease = { directRelayRelease = it },
                     contentPadding = paddingValues
                 )
             }
@@ -560,68 +665,151 @@ fun HomeScreen(
                 onDismiss = viewModel::onCloseBatchSelection
             )
         }
+
+        directRelayRelease?.let { release ->
+            val link = release.magnetUrl?.takeIf { it.isNotBlank() }
+                ?: release.torrentUrl?.takeIf { it.isNotBlank() }
+            if (link != null) {
+                TorrentClientDispatchModal(
+                    batchTitle = release.title,
+                    items = listOf(release.title to link),
+                    torrentFallbackItems = release.torrentUrl?.let { listOf(release.title to it) } ?: emptyList(),
+                    onDismiss = { directRelayRelease = null }
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun HomeDashboardContent(
     state: HomeUiState,
+    activeMirror: String,
     onNavigateToSearch: () -> Unit,
     onNavigateToDownloads: () -> Unit,
+    onOpenPortal: () -> Unit,
     onReleaseClick: (String) -> Unit,
-    onMediaPlayClick: (String) -> Unit,
+    onQuickFilterSelected: (HomeQuickFilter) -> Unit,
     onTriggerSync: () -> Unit,
     onSetSyncInterval: (SyncInterval) -> Unit,
     onOpenBatchSelection: (SearchResultItem.GroupedAnimeResult) -> Unit,
     onDismissBatchSuccess: () -> Unit,
-    onDownloadRelease: (ReleaseUiModel) -> Unit = {},
+    onStageRelease: (ReleaseUiModel) -> Unit,
+    onRelayRelease: (ReleaseUiModel) -> Unit,
     contentPadding: PaddingValues
 ) {
     val colors = AniFlowTheme.colors
-    val hasContent = state.continueWatching.isNotEmpty() ||
-        state.downloadSummary != null ||
-        state.recentReleases.isNotEmpty() ||
-        state.actionableUpgrades.isNotEmpty() ||
-        state.groupedAnime.isNotEmpty() ||
-        state.isSyncing
-
-    if (!hasContent) {
-        AniEmptyState(
-            title = stringResource(R.string.state_empty),
-            message = stringResource(R.string.downloads_empty_desc),
-            actionText = stringResource(R.string.search_action),
-            onActionClick = onNavigateToSearch,
-            icon = Icons.Default.Search,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-        )
-        return
+    val mirrorHost = remember(activeMirror) {
+        runCatching { java.net.URI(activeMirror).host }.getOrNull() ?: "nyaa.si"
     }
+    val stagedCount = (state.downloadSummary?.queuedCount ?: 0) + (state.downloadSummary?.activeCount ?: 0)
+    val releasesToDisplay = if (state.liveReleases.isNotEmpty()) state.liveReleases else state.recentReleases
 
     LazyColumn(
         contentPadding = PaddingValues(
             top = AppSpacing.sm,
-            bottom = AppSpacing.massive
+            bottom = 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
     ) {
-        // 1. Real-time Periodic Sync Status Bar (Minutes and Seconds Countdown)
-        item(key = "home_live_sync_status") {
-            LiveSyncStatusBar(
-                isActive = state.isLiveSyncActive,
-                isSyncing = state.isSyncing,
-                countdownSeconds = state.syncCountdownSeconds,
-                currentInterval = state.syncInterval,
-                onTriggerSync = onTriggerSync,
-                onSetInterval = onSetSyncInterval
-            )
+        // 1. Electric Acid Lime Bento Hero Card
+        item(key = "home_bento_hero") {
+            val minutes = state.syncCountdownSeconds / 60
+            val seconds = state.syncCountdownSeconds % 60
+            val formattedTime = String.format("%02d:%02d", minutes, seconds)
+
+            Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
+                BentoHeroCard(
+                    eyebrow = if (state.isSyncing) "SYNCING $mirrorHost" else "LIVE ON $mirrorHost",
+                    title = "Dispatch Nyaa batches & magnets cleanly",
+                    subtitle = "${state.groupedAnime.size} series groups • ${releasesToDisplay.size} live releases • Next refresh $formattedTime",
+                    badgeText = if (state.isSyncing) "SYNC" else formattedTime,
+                    actionText = if (stagedCount > 0) "Open Relay Hub ($stagedCount)" else "Browse Live Nyaa",
+                    onActionClick = { if (stagedCount > 0) onNavigateToDownloads() else onOpenPortal() },
+                    accentColor = AcidLime,
+                    extraContent = {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(SyncInterval.values()) { interval ->
+                                val isSelected = state.syncInterval == interval
+                                val label = when (interval) {
+                                    SyncInterval.ULTRA_FAST_30S -> "30s"
+                                    SyncInterval.FAST_1M -> "1m"
+                                    SyncInterval.STANDARD_2M -> "2m"
+                                    SyncInterval.RELAXED_5M -> "5m"
+                                    SyncInterval.POWER_SAVER_15M -> "15m"
+                                }
+                                Surface(
+                                    color = if (isSelected) InkOnAccent else InkOnAccent.copy(alpha = 0.12f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clickable { onSetSyncInterval(interval) }
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) AcidLime else InkOnAccent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            item {
+                                Surface(
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clickable(enabled = !state.isSyncing, onClick = onTriggerSync)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(12.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Sync", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+            }
         }
 
-        // 2. Batch Download Success Notification Toast / Banner
+        // 2. Two-Column Pastel Bento Quick Cards (Soft Orchid Relay Queue + Periwinkle Live Portal)
+        item(key = "home_pastel_bento_row") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpacing.md)
+            ) {
+                BentoPastelCard(
+                    title = "Relay Queue",
+                    subtitle = if (stagedCount > 0) "Ready for 1DM / Flud" else "Stage links cleanly",
+                    metricBadge = "$stagedCount STAGED",
+                    containerColor = SoftOrchid,
+                    icon = Icons.Default.Launch,
+                    onClick = onNavigateToDownloads,
+                    modifier = Modifier.weight(1f)
+                )
+                BentoPastelCard(
+                    title = "Live Nyaa Web",
+                    subtitle = "Full site + multi-select",
+                    metricBadge = "LIVE",
+                    containerColor = VibrantLavender,
+                    icon = Icons.Default.Public,
+                    onClick = onOpenPortal,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // 3. Batch Success Banner if active
         if (state.batchSuccessNotification != null) {
             item(key = "home_batch_success_banner") {
                 BatchSuccessBanner(
@@ -631,12 +819,28 @@ private fun HomeDashboardContent(
             }
         }
 
-        // 3. Search Bar Trigger
+        // 4. Pill Search Trigger
         item(key = "home_search_trigger") {
             HomeSearchTrigger(onClick = onNavigateToSearch)
         }
 
-        // 4. Trending & Live Anime Releases (Grouped by Anime & Season)
+        // 5. Pure-White Active Pill Quick Filters
+        item(key = "home_quick_filters") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = AppSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(HomeQuickFilter.values()) { filter ->
+                    BentoPillChip(
+                        label = filter.label,
+                        selected = state.selectedQuickFilter == filter,
+                        onClick = { onQuickFilterSelected(filter) }
+                    )
+                }
+            }
+        }
+
+        // 6. Auto-Grouped Season & Episode Batches
         if (state.groupedAnime.isNotEmpty()) {
             item(key = "home_live_anime_section_header") {
                 Column(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
@@ -662,64 +866,12 @@ private fun HomeDashboardContent(
             }
         }
 
-        // 5. Continue Watching Carousel (Section 19)
-        if (state.continueWatching.isNotEmpty()) {
-            item(key = "home_continue_watching") {
-                Column {
-                    AniSectionHeader(
-                        title = stringResource(R.string.home_continue_watching),
-                        subtitle = null,
-                        actionText = stringResource(R.string.home_see_all),
-                        onActionClick = onNavigateToSearch,
-                        modifier = Modifier.padding(horizontal = AppSpacing.md)
-                    )
-                    Spacer(modifier = Modifier.height(AppSpacing.xs))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = AppSpacing.md),
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
-                    ) {
-                        items(
-                            items = state.continueWatching,
-                            key = { it.mediaId.value }
-                        ) { item ->
-                            ContinueWatchingCard(
-                                item = item,
-                                onClick = { onMediaPlayClick(item.mediaId.value) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Active Downloads Overview Widget (Section 22)
-        state.downloadSummary?.let { summary ->
-            if (summary.activeCount > 0 || summary.queuedCount > 0 || summary.failedCount > 0) {
-                item(key = "home_downloads_widget") {
-                    HomeDownloadsWidget(
-                        summary = summary,
-                        onClick = onNavigateToDownloads
-                    )
-                }
-            }
-        }
-
-        // 7. Actionable Upgrades Widget (Section 23)
-        if (state.actionableUpgrades.isNotEmpty()) {
-            item(key = "home_upgrades_widget") {
-                HomeUpgradesWidget(
-                    upgrades = state.actionableUpgrades,
-                    onReview = onReleaseClick
-                )
-            }
-        }
-
-        // 8. Individual New Releases (Section 21)
-        if (state.recentReleases.isNotEmpty()) {
+        // 7. Individual Live Releases with 1-Tap Relay & Stage
+        if (releasesToDisplay.isNotEmpty()) {
             item(key = "home_new_releases_header") {
                 AniSectionHeader(
                     title = stringResource(R.string.home_new_releases),
-                    subtitle = null,
+                    subtitle = "${releasesToDisplay.size} indexed from $mirrorHost",
                     actionText = stringResource(R.string.home_see_all),
                     onActionClick = onNavigateToSearch,
                     modifier = Modifier.padding(horizontal = AppSpacing.md)
@@ -727,23 +879,117 @@ private fun HomeDashboardContent(
             }
 
             items(
-                items = state.recentReleases,
+                items = releasesToDisplay.take(30),
                 key = { "rel_${it.id}" }
             ) { release ->
                 Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
-                    AniReleaseRow(
-                        title = release.title,
-                        resolution = release.resolution,
-                        codec = release.codec,
-                        source = release.releaseGroup ?: "",
-                        sizeFormatted = release.sizeFormatted,
-                        seeds = release.seeders,
-                        peers = release.leechers,
-                        uploader = release.uploader,
-                        isPreferred = release.isPreferred,
+                    HomeBrokerReleaseCard(
+                        release = release,
                         onClick = { onReleaseClick(release.id) },
-                        onDownloadClick = { onDownloadRelease(release) }
+                        onStageClick = { onStageRelease(release) },
+                        onRelayClick = { onRelayRelease(release) }
                     )
+                }
+            }
+        } else if (!state.isSyncing) {
+            item(key = "home_empty_hint") {
+                AniEmptyState(
+                    title = stringResource(R.string.state_empty),
+                    message = "No releases matched the selected quick filter. Try All or open Live Nyaa Web.",
+                    actionText = stringResource(R.string.broker_open_live_portal),
+                    onActionClick = onOpenPortal,
+                    icon = Icons.Default.Public
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeBrokerReleaseCard(
+    release: ReleaseUiModel,
+    onClick: () -> Unit,
+    onStageClick: () -> Unit,
+    onRelayClick: () -> Unit
+) {
+    val colors = AniFlowTheme.colors
+    Surface(
+        color = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NyaaTrustBadge(
+                    isTrusted = release.isTrusted,
+                    isRemake = release.isRemake,
+                    isBatch = release.isBatch
+                )
+                Text(
+                    text = release.uploader,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SoftLavender,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = release.title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SwarmMetricPill(
+                    seeders = release.seeders,
+                    leechers = release.leechers,
+                    sizeFormatted = release.sizeFormatted
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        color = colors.surfaceVariant,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.clickable(onClick = onStageClick)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.PlaylistAdd, contentDescription = "Stage", tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                        }
+                    }
+                    Surface(
+                        color = AcidLime,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.clickable(onClick = onRelayClick)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Launch, contentDescription = "Relay", tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                        }
+                    }
                 }
             }
         }
@@ -1028,7 +1274,7 @@ private fun ContinueWatchingCard(
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
                         contentDescription = stringResource(R.string.continue_resume_action),
-                        tint = Color.White,
+                        tint = InkOnAccent,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1281,14 +1527,17 @@ private fun HomeUpgradesWidget(
 
                     Button(
                         onClick = { onReview(upgrade.releaseId) },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = InkOnAccent
+                        ),
                         shape = AppShapes.small,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.upgrade_review_action),
-                            style = AppTypography.BodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White
+                            style = AppTypography.BodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = InkOnAccent
                         )
                     }
                 }

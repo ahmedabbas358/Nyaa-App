@@ -1,5 +1,6 @@
 package com.aniflow.provider.nyaa.mapper
 
+import com.aniflow.core.common.torrent.MagnetBuilder
 import com.aniflow.domain.valueobject.UrlValue
 import com.aniflow.provider.core.model.ProviderCategory
 import com.aniflow.provider.core.model.ProviderIdentity
@@ -7,34 +8,41 @@ import com.aniflow.provider.core.model.ProviderRelease
 import com.aniflow.provider.nyaa.model.NyaaCategory
 import com.aniflow.provider.nyaa.model.NyaaDetailsDto
 import com.aniflow.provider.nyaa.model.NyaaReleaseDto
+import com.aniflow.provider.nyaa.parser.NyaaParserSupport
 import java.time.Instant
 
 /**
  * Maps Nyaa DTOs to normalized ProviderRelease models (Sections 48, 49, 93).
  */
-class NyaaMapper {
+class NyaaMapper(
+    private val baseUrlProvider: () -> String = { "https://nyaa.si" }
+) {
+    private val baseUrl: String
+        get() = baseUrlProvider().trimEnd('/')
+
+    private fun extractGroup(title: String): String? = NyaaParserSupport.extractReleaseGroup(title)
 
     fun toProviderRelease(dto: NyaaReleaseDto): ProviderRelease {
         val category = mapCategory(dto.categoryCode, dto.categoryName)
-        val extractedGroup = Regex("""^\[([^\]]+)\]""").find(dto.title)?.groupValues?.get(1)?.trim()?.takeIf {
-            val lower = it.lowercase()
-            !lower.contains("1080p") && !lower.contains("720p") && !lower.contains("480p") &&
-            !lower.contains("hevc") && !lower.contains("x264") && !lower.contains("x265") &&
-            !lower.contains("av1") && !lower.contains("aac") && !lower.contains("flac")
-        }
-        val uploader = dto.uploaderName?.let {
-            ProviderIdentity(providerId = null, displayName = it)
+        val extractedGroup = extractGroup(dto.title)
+        val uploader = dto.uploaderName?.trim()?.takeIf { it.isNotBlank() }?.let {
+            ProviderIdentity(providerId = it, displayName = it)
         } ?: extractedGroup?.let {
             ProviderIdentity(providerId = null, displayName = it)
         }
-        val releaseGroup = extractedGroup
 
         val publishedAt = dto.timestampSeconds?.let { Instant.ofEpochSecond(it) }
+        val normalizedMagnet = when {
+            !dto.magnetUri.isNullOrBlank() -> MagnetBuilder.enrichMagnet(dto.magnetUri, dto.title)
+            !dto.infoHash.isNullOrBlank() -> MagnetBuilder.buildEnrichedMagnet(dto.infoHash, dto.title)
+            else -> null
+        }
 
         val rawMeta = mutableMapOf<String, String>()
         dto.categoryCode?.let { rawMeta["nyaa_category_code"] = it }
         dto.categoryName?.let { rawMeta["nyaa_category_name"] = it }
         dto.sizeDisplay?.let { rawMeta["nyaa_size_display"] = it }
+        dto.infoHash?.let { rawMeta["nyaa_info_hash"] = it }
         dto.completedDownloads?.let { rawMeta["nyaa_completed_downloads"] = it.toString() }
         rawMeta["nyaa_is_trusted"] = dto.isTrusted.toString()
         rawMeta["nyaa_is_remake"] = dto.isRemake.toString()
@@ -48,9 +56,10 @@ class NyaaMapper {
         return ProviderRelease(
             providerReleaseId = dto.id,
             title = dto.title,
-            detailsUrl = dto.viewUrl?.let { UrlValue.parse(it) },
+            detailsUrl = dto.viewUrl?.let { UrlValue.parse(it) }
+                ?: UrlValue.parse("$baseUrl/view/${dto.id}"),
             torrentUrl = dto.torrentUrl?.let { UrlValue.parse(it) },
-            magnetUri = dto.magnetUri,
+            magnetUri = normalizedMagnet,
             sizeBytes = dto.sizeBytes,
             seeders = dto.seeders,
             leechers = dto.leechers,
@@ -58,7 +67,7 @@ class NyaaMapper {
             publishedAt = publishedAt,
             category = category,
             uploader = uploader,
-            releaseGroup = releaseGroup,
+            releaseGroup = extractedGroup,
             isTrusted = dto.isTrusted,
             isRemake = dto.isRemake,
             description = null,
@@ -68,41 +77,61 @@ class NyaaMapper {
 
     fun toProviderRelease(dto: NyaaDetailsDto): ProviderRelease {
         val category = mapCategory(dto.categoryCode, dto.categoryName)
-        val extractedGroup = Regex("""^\[([^\]]+)\]""").find(dto.title)?.groupValues?.get(1)?.trim()?.takeIf {
-            val lower = it.lowercase()
-            !lower.contains("1080p") && !lower.contains("720p") && !lower.contains("480p") &&
-            !lower.contains("hevc") && !lower.contains("x264") && !lower.contains("x265") &&
-            !lower.contains("av1") && !lower.contains("aac") && !lower.contains("flac")
-        }
-        val uploader = dto.uploaderName?.let {
+        val extractedGroup = extractGroup(dto.title)
+        val uploader = dto.uploaderName?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
             ProviderIdentity(
-                providerId = dto.uploaderUrl?.substringAfterLast("/user/"),
-                displayName = it
+                providerId = dto.uploaderUrl?.substringAfterLast("/user/")?.substringBefore('?')?.takeIf { it.isNotBlank() } ?: name,
+                displayName = name
             )
         } ?: extractedGroup?.let {
             ProviderIdentity(providerId = null, displayName = it)
         }
-        val releaseGroup = extractedGroup
 
         val publishedAt = dto.timestampSeconds?.let { Instant.ofEpochSecond(it) }
+        val normalizedMagnet = when {
+            !dto.magnetUri.isNullOrBlank() -> MagnetBuilder.enrichMagnet(dto.magnetUri, dto.title)
+            !dto.infoHash.isNullOrBlank() -> MagnetBuilder.buildEnrichedMagnet(dto.infoHash, dto.title)
+            else -> null
+        }
 
         val rawMeta = mutableMapOf<String, String>()
         dto.categoryCode?.let { rawMeta["nyaa_category_code"] = it }
         dto.categoryName?.let { rawMeta["nyaa_category_name"] = it }
         dto.sizeDisplay?.let { rawMeta["nyaa_size_display"] = it }
         dto.infoHash?.let { rawMeta["nyaa_info_hash"] = it }
+        dto.informationUrl?.let { rawMeta["nyaa_information_url"] = it }
         dto.completedDownloads?.let { rawMeta["nyaa_completed_downloads"] = it.toString() }
+        rawMeta["nyaa_is_trusted"] = dto.isTrusted.toString()
+        rawMeta["nyaa_is_remake"] = dto.isRemake.toString()
         rawMeta["nyaa_comments_count"] = dto.commentsCount.toString()
         if (extractedGroup != null) {
             rawMeta["nyaa_extracted_group"] = extractedGroup
+        }
+        if (dto.files.isNotEmpty()) {
+            rawMeta["nyaa_files"] = dto.files.joinToString("\n") { file ->
+                listOf(
+                    file.path.replace("\t", " ").replace("\n", " "),
+                    file.sizeDisplay.orEmpty(),
+                    (file.sizeBytes ?: 0L).toString()
+                ).joinToString("\t")
+            }
+        }
+        if (dto.comments.isNotEmpty()) {
+            rawMeta["nyaa_comments"] = dto.comments.joinToString("\n") { comment ->
+                listOf(
+                    comment.author.replace("\t", " ").replace("\n", " "),
+                    comment.dateText.orEmpty().replace("\t", " "),
+                    comment.text.replace("\t", " ").replace("\n", " ")
+                ).joinToString("\t")
+            }
         }
 
         return ProviderRelease(
             providerReleaseId = dto.id,
             title = dto.title,
-            detailsUrl = UrlValue.parse("https://nyaa.si/view/${dto.id}"),
+            detailsUrl = UrlValue.parse("$baseUrl/view/${dto.id}"),
             torrentUrl = dto.torrentUrl?.let { UrlValue.parse(it) },
-            magnetUri = dto.magnetUri,
+            magnetUri = normalizedMagnet,
             sizeBytes = dto.sizeBytes,
             seeders = dto.seeders,
             leechers = dto.leechers,
@@ -110,9 +139,9 @@ class NyaaMapper {
             publishedAt = publishedAt,
             category = category,
             uploader = uploader,
-            releaseGroup = releaseGroup,
-            isTrusted = false, // Full details page doesn't mark row color
-            isRemake = false,
+            releaseGroup = extractedGroup,
+            isTrusted = dto.isTrusted,
+            isRemake = dto.isRemake,
             description = dto.descriptionMarkdown ?: dto.descriptionHtml,
             rawMetadata = rawMeta
         )
@@ -120,8 +149,7 @@ class NyaaMapper {
 
     private fun mapCategory(code: String?, name: String?): ProviderCategory {
         if (code != null) {
-            val nyaaCat = NyaaCategory.fromCode(code)
-            return when (nyaaCat) {
+            return when (NyaaCategory.fromCode(code)) {
                 NyaaCategory.All -> ProviderCategory.All
                 NyaaCategory.AnimeAll -> ProviderCategory.Anime.AllAnime
                 NyaaCategory.AnimeMusicVideo -> ProviderCategory.Anime.MusicVideo
@@ -133,6 +161,21 @@ class NyaaMapper {
                 NyaaCategory.LiveActionAll, NyaaCategory.LiveActionEnglish, NyaaCategory.LiveActionIdolPromo, NyaaCategory.LiveActionNonEnglish, NyaaCategory.LiveActionRaw -> ProviderCategory.NonAnime.LiveAction
                 NyaaCategory.PicturesAll, NyaaCategory.PicturesGraphics, NyaaCategory.PicturesPhotos -> ProviderCategory.NonAnime.Pictures
                 NyaaCategory.SoftwareAll, NyaaCategory.SoftwareApplications, NyaaCategory.SoftwareGames -> ProviderCategory.NonAnime.Software
+            }
+        }
+        if (name != null) {
+            val lower = name.lowercase()
+            return when {
+                lower.contains("english") && lower.contains("anime") -> ProviderCategory.Anime.EnglishTranslated
+                lower.contains("raw") && lower.contains("anime") -> ProviderCategory.Anime.Raw
+                lower.contains("music video") -> ProviderCategory.Anime.MusicVideo
+                lower.contains("anime") -> ProviderCategory.Anime.AllAnime
+                lower.contains("audio") -> ProviderCategory.NonAnime.Audio
+                lower.contains("literature") || lower.contains("manga") -> ProviderCategory.NonAnime.Manga
+                lower.contains("live action") -> ProviderCategory.NonAnime.LiveAction
+                lower.contains("pictures") -> ProviderCategory.NonAnime.Pictures
+                lower.contains("software") -> ProviderCategory.NonAnime.Software
+                else -> ProviderCategory.All
             }
         }
         return ProviderCategory.All

@@ -2,6 +2,9 @@ package com.aniflow.di
 
 import com.aniflow.provider.core.ReleaseProvider
 import com.aniflow.provider.core.coordinator.ProviderSearchCoordinator
+import android.content.Context
+import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.domain.valueobject.UrlValue
 import com.aniflow.provider.core.registry.DefaultProviderRegistry
 import com.aniflow.provider.core.registry.ProviderRegistry
 import com.aniflow.provider.nyaa.NyaaProvider
@@ -19,6 +22,7 @@ import com.aniflow.provider.nyaa.policy.NyaaRetryPolicy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
 import javax.inject.Singleton
@@ -29,7 +33,12 @@ object ProviderModule {
 
     @Provides
     @Singleton
-    fun provideNyaaProviderConfig(): NyaaProviderConfig = NyaaProviderConfig.DEFAULT
+    fun provideNyaaProviderConfig(@ApplicationContext context: Context): NyaaProviderConfig {
+        val prefs = AppBrokerPreferences.getInstance(context)
+        val initialUrl = runCatching { UrlValue.HttpsUrl(prefs.current.nyaaMirrorUrl) }
+            .getOrDefault(UrlValue.HttpsUrl("https://nyaa.si/"))
+        return NyaaProviderConfig(baseUrl = initialUrl)
+    }
 
     @Provides
     @Singleton
@@ -55,11 +64,13 @@ object ProviderModule {
 
     @Provides
     @Singleton
-    fun provideNyaaRssParser(): NyaaRssParser = NyaaRssParser()
+    fun provideNyaaRssParser(config: NyaaProviderConfig): NyaaRssParser =
+        NyaaRssParser(baseUrlProvider = { config.baseUrl.rawValue })
 
     @Provides
     @Singleton
-    fun provideNyaaMapper(): NyaaMapper = NyaaMapper()
+    fun provideNyaaMapper(config: NyaaProviderConfig): NyaaMapper =
+        NyaaMapper(baseUrlProvider = { config.baseUrl.rawValue })
 
     @Provides
     @Singleton

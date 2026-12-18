@@ -1,7 +1,25 @@
 package com.aniflow.provider.nyaa.model
 
 /**
- * Raw data transfer object representing a release row from Nyaa HTML or RSS (Section 17, 37).
+ * Individual file item displayed inside a Nyaa torrent file tree.
+ */
+data class NyaaTorrentFileDto(
+    val path: String,
+    val sizeDisplay: String? = null,
+    val sizeBytes: Long? = null
+)
+
+/**
+ * Individual user comment parsed from a Nyaa view page.
+ */
+data class NyaaCommentDto(
+    val author: String,
+    val text: String,
+    val dateText: String? = null
+)
+
+/**
+ * Raw item parsed from Nyaa HTML search table or RSS 2.0 feed.
  */
 data class NyaaReleaseDto(
     val id: String,
@@ -27,7 +45,7 @@ data class NyaaReleaseDto(
 )
 
 /**
- * Enriched details DTO parsed from Nyaa release view page `/view/{id}` (Section 38).
+ * Enriched details DTO parsed from `/view/{id}`.
  */
 data class NyaaDetailsDto(
     val id: String,
@@ -47,11 +65,16 @@ data class NyaaDetailsDto(
     val torrentUrl: String?,
     val descriptionHtml: String?,
     val descriptionMarkdown: String?,
-    val commentsCount: Int = 0
+    val commentsCount: Int = 0,
+    val isTrusted: Boolean = false,
+    val isRemake: Boolean = false,
+    val informationUrl: String? = null,
+    val files: List<NyaaTorrentFileDto> = emptyList(),
+    val comments: List<NyaaCommentDto> = emptyList()
 )
 
 /**
- * Page response DTO from Nyaa search parser.
+ * Search page wrapper with pagination details.
  */
 data class NyaaSearchPageDto(
     val releases: List<NyaaReleaseDto>,

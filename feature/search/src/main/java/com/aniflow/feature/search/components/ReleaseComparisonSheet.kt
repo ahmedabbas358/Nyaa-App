@@ -175,12 +175,24 @@ private fun ComparisonColumn(
             Button(
                 onClick = onSelectForDownload,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = com.aniflow.core.ui.theme.AcidLime,
+                    contentColor = com.aniflow.core.ui.theme.InkOnAccent
+                ),
                 shape = RoundedCornerShape(AppShapes.sm)
             ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(
+                    Icons.Default.Download,
+                    contentDescription = null,
+                    tint = com.aniflow.core.ui.theme.InkOnAccent,
+                    modifier = Modifier.size(16.dp)
+                )
                 Spacer(Modifier.width(4.dp))
-                Text("Select Release", style = AppTypography.caption)
+                Text(
+                    "Select Release",
+                    style = AppTypography.caption.copy(fontWeight = FontWeight.Bold),
+                    color = com.aniflow.core.ui.theme.InkOnAccent
+                )
             }
         }
     }

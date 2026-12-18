@@ -87,6 +87,73 @@ class ProviderSearchCoordinator(
         )
     }
 
+    suspend fun searchByUploader(
+        uploader: String,
+        request: ProviderSearchRequest
+    ): MergedSearchResult = coroutineScope {
+        val enabledProviders = registry.enabled()
+        if (enabledProviders.isEmpty()) {
+            return@coroutineScope MergedSearchResult(
+                items = emptyList(),
+                page = request.page,
+                hasNextPage = false,
+                providerErrors = mapOf(ProviderId("none") to ProviderError.Unavailable("No providers enabled"))
+            )
+        }
+
+        val deferredResults = enabledProviders.map { provider ->
+            async {
+                provider.descriptor.id to provider.searchByUploader(uploader, request)
+            }
+        }.awaitAll()
+
+        val allItems = mutableListOf<ProviderRelease>()
+        val errors = mutableMapOf<ProviderId, ProviderError>()
+        val successes = mutableSetOf<ProviderId>()
+        var anyHasNext = false
+
+        for ((providerId, result) in deferredResults) {
+            when (result) {
+                is AniFlowResult.Success -> {
+                    successes.add(providerId)
+                    allItems.addAll(result.data.items)
+                    if (result.data.hasNextPage) anyHasNext = true
+                }
+                is AniFlowResult.Error -> {
+                    val error = when (val err = result.error) {
+                        is com.aniflow.core.common.result.ErrorType.DatabaseError -> ProviderError.Unknown(err.message)
+                        is com.aniflow.core.common.result.ErrorType.NetworkError -> ProviderError.NetworkFailure(result.message)
+                        is com.aniflow.core.common.result.ErrorType.ParserError -> ProviderError.ParserFailure(result.message)
+                        else -> ProviderError.Unknown(result.message)
+                    }
+                    errors[providerId] = error
+                }
+                is AniFlowResult.Loading -> Unit
+            }
+        }
+
+        MergedSearchResult(
+            items = deduplicateReleases(allItems),
+            page = request.page,
+            hasNextPage = anyHasNext,
+            providerErrors = errors,
+            successfulProviders = successes,
+            isPartial = errors.isNotEmpty() && successes.isNotEmpty()
+        )
+    }
+
+    suspend fun getRelease(
+        providerId: ProviderId = ProviderId("nyaa"),
+        releaseId: String
+    ): AniFlowResult<ProviderRelease> {
+        val provider = registry.get(providerId)
+            ?: return AniFlowResult.Error(
+                error = com.aniflow.core.common.result.ErrorType.ProviderUnavailable(providerId.value),
+                message = "Provider ${providerId.value} is unavailable"
+            )
+        return provider.getRelease(releaseId)
+    }
+
     private fun deduplicateReleases(releases: List<ProviderRelease>): List<ProviderRelease> {
         val seenHashes = mutableSetOf<String>()
         val seenProviderKeys = mutableSetOf<String>()

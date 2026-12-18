@@ -17,6 +17,7 @@ object HttpClientFactory {
         enableLogging: Boolean = false
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
+            .cookieJar(NyaaSessionCookieStore)
             .connectTimeout(connectTimeoutSec, TimeUnit.SECONDS)
             .readTimeout(readTimeoutSec, TimeUnit.SECONDS)
             .followRedirects(true)

@@ -3,6 +3,8 @@ package com.aniflow.feature.search.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +49,7 @@ import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
@@ -240,16 +243,20 @@ fun AdvancedFilterBuilderSheet(
                         onDismiss()
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryIndigo,
+                        contentColor = InkOnAccent
+                    ),
                     shape = RoundedCornerShape(AppShapes.sm)
                 ) {
-                    Text("Apply Filters")
+                    Text("Apply Filters", fontWeight = FontWeight.Bold, color = InkOnAccent)
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterCategorySection(
     title: String,
@@ -258,8 +265,11 @@ private fun FilterCategorySection(
     Column(modifier = Modifier.padding(vertical = AppSpacing.xs)) {
         Text(title, style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = TextSecondary)
         Spacer(Modifier.height(4.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-            item { content() }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            content()
         }
     }
 }

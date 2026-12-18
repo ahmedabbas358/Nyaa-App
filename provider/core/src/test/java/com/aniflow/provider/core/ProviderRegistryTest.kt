@@ -34,7 +34,7 @@ class ProviderRegistryTest {
             capabilities = ProviderCapabilities()
         )
         override suspend fun search(request: ProviderSearchRequest) = AniFlowResult.Success(ProviderSearchPage(emptyList(), 1, false))
-        override suspend fun getRelease(providerReleaseId: String) = AniFlowResult.Error(com.aniflow.core.common.result.ErrorType.DatabaseError("Not implemented"))
+        override suspend fun getRelease(providerReleaseId: String) = AniFlowResult.Error(com.aniflow.core.common.result.ErrorType.DatabaseError("Not implemented"), "Not implemented")
         override suspend fun searchByUploader(uploader: String, request: ProviderSearchRequest) = search(request)
         override suspend fun healthCheck() = ProviderHealth.Healthy(ProviderHealthMetrics())
     }
@@ -47,7 +47,7 @@ class ProviderRegistryTest {
             capabilities = ProviderCapabilities(uploaderSearch = true)
         )
         override suspend fun search(request: ProviderSearchRequest) = AniFlowResult.Success(ProviderSearchPage(emptyList(), 1, false))
-        override suspend fun getRelease(providerReleaseId: String) = AniFlowResult.Error(com.aniflow.core.common.result.ErrorType.DatabaseError("Not implemented"))
+        override suspend fun getRelease(providerReleaseId: String) = AniFlowResult.Error(com.aniflow.core.common.result.ErrorType.DatabaseError("Not implemented"), "Not implemented")
         override suspend fun searchByUploader(uploader: String, request: ProviderSearchRequest) = search(request)
         override suspend fun healthCheck() = ProviderHealth.Healthy(ProviderHealthMetrics())
     }

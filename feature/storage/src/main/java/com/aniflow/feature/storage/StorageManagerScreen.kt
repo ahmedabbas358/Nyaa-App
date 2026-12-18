@@ -159,7 +159,7 @@ fun StorageManagerScreen(
             FloatingActionButton(
                 onClick = { viewModel.onAddRoot() },
                 containerColor = PrimaryIndigo,
-                contentColor = Color.White
+                contentColor = com.aniflow.core.ui.theme.InkOnAccent
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Add Location")
             }

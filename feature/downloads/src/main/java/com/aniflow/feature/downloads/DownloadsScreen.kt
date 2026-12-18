@@ -1,5 +1,6 @@
 package com.aniflow.feature.downloads
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,28 +29,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.ui.platform.LocalContext
-import android.widget.Toast
-import com.aniflow.core.ui.components.TorrentClientDispatchModal
-import com.aniflow.core.ui.util.TorrentClientBridge
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -66,38 +57,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aniflow.core.ui.theme.AppSemanticColors
-import com.aniflow.core.ui.theme.AppShapes
+import com.aniflow.core.ui.components.BentoHeroCard
+import com.aniflow.core.ui.components.BentoPastelCard
+import com.aniflow.core.ui.components.BentoPillChip
+import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
-import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.SoftLavender
+import com.aniflow.core.ui.theme.SoftOrchid
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.domain.identity.DownloadTaskId
-import com.aniflow.feature.downloads.aggregator.DownloadDashboardAggregator
 import com.aniflow.feature.downloads.model.DownloadFilterCategory
-import com.aniflow.feature.downloads.model.DownloadGroupUiModel
-import com.aniflow.feature.downloads.model.DownloadGroupingMode
-import com.aniflow.feature.downloads.model.DownloadSortOption
+import com.aniflow.feature.downloads.model.DownloadStateUi
 import com.aniflow.feature.downloads.model.DownloadTaskUiModel
 import com.aniflow.feature.downloads.ui.DownloadDetailsScreen
 import com.aniflow.feature.downloads.ui.DownloadTaskCard
-import com.aniflow.feature.downloads.util.ByteSizeFormatter
 
 /**
- * DownloadsScreen.
- * Professional, high-density Download Manager Dashboard.
- * 100% connected to real DownloadRepository, pausing, resuming, cancelling, and observing.
- * Zero hardcoded mock tasks.
+ * DownloadsScreen — Multi-Download Relay Hub.
+ * Stages magnets & .torrent links from Nyaa Search, Season Batches, Live Web Portal, or Multi-Link Import
+ * and relays them cleanly to 1DM/1DM+, ADM, FDM, Flud, LibreTorrent, Aria2, or qBittorrent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,29 +96,66 @@ fun DownloadsScreen(
     onOpenTaskDetails: (String) -> Unit = {},
     onOpenStatistics: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    onNavigateToImport: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel?.uiState?.collectAsState() ?: remember { mutableStateOf(DownloadsUiState()) }
     val context = LocalContext.current
+    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
 
     var isSearchVisible by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<DownloadTaskUiModel?>(null) }
-    var isSpeedMenuExpanded by remember { mutableStateOf(false) }
-    var showClientDispatchModal by remember { mutableStateOf(false) }
+    var modalTasks by remember { mutableStateOf<List<DownloadTaskUiModel>?>(null) }
+    var modalTitle by remember { mutableStateOf("NyaaFlow Relay Dispatch") }
 
     val selectedBulkTasks = remember { mutableStateListOf<DownloadTaskId>() }
     val isSelectionMode = selectedBulkTasks.isNotEmpty()
 
-    // Summary calculations via isolated Aggregator
-    val summary = remember(uiState.rawTasks) {
-        DownloadDashboardAggregator.computeSummary(uiState.rawTasks)
+    val stagedTasks = remember(uiState.rawTasks) {
+        uiState.rawTasks.filter {
+            it.state == DownloadStateUi.Queued ||
+                it.state == DownloadStateUi.Paused ||
+                it.state == DownloadStateUi.Waiting ||
+                it.state.isActive
+        }
+    }
+    val relayedTasks = remember(uiState.rawTasks) {
+        uiState.rawTasks.filter { it.state == DownloadStateUi.Completed }
+    }
+    val failedTasks = remember(uiState.rawTasks) {
+        uiState.rawTasks.filter { it.state == DownloadStateUi.Failed }
+    }
+
+    val displayedTasks = remember(uiState.rawTasks, uiState.selectedFilter, uiState.searchQuery) {
+        val base = when (uiState.selectedFilter) {
+            DownloadFilterCategory.All -> uiState.rawTasks
+            DownloadFilterCategory.Queued, DownloadFilterCategory.Active -> stagedTasks
+            DownloadFilterCategory.Completed -> relayedTasks
+            DownloadFilterCategory.Failed -> failedTasks
+            else -> uiState.filteredTasks
+        }
+        if (uiState.searchQuery.isBlank()) base else {
+            base.filter {
+                it.title.contains(uiState.searchQuery, ignoreCase = true) ||
+                    it.animeTitle.contains(uiState.searchQuery, ignoreCase = true)
+            }
+        }
+    }
+
+    val installedClients = remember { TorrentClientBridge.getInstalledTorrentClients(context) }
+    val pinnedClientLabel = remember(brokerSettings.preferredClientPackage, installedClients) {
+        if (brokerSettings.preferredClientPackage.isBlank()) {
+            "Ask / Choose Target App"
+        } else {
+            installedClients.firstOrNull { it.packageName == brokerSettings.preferredClientPackage }?.displayName
+                ?: brokerSettings.preferredClientPackage
+        }
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val isTabletLandscape = maxWidth > 840.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
-            // Main Task List (Master)
             Scaffold(
                 modifier = Modifier
                     .weight(if (isTabletLandscape) 1.2f else 1f)
@@ -140,7 +167,7 @@ fun DownloadsScreen(
                                 OutlinedTextField(
                                     value = uiState.searchQuery,
                                     onValueChange = { viewModel?.setSearchQuery(it) },
-                                    placeholder = { Text("Search downloads…", style = AppTypography.caption) },
+                                    placeholder = { Text("Filter relay queue…", style = AppTypography.caption) },
                                     singleLine = true,
                                     trailingIcon = {
                                         IconButton(onClick = {
@@ -151,13 +178,16 @@ fun DownloadsScreen(
                                         }
                                     },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryIndigo,
+                                        focusedBorderColor = AcidLime,
                                         unfocusedBorderColor = DarkCardBorder
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
-                                Text("Download Manager", style = AppTypography.headline, color = TextPrimary)
+                                Column {
+                                    Text("Relay Hub", style = AppTypography.headline, color = TextPrimary)
+                                    Text("${stagedTasks.size} staged • ${relayedTasks.size} relayed", style = AppTypography.caption, color = TextMuted)
+                                }
                             }
                         },
                         actions = {
@@ -166,38 +196,26 @@ fun DownloadsScreen(
                                     Icon(Icons.Default.Search, contentDescription = "Search", tint = TextPrimary)
                                 }
                             }
-
-                            // Speed Limiter Shortcut
-                            Box {
-                                IconButton(onClick = { isSpeedMenuExpanded = true }) {
-                                    Icon(Icons.Default.Speed, contentDescription = "Speed Presets", tint = PrimaryIndigo)
-                                }
-                                DropdownMenu(
-                                    expanded = isSpeedMenuExpanded,
-                                    onDismissRequest = { isSpeedMenuExpanded = false },
-                                    modifier = Modifier.background(DarkSurface)
-                                ) {
-                                    DropdownMenuItem(text = { Text("Unlimited Speed") }, onClick = { isSpeedMenuExpanded = false })
-                                    DropdownMenuItem(text = { Text("Limit to 10 MB/s") }, onClick = { isSpeedMenuExpanded = false })
-                                    DropdownMenuItem(text = { Text("Limit to 25 MB/s") }, onClick = { isSpeedMenuExpanded = false })
-                                    DropdownMenuItem(text = { Text("Night Schedule Active") }, onClick = { isSpeedMenuExpanded = false })
+                            if (displayedTasks.isNotEmpty()) {
+                                IconButton(onClick = {
+                                    if (selectedBulkTasks.size == displayedTasks.size) {
+                                        selectedBulkTasks.clear()
+                                    } else {
+                                        selectedBulkTasks.clear()
+                                        selectedBulkTasks.addAll(displayedTasks.map { it.id })
+                                    }
+                                }) {
+                                    Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = AcidLime)
                                 }
                             }
-
-                            // Pause All
-                            IconButton(onClick = { viewModel?.pauseAll() }) {
-                                Icon(Icons.Default.Pause, contentDescription = "Pause All", tint = TextSecondary)
+                            if (relayedTasks.isNotEmpty()) {
+                                IconButton(onClick = { viewModel?.clearCompleted() }) {
+                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear Relayed", tint = TextMuted)
+                                }
                             }
-
-                            // Resume All
-                            IconButton(onClick = { viewModel?.resumeAll() }) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Resume All", tint = PrimaryIndigo)
-                            }
-
                             IconButton(onClick = onOpenStatistics) {
                                 Icon(Icons.Default.BarChart, contentDescription = "Statistics", tint = TextPrimary)
                             }
-
                             IconButton(onClick = onOpenHistory) {
                                 Icon(Icons.Default.History, contentDescription = "History", tint = TextPrimary)
                             }
@@ -207,405 +225,269 @@ fun DownloadsScreen(
                 },
                 containerColor = DarkBackground
             ) { padding ->
-                Column(
+                LazyColumn(
+                    contentPadding = PaddingValues(
+                        start = AppSpacing.md,
+                        end = AppSpacing.md,
+                        top = AppSpacing.xs,
+                        bottom = 24.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
                 ) {
-                    // Top Summary Card
-                    SummaryDashboardCard(summary = summary)
-
-                    // Multi-Select Action Bar
-                    AnimatedVisibility(visible = isSelectionMode, enter = fadeIn(), exit = fadeOut()) {
-                        BulkActionsBar(
-                            selectedCount = selectedBulkTasks.size,
-                            onPauseSelected = {
-                                selectedBulkTasks.forEach { taskId -> viewModel?.pauseTask(taskId) }
+                    // 1. Acid-Lime Hero Relay Card
+                    item(key = "relay_hero") {
+                        BentoHeroCard(
+                            eyebrow = "MULTI-DOWNLOAD BROKER",
+                            title = if (stagedTasks.isNotEmpty()) {
+                                "${stagedTasks.size} item${if (stagedTasks.size == 1) "" else "s"} ready to relay"
+                            } else {
+                                "Stage links & dispatch cleanly"
                             },
-                            onResumeSelected = {
-                                selectedBulkTasks.forEach { taskId -> viewModel?.resumeTask(taskId) }
-                            },
-                            onCancelSelected = {
-                                selectedBulkTasks.forEach { taskId -> viewModel?.cancelTask(taskId) }
-                                selectedBulkTasks.clear()
-                            },
-                            onExport1DM = {
-                                showClientDispatchModal = true
-                            },
-                            onSaveTorrents = {
-                                val selectedModels = uiState.rawTasks.filter { selectedBulkTasks.contains(it.id) }
-                                val itemsToDownload = selectedModels.mapNotNull { model ->
-                                    val url = model.sourceUrlOrMagnet?.takeIf { u -> u.contains(".torrent", ignoreCase = true) || u.startsWith("http") }
-                                    if (url != null) model.title to url else null
-                                }
-                                if (itemsToDownload.isNotEmpty()) {
-                                    TorrentClientBridge.batchDownloadTorrentFiles(
-                                        context = context,
-                                        items = itemsToDownload,
-                                        subfolderName = "Downloads_Batch"
-                                    )
+                            subtitle = "Target: $pinnedClientLabel",
+                            badgeText = "${relayedTasks.size} RELAYED",
+                            actionText = if (stagedTasks.isNotEmpty()) "Relay All Staged (${stagedTasks.size})" else "Import Batch Links",
+                            onActionClick = {
+                                if (stagedTasks.isNotEmpty()) {
+                                    modalTitle = "Relay All Staged (${stagedTasks.size})"
+                                    modalTasks = stagedTasks
                                 } else {
-                                    Toast.makeText(context, "No .torrent URLs found in selected items", Toast.LENGTH_SHORT).show()
+                                    onNavigateToImport()
                                 }
                             },
-                            onClearSelection = {
-                                selectedBulkTasks.clear()
-                            }
+                            accentColor = AcidLime
                         )
                     }
 
-                    // Status Filters Row
-                    StatusFiltersRow(
-                        selectedCategory = uiState.selectedFilter,
-                        summary = summary,
-                        onSelectCategory = { viewModel?.setFilter(it) }
-                    )
-
-                    // Grouping Mode & Sort Row
-                    GroupingAndSortRow(
-                        groupingMode = uiState.groupingMode,
-                        onGroupingModeChange = { viewModel?.setGroupingMode(it) },
-                        sortOption = uiState.sortOption,
-                        onSortChange = { viewModel?.setSortOption(it) }
-                    )
-
-                    // Task List / Groups
-                    if (uiState.filteredTasks.isEmpty()) {
-                        EmptyDownloadsView(filter = uiState.selectedFilter)
-                    } else {
-                        LazyColumn(
-                            contentPadding = PaddingValues(AppSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(AppSpacing.md),
-                            modifier = Modifier.fillMaxSize()
+                    // 2. Two-Column Pastel Bento Quick Action Cards
+                    item(key = "relay_pastel_actions") {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            uiState.groupedTasks.forEach { group ->
-                                if (uiState.groupingMode != DownloadGroupingMode.Flat) {
-                                    item(key = group.groupKey) {
-                                        GroupHeaderCard(group = group)
+                            BentoPastelCard(
+                                title = "Multi-Link Import",
+                                subtitle = "Magnets, Nyaa URLs, hashes",
+                                metricBadge = "PASTE",
+                                containerColor = SoftLavender,
+                                icon = Icons.Default.PlaylistAdd,
+                                onClick = onNavigateToImport,
+                                modifier = Modifier.weight(1f)
+                            )
+                            BentoPastelCard(
+                                title = "Save .torrents",
+                                subtitle = "Batch verify to Downloads",
+                                metricBadge = "${stagedTasks.count { !it.torrentUrl.isNullOrBlank() }} READY",
+                                containerColor = SoftOrchid,
+                                icon = Icons.Default.Download,
+                                onClick = {
+                                    val pool = if (selectedBulkTasks.isNotEmpty()) {
+                                        uiState.rawTasks.filter { it.id in selectedBulkTasks }
+                                    } else {
+                                        stagedTasks.ifEmpty { uiState.rawTasks }
+                                    }
+                                    val itemsToDownload = pool.mapNotNull { model ->
+                                        val url = model.torrentUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
+                                            ?: model.sourceUrlOrMagnet?.takeIf { it.startsWith("http", ignoreCase = true) }
+                                        if (url != null) model.title to url else null
+                                    }
+                                    if (itemsToDownload.isNotEmpty()) {
+                                        TorrentClientBridge.batchDownloadTorrentFiles(
+                                            context = context,
+                                            items = itemsToDownload,
+                                            subfolderName = "NyaaFlow_Relay"
+                                        )
+                                    } else {
+                                        Toast.makeText(context, "No .torrent URLs found in queue", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // 3. Multi-Select Bulk Action Bar
+                    item(key = "relay_bulk_bar") {
+                        AnimatedVisibility(visible = isSelectionMode, enter = fadeIn(), exit = fadeOut()) {
+                            Surface(
+                                color = AcidLime,
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${selectedBulkTasks.size} selected",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = InkOnAccent
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Button(
+                                            onClick = {
+                                                val chosen = uiState.rawTasks.filter { it.id in selectedBulkTasks }
+                                                modalTitle = "Relay Selected (${chosen.size})"
+                                                modalTasks = chosen
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = InkOnAccent, contentColor = AcidLime),
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.height(34.dp)
+                                        ) {
+                                            Icon(Icons.Default.Launch, contentDescription = null, tint = AcidLime, modifier = Modifier.size(14.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AcidLime)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                selectedBulkTasks.toList().forEach { id -> viewModel?.deleteTask(id) }
+                                                selectedBulkTasks.clear()
+                                            },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = InkOnAccent)
+                                        }
+                                        IconButton(
+                                            onClick = { selectedBulkTasks.clear() },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = InkOnAccent)
+                                        }
                                     }
                                 }
+                            }
+                        }
+                    }
 
-                                items(group.tasks, key = { it.id.value }) { task ->
-                                    val isSelected = selectedBulkTasks.contains(task.id)
-                                    DownloadTaskCard(
-                                        task = task.copy(isSelectedForBulk = isSelected),
-                                        isSelectionMode = isSelectionMode,
-                                        onClick = {
-                                            if (isTabletLandscape) {
-                                                selectedTaskForDetail = task
-                                            } else {
-                                                onOpenTaskDetails(task.id.value)
-                                            }
-                                        },
-                                        onToggleSelect = { selected ->
-                                            if (selected) {
-                                                if (!selectedBulkTasks.contains(task.id)) selectedBulkTasks.add(task.id)
-                                            } else {
-                                                selectedBulkTasks.remove(task.id)
-                                            }
-                                        },
-                                        onPause = { viewModel?.pauseTask(task.id) },
-                                        onResume = { viewModel?.resumeTask(task.id) },
-                                        onCancel = { viewModel?.cancelTask(task.id) },
-                                        onRetry = { viewModel?.resumeTask(task.id) },
-                                        onMoveUp = { /* Reorder */ },
-                                        onMoveDown = { /* Reorder */ },
-                                        onRemoveHistory = { viewModel?.cancelTask(task.id) }
+                    // 4. White-Pill Filter Chips (All / Staged / Relayed / Failed)
+                    item(key = "relay_filter_chips") {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(
+                                listOf(
+                                    DownloadFilterCategory.All to "All (${uiState.rawTasks.size})",
+                                    DownloadFilterCategory.Queued to "Staged (${stagedTasks.size})",
+                                    DownloadFilterCategory.Completed to "Relayed (${relayedTasks.size})",
+                                    DownloadFilterCategory.Failed to "Failed (${failedTasks.size})"
+                                )
+                            ) { (cat, label) ->
+                                val selected = uiState.selectedFilter == cat ||
+                                    (cat == DownloadFilterCategory.Queued && uiState.selectedFilter == DownloadFilterCategory.Active)
+                                BentoPillChip(
+                                    label = label,
+                                    selected = selected,
+                                    onClick = { viewModel?.setFilter(cat) }
+                                )
+                            }
+                        }
+                    }
+
+                    // 5. Task Cards or Empty State
+                    if (displayedTasks.isEmpty()) {
+                        item(key = "relay_empty") {
+                            Surface(
+                                color = DarkBackground,
+                                shape = RoundedCornerShape(22.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("Relay Queue is Clear", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = "Stage torrents from Search, Live Nyaa Web, or Paste Links to batch-send them to 1DM, Flud, ADM, Aria2, or qBittorrent.",
+                                        style = AppTypography.caption,
+                                        color = TextMuted
                                     )
                                 }
                             }
+                        }
+                    } else {
+                        items(displayedTasks, key = { it.id.value }) { task ->
+                            val isSelected = selectedBulkTasks.contains(task.id)
+                            DownloadTaskCard(
+                                task = task.copy(isSelectedForBulk = isSelected),
+                                isSelectionMode = isSelectionMode,
+                                onClick = {
+                                    if (isTabletLandscape) {
+                                        selectedTaskForDetail = task
+                                    } else {
+                                        onOpenTaskDetails(task.id.value)
+                                    }
+                                },
+                                onToggleSelect = { selected ->
+                                    if (selected) {
+                                        if (!selectedBulkTasks.contains(task.id)) selectedBulkTasks.add(task.id)
+                                    } else {
+                                        selectedBulkTasks.remove(task.id)
+                                    }
+                                },
+                                onRelay = {
+                                    modalTitle = task.title
+                                    modalTasks = listOf(task)
+                                },
+                                onCancel = { viewModel?.deleteTask(task.id) },
+                                onRemoveHistory = { viewModel?.deleteTask(task.id) }
+                            )
                         }
                     }
                 }
             }
 
-            // Tablet Master-Detail Pane
             if (isTabletLandscape) {
                 Box(
                     modifier = Modifier
-                        .weight(1.8f)
+                        .weight(1.6f)
                         .fillMaxHeight()
                         .background(DarkBackground)
                         .border(1.dp, DarkCardBorder)
                 ) {
-                    val detailTask = selectedTaskForDetail ?: uiState.filteredTasks.firstOrNull()
+                    val detailTask = selectedTaskForDetail ?: displayedTasks.firstOrNull()
                     if (detailTask != null) {
                         DownloadDetailsScreen(task = detailTask)
                     } else {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Select a task to monitor details", style = AppTypography.body, color = TextMuted)
+                            Text("Select a staged release to inspect", style = AppTypography.body, color = TextMuted)
                         }
                     }
                 }
             }
         }
 
-        if (showClientDispatchModal && selectedBulkTasks.isNotEmpty()) {
-            val selectedModels = uiState.rawTasks.filter { selectedBulkTasks.contains(it.id) }
-            val items = selectedModels.mapNotNull { model ->
-                val uri = model.sourceUrlOrMagnet?.takeIf { it.isNotBlank() }
-                if (uri != null) model.title to uri else null
+        modalTasks?.let { tasksToDispatch ->
+            val items = tasksToDispatch.mapNotNull { model ->
+                val uri = model.sourceUrlOrMagnet?.takeIf { it.isNotBlank() } ?: model.torrentUrl
+                if (!uri.isNullOrBlank()) model.title to uri else null
+            }
+            val torrentFallbacks = tasksToDispatch.mapNotNull { model ->
+                val url = model.torrentUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
+                    ?: model.sourceUrlOrMagnet?.takeIf { it.startsWith("http", ignoreCase = true) }
+                if (url != null) model.title to url else null
             }
             if (items.isNotEmpty()) {
                 TorrentClientDispatchModal(
-                    batchTitle = "AniFlow Downloads (${items.size} tasks)",
+                    batchTitle = modalTitle,
                     items = items,
-                    onDismiss = { showClientDispatchModal = false }
+                    torrentFallbackItems = torrentFallbacks,
+                    onRelayed = { _, _ ->
+                        viewModel?.markTasksAsRelayed(tasksToDispatch.map { it.id })
+                        selectedBulkTasks.removeAll(tasksToDispatch.map { it.id }.toSet())
+                    },
+                    onDismiss = { modalTasks = null }
                 )
             } else {
-                Toast.makeText(context, "No download links found in selected items", Toast.LENGTH_SHORT).show()
-                showClientDispatchModal = false
+                Toast.makeText(context, "No relay links found in selected items", Toast.LENGTH_SHORT).show()
+                modalTasks = null
             }
         }
-    }
-}
-
-@Composable
-private fun SummaryDashboardCard(summary: com.aniflow.feature.downloads.aggregator.DashboardAggregateSummary) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-        shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
-    ) {
-        Column(modifier = Modifier.padding(AppSpacing.md)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = summary.totalActiveSpeedFormatted,
-                        style = AppTypography.headline.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        color = AppSemanticColors.Info
-                    )
-                    Text(
-                        text = "${summary.activeCount} active • ${summary.queuedCount} queued • ${summary.pausedCount} paused",
-                        style = AppTypography.caption,
-                        color = TextSecondary
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = "${summary.overallProgressPercent}% Complete",
-                        style = AppTypography.body.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "${ByteSizeFormatter.format(summary.overallDownloadedBytes)} / ${ByteSizeFormatter.format(summary.overallTotalBytes)}",
-                        style = AppTypography.caption,
-                        color = TextMuted
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            LinearProgressIndicator(
-                progress = { (summary.overallProgressPercent.toFloat() / 100f).coerceIn(0f, 1f) },
-                color = PrimaryIndigo,
-                trackColor = DarkCardBorder,
-                strokeCap = StrokeCap.Round,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun BulkActionsBar(
-    selectedCount: Int,
-    onPauseSelected: () -> Unit,
-    onResumeSelected: () -> Unit,
-    onCancelSelected: () -> Unit,
-    onExport1DM: () -> Unit,
-    onSaveTorrents: () -> Unit,
-    onClearSelection: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AppSpacing.md, vertical = 2.dp),
-        color = DarkSurfaceVariant,
-        shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryIndigo)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("$selectedCount selected", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = PrimaryIndigo)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-                IconButton(onClick = onExport1DM, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Share, contentDescription = "Export for 1DM", tint = PrimaryIndigo)
-                }
-                IconButton(onClick = onSaveTorrents, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Download, contentDescription = "Save .torrent files", tint = PrimaryIndigo)
-                }
-                IconButton(onClick = onPauseSelected, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Pause, contentDescription = "Pause", tint = TextPrimary)
-                }
-                IconButton(onClick = onResumeSelected, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = PrimaryIndigo)
-                }
-                IconButton(onClick = onCancelSelected, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Cancel", tint = AppSemanticColors.Error)
-                }
-                IconButton(onClick = onClearSelection, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusFiltersRow(
-    selectedCategory: DownloadFilterCategory,
-    summary: com.aniflow.feature.downloads.aggregator.DashboardAggregateSummary,
-    onSelectCategory: (DownloadFilterCategory) -> Unit
-) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = AppSpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
-        modifier = Modifier.padding(vertical = 4.dp)
-    ) {
-        items(DownloadFilterCategory.entries.toTypedArray()) { category ->
-            val count = when (category) {
-                DownloadFilterCategory.All -> summary.totalCount
-                DownloadFilterCategory.Active -> summary.activeCount
-                DownloadFilterCategory.Queued -> summary.queuedCount
-                DownloadFilterCategory.Paused -> summary.pausedCount
-                DownloadFilterCategory.Waiting -> summary.waitingCount
-                DownloadFilterCategory.Failed -> summary.failedCount
-                DownloadFilterCategory.Completed -> summary.completedCount
-            }
-            val isSelected = selectedCategory == category
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelectCategory(category) },
-                label = { Text("${category.displayName} ($count)", style = AppTypography.caption) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = PrimaryIndigo.copy(alpha = 0.2f),
-                    selectedLabelColor = PrimaryIndigo,
-                    containerColor = DarkSurface,
-                    labelColor = TextMuted
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    borderColor = if (isSelected) PrimaryIndigo else DarkCardBorder,
-                    enabled = true,
-                    selected = isSelected
-                )
-            )
-        }
-    }
-}
-
-@Composable
-private fun GroupingAndSortRow(
-    groupingMode: DownloadGroupingMode,
-    onGroupingModeChange: (DownloadGroupingMode) -> Unit,
-    sortOption: DownloadSortOption,
-    onSortChange: (DownloadSortOption) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AppSpacing.md, vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
-            DownloadGroupingMode.entries.forEach { mode ->
-                Text(
-                    text = mode.displayName,
-                    style = AppTypography.caption.copy(fontSize = 11.sp),
-                    color = if (groupingMode == mode) PrimaryIndigo else TextMuted,
-                    modifier = Modifier
-                        .clickable { onGroupingModeChange(mode) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
-            }
-        }
-
-        Text(
-            text = "Sort: ${sortOption.displayName}",
-            style = AppTypography.caption.copy(fontSize = 11.sp),
-            color = TextMuted,
-            modifier = Modifier.clickable {
-                val next = when (sortOption) {
-                    DownloadSortOption.CreatedDate -> DownloadSortOption.Priority
-                    DownloadSortOption.Priority -> DownloadSortOption.Progress
-                    DownloadSortOption.Progress -> DownloadSortOption.Speed
-                    DownloadSortOption.Speed -> DownloadSortOption.Size
-                    DownloadSortOption.Size -> DownloadSortOption.ETA
-                    DownloadSortOption.ETA -> DownloadSortOption.Name
-                    DownloadSortOption.Name -> DownloadSortOption.CreatedDate
-                }
-                onSortChange(next)
-            }
-        )
-    }
-}
-
-@Composable
-private fun GroupHeaderCard(group: DownloadGroupUiModel) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
-        shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AppSpacing.sm),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(group.groupTitle, style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = TextPrimary)
-                Text(
-                    text = "${group.completedCount}/${group.totalCount} completed • ${group.progressPercent}% • ${ByteSizeFormatter.format(group.downloadedBytes)}",
-                    style = AppTypography.caption,
-                    color = TextMuted
-                )
-            }
-            Text(group.totalSpeedFormatted, style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = AppSemanticColors.Info)
-        }
-    }
-}
-
-@Composable
-private fun EmptyDownloadsView(filter: DownloadFilterCategory) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(AppSpacing.xl),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        val message = when (filter) {
-            DownloadFilterCategory.Active -> "No active downloads currently running."
-            DownloadFilterCategory.Queued -> "Queue is empty."
-            DownloadFilterCategory.Paused -> "No paused downloads."
-            DownloadFilterCategory.Waiting -> "No downloads waiting for network or storage."
-            DownloadFilterCategory.Failed -> "No failed downloads."
-            DownloadFilterCategory.Completed -> "No completed downloads in this view."
-            DownloadFilterCategory.All -> "No downloads yet. Start a download from an anime release page."
-        }
-        Text("No Downloads", style = AppTypography.headline.copy(fontSize = 16.sp), color = TextPrimary)
-        Spacer(Modifier.height(AppSpacing.xs))
-        Text(message, style = AppTypography.body, color = TextMuted)
     }
 }

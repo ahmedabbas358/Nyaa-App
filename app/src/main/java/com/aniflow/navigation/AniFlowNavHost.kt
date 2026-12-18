@@ -1,19 +1,31 @@
 package com.aniflow.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.aniflow.IncomingAppIntent
+import com.aniflow.core.ui.components.NyaaWebPortalScreen
 import com.aniflow.feature.collections.CollectionsScreen
 import com.aniflow.feature.downloads.DownloadDetailScreen
 import com.aniflow.feature.downloads.DownloadPlanScreen
 import com.aniflow.feature.downloads.DownloadsScreen
 import com.aniflow.feature.downloads.DownloadsViewModel
+import com.aniflow.feature.downloads.ui.DownloadHistoryScreen
+import com.aniflow.feature.downloads.ui.DownloadStatisticsScreen
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import com.aniflow.feature.favorites.FavoritesScreen
 import com.aniflow.feature.home.HomeScreen
 import com.aniflow.feature.home.HomeViewModel
@@ -49,15 +61,40 @@ fun AniFlowApp(
     libraryViewModel: LibraryViewModel,
     settingsViewModel: SettingsViewModel,
     releaseDetailViewModelFactory: (String) -> ReleaseDetailViewModel,
+    pendingIncomingIntent: IncomingAppIntent? = null,
+    onConsumeIncomingIntent: () -> Unit = {},
     navController: NavHostController = rememberNavController()
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
     val downloadsUiState by downloadsViewModel.uiState.collectAsState()
-    val activeTask = downloadsUiState.rawTasks.firstOrNull { it.state.isActive }
-        ?: downloadsUiState.rawTasks.firstOrNull { it.state == com.aniflow.feature.downloads.model.DownloadStateUi.Queued }
-        ?: downloadsUiState.rawTasks.firstOrNull { it.state == com.aniflow.feature.downloads.model.DownloadStateUi.Paused }
+    val stagedTasks = downloadsUiState.rawTasks.filter {
+        it.state == com.aniflow.feature.downloads.model.DownloadStateUi.Queued ||
+            it.state == com.aniflow.feature.downloads.model.DownloadStateUi.Paused ||
+            it.state == com.aniflow.feature.downloads.model.DownloadStateUi.Downloading
+    }
+    val activeTask = stagedTasks.firstOrNull()
+    var pendingImportText by remember { mutableStateOf("") }
+
+    LaunchedEffect(pendingIncomingIntent) {
+        when (pendingIncomingIntent) {
+            is IncomingAppIntent.OpenNyaaPortal -> {
+                navController.navigate(ScreenRoute.NyaaPortal.createRoute(pendingIncomingIntent.url)) {
+                    launchSingleTop = true
+                }
+                onConsumeIncomingIntent()
+            }
+            is IncomingAppIntent.OpenImportLink -> {
+                pendingImportText = pendingIncomingIntent.rawText
+                navController.navigate(ScreenRoute.ImportLink.route) {
+                    launchSingleTop = true
+                }
+                onConsumeIncomingIntent()
+            }
+            null -> Unit
+        }
+    }
 
     val activeTitle = activeTask?.title
     val activeSpeed = activeTask?.speedFormatted ?: downloadsUiState.totalDownloadSpeedFormatted
@@ -68,6 +105,7 @@ fun AniFlowApp(
         navController = navController,
         currentRoute = currentRoute,
         onQuickImportClick = { navController.navigate(ScreenRoute.ImportLink.route) },
+        stagedCount = stagedTasks.size,
         activeDownloadTitle = activeTitle,
         activeDownloadSpeed = activeSpeed,
         activeDownloadProgress = activeProgress,
@@ -93,6 +131,9 @@ fun AniFlowApp(
                     viewModel = homeViewModel,
                     onNavigateToSearch = { navController.navigate(ScreenRoute.Search.route) },
                     onNavigateToDownloads = { navController.navigate(ScreenRoute.Downloads.route) },
+                    onOpenPortal = { url ->
+                        navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
+                    },
                     onReleaseClick = { releaseId ->
                         navController.navigate(ScreenRoute.ReleaseDetails.createRoute(releaseId))
                     },
@@ -110,6 +151,42 @@ fun AniFlowApp(
                     },
                     onReleaseClick = { releaseId ->
                         navController.navigate(ScreenRoute.ReleaseDetails.createRoute(releaseId))
+                    },
+                    onOpenPortal = { url ->
+                        navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
+                    }
+                )
+            }
+
+            composable(
+                route = ScreenRoute.NyaaPortal.route,
+                arguments = listOf(
+                    navArgument("url") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { backStackEntry ->
+                val rawUrlArg = backStackEntry.arguments?.getString("url")
+                val decodedUrl = remember(rawUrlArg) {
+                    rawUrlArg?.let {
+                        runCatching { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }.getOrNull()
+                    }
+                }
+                NyaaWebPortalScreen(
+                    initialUrl = decodedUrl,
+                    onClose = if (decodedUrl != null) {
+                        { navController.popBackStack() }
+                    } else null,
+                    onSyncComplete = { homeViewModel.onRefresh() },
+                    onStageBatch = { batchItems ->
+                        batchItems.forEach { (itemTitle, link) ->
+                            downloadsViewModel.queueFromLink(link = link, title = itemTitle)
+                        }
+                        navController.navigate(ScreenRoute.Downloads.route) {
+                            launchSingleTop = true
+                        }
                     }
                 )
             }
@@ -125,6 +202,9 @@ fun AniFlowApp(
                     },
                     onOpenHistory = {
                         navController.navigate(ScreenRoute.DownloadHistory.route)
+                    },
+                    onNavigateToImport = {
+                        navController.navigate(ScreenRoute.ImportLink.route)
                     }
                 )
             }
@@ -157,28 +237,44 @@ fun AniFlowApp(
                     onNavigateToUpgrades = { navController.navigate(ScreenRoute.Upgrades.route) },
                     onNavigateToSettings = { navController.navigate(ScreenRoute.Settings.route) },
                     onNavigateToDiagnostics = { navController.navigate(ScreenRoute.Diagnostics.route) },
-                    onNavigateToAbout = { navController.navigate(ScreenRoute.About.route) }
+                    onNavigateToAbout = { navController.navigate(ScreenRoute.About.route) },
+                    onNavigateToPortal = { navController.navigate(ScreenRoute.NyaaPortal.createRoute(null)) },
+                    onNavigateToImport = { navController.navigate(ScreenRoute.ImportLink.route) },
+                    onNavigateToRelay = { navController.navigate(ScreenRoute.Downloads.route) }
                 )
             }
 
             // Detail & Flow Destinations
             composable(ScreenRoute.ReleaseDetails.route) { backStackEntry ->
                 val releaseId = backStackEntry.arguments?.getString("releaseId") ?: ""
-                val viewModel = releaseDetailViewModelFactory(releaseId)
+                val viewModel = remember(releaseId) { releaseDetailViewModelFactory(releaseId) }
                 ReleaseDetailScreen(
                     viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onUploaderClick = { uploader ->
+                        searchViewModel.searchByUploader(uploader)
+                        navController.navigate(ScreenRoute.Search.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onOpenPortal = { url ->
+                        navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
+                    }
                 )
             }
 
             composable(ScreenRoute.BatchDetails.route) { backStackEntry ->
                 val releaseId = backStackEntry.arguments?.getString("releaseId") ?: ""
-                val releaseViewModel = releaseDetailViewModelFactory(releaseId)
+                val cleanNumericId = releaseId.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                val safeTorrentUrl = cleanNumericId
+                    .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                val releaseViewModel = remember(releaseId) { releaseDetailViewModelFactory(releaseId) }
                 val state by releaseViewModel.uiState.collectAsState()
                 val rel = state.release
                 val batchState = com.aniflow.feature.release.BatchDetailUiState(
                     releaseId = releaseId,
-                    batchTitle = rel?.title ?: "Batch Release #$releaseId",
+                    batchTitle = rel?.title ?: "Batch Release #$cleanNumericId",
                     size = rel?.availability?.size?.let { "${it.bytes / (1024 * 1024)} MB" } ?: "Unknown",
                     uploader = rel?.uploader?.name,
                     releaseGroup = rel?.releaseGroup?.name,
@@ -204,7 +300,7 @@ fun AniFlowApp(
                     },
                     magnetUri = (rel?.source as? com.aniflow.domain.model.aggregate.release.ReleaseSource.Torrent)?.magnetUri?.rawValue,
                     torrentUrl = (rel?.source as? com.aniflow.domain.model.aggregate.release.ReleaseSource.Torrent)?.torrentUrl?.rawValue
-                        ?: "https://nyaa.si/download/$releaseId.torrent"
+                        ?: safeTorrentUrl
                 )
                 com.aniflow.feature.release.BatchDetailScreen(
                     uiState = batchState,
@@ -213,13 +309,16 @@ fun AniFlowApp(
                         rel?.let { release ->
                             val magnetOrUrl = (release.source as? com.aniflow.domain.model.aggregate.release.ReleaseSource.Torrent)?.magnetUri?.rawValue
                                 ?: (release.source as? com.aniflow.domain.model.aggregate.release.ReleaseSource.Torrent)?.torrentUrl?.rawValue
-                                ?: "https://nyaa.si/download/$releaseId.torrent"
-                            downloadsViewModel.queueFromLink(
-                                link = magnetOrUrl,
-                                title = release.title
-                            )
-                            navController.navigate(ScreenRoute.Downloads.route) {
-                                popUpTo(ScreenRoute.Home.route)
+                                ?: safeTorrentUrl
+                                ?: ""
+                            if (magnetOrUrl.isNotBlank()) {
+                                downloadsViewModel.queueFromLink(
+                                    link = magnetOrUrl,
+                                    title = release.title
+                                )
+                                navController.navigate(ScreenRoute.Downloads.route) {
+                                    popUpTo(ScreenRoute.Home.route)
+                                }
                             }
                         }
                     }
@@ -249,6 +348,20 @@ fun AniFlowApp(
                 val taskId = backStackEntry.arguments?.getString("taskId") ?: ""
                 DownloadDetailScreen(
                     taskId = taskId,
+                    viewModel = downloadsViewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(ScreenRoute.DownloadStatistics.route) {
+                DownloadStatisticsScreen(
+                    viewModel = downloadsViewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(ScreenRoute.DownloadHistory.route) {
+                DownloadHistoryScreen(
                     viewModel = downloadsViewModel,
                     onBack = { navController.popBackStack() }
                 )
@@ -317,12 +430,27 @@ fun AniFlowApp(
 
             composable(ScreenRoute.ImportLink.route) {
                 ImportLinkScreen(
-                    onBack = { navController.popBackStack() },
+                    initialLink = pendingImportText,
+                    onBack = {
+                        pendingImportText = ""
+                        navController.popBackStack()
+                    },
                     onAddToQueue = { link ->
                         downloadsViewModel.queueFromLink(link)
+                        pendingImportText = ""
                         navController.navigate(ScreenRoute.Downloads.route) {
                             popUpTo(ScreenRoute.Home.route)
                         }
+                    },
+                    onAddBatchToQueue = { links ->
+                        links.forEach { link -> downloadsViewModel.queueFromLink(link) }
+                        pendingImportText = ""
+                        navController.navigate(ScreenRoute.Downloads.route) {
+                            popUpTo(ScreenRoute.Home.route)
+                        }
+                    },
+                    onOpenPortal = { url ->
+                        navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
                     }
                 )
             }

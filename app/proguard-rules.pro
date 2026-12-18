@@ -53,3 +53,14 @@
 -dontwarn kotlinx.coroutines.**
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+
+# ------------------------------------------------------------------------------
+# 7. WebView JavascriptInterface Bridge & HTML / Bencode Parsers
+# ------------------------------------------------------------------------------
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keep class com.aniflow.core.ui.components.NyaaWebJsBridge { *; }
+-keep class com.aniflow.core.common.torrent.** { *; }
+-dontwarn org.jsoup.**

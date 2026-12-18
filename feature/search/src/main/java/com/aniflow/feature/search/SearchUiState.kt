@@ -6,6 +6,8 @@ import com.aniflow.domain.search.model.SearchScope
 import com.aniflow.domain.search.model.SearchResultItem
 import com.aniflow.domain.search.model.SearchSourceState
 import com.aniflow.domain.search.model.SearchSuggestion
+import com.aniflow.domain.valueobject.SortDirection
+import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.feature.search.components.AdvancedFilterSelection
 
 /**
@@ -47,8 +49,13 @@ data class SearchUiState(
     val selectedGroupForBatch: SearchResultItem.GroupedAnimeResult? = null,
     val showBatchSelectionSheet: Boolean = false,
     val selectedUploaderFilter: String? = null,
+    val nyaaCategoryCode: String = "0_0",
+    val nyaaFilterMode: String = "0", // 0=All, 1=NoRemakes, 2=TrustedOnly
+    val sortOption: SortOption = SortOption.PublishedDate,
+    val sortDirection: SortDirection = SortDirection.Descending,
+    val selectedBatchIds: Set<String> = emptySet(),
     val batchSuccessNotification: String? = null,
-    val sortBy: String = "Seeds",
+    val sortBy: String = "Date",
     val currentPage: Int = 1,
     val hasNextPage: Boolean = false,
     val isFromCache: Boolean = false

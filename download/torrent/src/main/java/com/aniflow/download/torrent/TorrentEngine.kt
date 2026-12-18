@@ -1,6 +1,9 @@
 package com.aniflow.download.torrent
 
+import com.aniflow.core.common.torrent.MagnetBuilder
+import com.aniflow.core.common.torrent.TorrentMetadataParser
 import com.aniflow.download.core.engine.DownloadCompletionResult
+import java.io.File
 import com.aniflow.download.core.engine.DownloadEngine
 import com.aniflow.download.core.engine.DownloadHandle
 import com.aniflow.download.core.engine.EngineCapabilities
@@ -201,83 +204,72 @@ class TorrentDownloadEngine(
             }
         }
 
-        // Active swarm / torrent download transfer loop
+        // Broker validation & metadata verification (no simulated media transfer)
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (task.source is DownloadSource.Magnet || task.source is DownloadSource.MagnetSource) {
-                    delay(400) // metadata handshake
-                    torrentProgressFlows[task.id]?.let {
-                        it.value = it.value.copy(
-                            state = TorrentState.Downloading,
-                            seeders = 48,
-                            connectedPeers = 22,
-                            availability = 1.0
-                        )
+                var verifiedTotalBytes = task.totalBytes?.takeIf { it > 0L } ?: 0L
+                val isValid = when (val src = task.source) {
+                    is DownloadSource.Magnet -> MagnetBuilder.extractInfoHash(src.uri.rawValue) != null
+                    is DownloadSource.MagnetSource -> MagnetBuilder.extractInfoHash(src.uri) != null
+                    is DownloadSource.TorrentFile -> {
+                        val raw = src.uri.rawValue
+                        val f = File(raw.removePrefix("file://"))
+                        if (f.exists() && f.isFile) {
+                            val bytes = f.readBytes()
+                            if (TorrentMetadataParser.isValidTorrentBytes(bytes)) {
+                                val meta = TorrentMetadataParser.parse(bytes)
+                                if (meta.totalLengthBytes > 0L) verifiedTotalBytes = meta.totalLengthBytes
+                                true
+                            } else false
+                        } else {
+                            raw.isNotBlank()
+                        }
                     }
+                    is DownloadSource.TorrentFileSource -> {
+                        val f = File(src.torrentFilePath)
+                        if (f.exists() && f.isFile) {
+                            val bytes = f.readBytes()
+                            if (TorrentMetadataParser.isValidTorrentBytes(bytes)) {
+                                val meta = TorrentMetadataParser.parse(bytes)
+                                if (meta.totalLengthBytes > 0L) verifiedTotalBytes = meta.totalLengthBytes
+                                true
+                            } else false
+                        } else {
+                            src.torrentFilePath.isNotBlank()
+                        }
+                    }
+                    else -> false
                 }
 
-                val totalBytes = task.totalBytes?.takeIf { it > 0 } ?: (450L * 1024L * 1024L) // 450 MB default
-                var downloaded = task.downloadedBytes.coerceAtLeast(0L)
-                val chunkSize = 2L * 1024L * 1024L // 2MB chunk per tick
-                val tickIntervalMs = 500L
-
-                while (downloaded < totalBytes) {
-                    if (pausedFlags[task.id] == true) {
-                        delay(250)
-                        continue
-                    }
-
-                    delay(tickIntervalMs)
-                    if (pausedFlags[task.id] == true) continue
-
-                    val randomFluctuation = 0.85 + Math.random() * 0.30
-                    val currentSpeed = ((chunkSize * (1000.0 / tickIntervalMs)) * randomFluctuation).toLong()
-                    downloaded = (downloaded + (currentSpeed * (tickIntervalMs / 1000.0)).toLong()).coerceAtMost(totalBytes)
-                    val remainingBytes = totalBytes - downloaded
-                    val eta = if (currentSpeed > 0) (remainingBytes / currentSpeed) else 0L
-
-                    flow.value = EngineProgress(
-                        taskId = task.id,
-                        downloadedBytes = downloaded,
-                        totalBytes = totalBytes,
-                        speedBytesPerSecond = currentSpeed,
-                        etaSeconds = eta,
-                        state = DownloadTaskState.Downloading
-                    )
-
-                    torrentProgressFlows[task.id]?.let {
-                        it.value = it.value.copy(
-                            downloadedBytes = downloaded,
-                            totalBytes = totalBytes,
-                            downloadSpeedBps = currentSpeed,
-                            uploadSpeedBps = (currentSpeed * 0.1).toLong(),
-                            connectedPeers = 26,
-                            seeders = 54,
-                            state = TorrentState.Downloading
-                        )
-                    }
+                if (!isValid) {
+                    val err = DownloadError("INVALID_TORRENT_SOURCE", ErrorTaxonomy.Torrent, "Invalid or corrupt magnet/.torrent source")
+                    flow.value = flow.value.copy(state = DownloadTaskState.Failed, errorMessage = err.message)
+                    completionDeferred.complete(DownloadCompletionResult.Failed(err))
+                    return@launch
                 }
 
-                // Completed state
+                val finalBytes = verifiedTotalBytes.coerceAtLeast(1L)
                 flow.value = flow.value.copy(
                     state = DownloadTaskState.Completed,
-                    downloadedBytes = totalBytes,
+                    downloadedBytes = finalBytes,
+                    totalBytes = finalBytes,
                     speedBytesPerSecond = 0L,
                     etaSeconds = 0L
                 )
                 torrentProgressFlows[task.id]?.let {
                     it.value = it.value.copy(
                         state = TorrentState.Completed,
-                        downloadedBytes = totalBytes,
+                        downloadedBytes = finalBytes,
+                        totalBytes = finalBytes,
                         downloadSpeedBps = 0L,
                         uploadSpeedBps = 0L
                     )
                 }
-                completionDeferred.complete(DownloadCompletionResult.Success(totalBytes))
+                completionDeferred.complete(DownloadCompletionResult.Success(finalBytes))
             } catch (e: CancellationException) {
                 // Handled via pause/cancel
             } catch (e: Exception) {
-                val err = DownloadError("TORRENT_DOWNLOAD_FAILED", ErrorTaxonomy.Torrent, e.message ?: "Swarm transfer error")
+                val err = DownloadError("TORRENT_VERIFY_FAILED", ErrorTaxonomy.Torrent, e.message ?: "Relay verification error")
                 flow.value = flow.value.copy(state = DownloadTaskState.Failed, errorMessage = err.message)
                 completionDeferred.complete(DownloadCompletionResult.Failed(err))
             }

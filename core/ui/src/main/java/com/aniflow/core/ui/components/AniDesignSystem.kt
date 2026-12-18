@@ -71,6 +71,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -79,9 +81,15 @@ import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
 import com.aniflow.core.ui.theme.DarkSurfaceVariant
+import com.aniflow.core.ui.theme.ErrorRose
+import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.PillActiveWhite
 import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.SoftLavender
+import com.aniflow.core.ui.theme.SuccessGreen
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
+import com.aniflow.core.ui.theme.VibrantLavender
 import com.aniflow.core.ui.model.ReleaseUiModel
 import com.aniflow.core.ui.theme.TextSecondary
 
@@ -184,7 +192,7 @@ fun AniSearchBar(
                                     Text(
                                         text = "$activeFilterCount",
                                         style = AppTypography.caption.copy(fontSize = 9.sp),
-                                        color = Color.White,
+                                        color = InkOnAccent,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -526,10 +534,13 @@ fun AniEmptyState(
             Spacer(modifier = Modifier.height(AppSpacing.md))
             Button(
                 onClick = actualOnAction,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryIndigo,
+                    contentColor = InkOnAccent
+                ),
                 shape = AppShapes.pill
             ) {
-                Text(text = actualActionText, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(text = actualActionText, fontWeight = FontWeight.Bold, color = InkOnAccent)
             }
         }
     }
@@ -696,16 +707,18 @@ fun AniPrimaryButton(
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
             containerColor = PrimaryIndigo,
-            disabledContainerColor = DarkSurface
+            contentColor = InkOnAccent,
+            disabledContainerColor = DarkSurface,
+            disabledContentColor = TextMuted
         ),
         shape = AppShapes.pill,
         modifier = modifier.height(44.dp)
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(AppSpacing.xs))
         }
-        Text(text = text, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text(text = text, fontWeight = FontWeight.Bold, color = InkOnAccent)
     }
 }
 
@@ -787,7 +800,7 @@ fun AniFilterChip(
                     Text(
                         text = "($count)",
                         style = AppTypography.caption.copy(fontSize = 11.sp),
-                        color = if (selected) Color.White else TextMuted
+                        color = if (selected) InkOnAccent else TextMuted
                     )
                 }
             }
@@ -808,7 +821,7 @@ fun AniFilterChip(
             containerColor = DarkSurface,
             labelColor = TextSecondary,
             selectedContainerColor = PrimaryIndigo,
-            selectedLabelColor = Color.White
+            selectedLabelColor = InkOnAccent
         ),
         border = FilterChipDefaults.filterChipBorder(
             borderColor = DarkCardBorder,
@@ -944,11 +957,16 @@ fun AniConfirmationDialog(
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDestructive) AppSemanticColors.Error else PrimaryIndigo
+                    containerColor = if (isDestructive) AppSemanticColors.Error else PrimaryIndigo,
+                    contentColor = if (isDestructive) Color.White else InkOnAccent
                 ),
                 shape = AppShapes.pill
             ) {
-                Text(text = confirmText, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(
+                    text = confirmText,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDestructive) Color.White else InkOnAccent
+                )
             }
         },
         dismissButton = {
@@ -1673,11 +1691,16 @@ fun AniDialog(
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDestructive) AppSemanticColors.Error else PrimaryIndigo
+                    containerColor = if (isDestructive) AppSemanticColors.Error else PrimaryIndigo,
+                    contentColor = if (isDestructive) Color.White else InkOnAccent
                 ),
                 shape = AppShapes.small
             ) {
-                Text(text = confirmText)
+                Text(
+                    text = confirmText,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDestructive) Color.White else InkOnAccent
+                )
             }
         },
         dismissButton = {
@@ -1691,5 +1714,300 @@ fun AniDialog(
         containerColor = DarkSurface,
         shape = AppShapes.large
     )
+}
+
+// =============================================================================
+// Bento Design System Components (Obsidian + Acid Lime + Soft Lavender)
+// =============================================================================
+
+@Composable
+fun BentoHeroCard(
+    eyebrow: String,
+    title: String,
+    subtitle: String? = null,
+    badgeText: String? = null,
+    actionText: String? = null,
+    onActionClick: (() -> Unit)? = null,
+    accentColor: Color = AcidLime,
+    modifier: Modifier = Modifier,
+    extraContent: @Composable (() -> Unit)? = null
+) {
+    Surface(
+        color = accentColor,
+        shape = RoundedCornerShape(28.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = InkOnAccent.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = eyebrow,
+                        color = InkOnAccent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+                if (!badgeText.isNullOrBlank()) {
+                    Surface(
+                        color = PillActiveWhite,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = badgeText,
+                            color = InkOnAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = title,
+                color = InkOnAccent,
+                fontSize = 20.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = subtitle,
+                    color = InkOnAccent.copy(alpha = 0.78f),
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (extraContent != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                extraContent()
+            }
+            if (!actionText.isNullOrBlank() && onActionClick != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Surface(
+                    color = InkOnAccent,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.clickable(onClick = onActionClick)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = actionText,
+                            color = accentColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun BentoPastelCard(
+    title: String,
+    subtitle: String,
+    metricBadge: String,
+    containerColor: Color = SoftLavender,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(24.dp),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    color = PillActiveWhite,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = metricBadge,
+                        color = InkOnAccent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                if (icon != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(InkOnAccent.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = InkOnAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = title,
+                color = InkOnAccent,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                color = InkOnAccent.copy(alpha = 0.72f),
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+fun BentoPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = AniFlowTheme.colors
+    Surface(
+        color = if (selected) PillActiveWhite else colors.surface,
+        shape = RoundedCornerShape(50),
+        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = label,
+            color = if (selected) InkOnAccent else colors.textSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        )
+    }
+}
+
+@Composable
+fun NyaaTrustBadge(
+    isTrusted: Boolean,
+    isRemake: Boolean,
+    isBatch: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = modifier) {
+        if (isTrusted) {
+            Surface(
+                color = SuccessGreen.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(8.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.4f))
+            ) {
+                Text(
+                    text = "TRUSTED",
+                    color = SuccessGreen,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+        if (isRemake) {
+            Surface(
+                color = ErrorRose.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(8.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, ErrorRose.copy(alpha = 0.4f))
+            ) {
+                Text(
+                    text = "REMAKE",
+                    color = ErrorRose,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+        if (isBatch) {
+            Surface(
+                color = VibrantLavender.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(8.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, VibrantLavender.copy(alpha = 0.45f))
+            ) {
+                Text(
+                    text = "BATCH",
+                    color = SoftLavender,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SwarmMetricPill(
+    seeders: Int,
+    leechers: Int,
+    sizeFormatted: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = AniFlowTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = sizeFormatted,
+            style = AppTypography.numericSize.copy(fontSize = 11.sp),
+            color = colors.textPrimary,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            text = "S:$seeders",
+            style = AppTypography.numericSpeed.copy(fontSize = 11.sp),
+            color = SuccessGreen,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = "L:$leechers",
+            style = AppTypography.numericSpeed.copy(fontSize = 11.sp),
+            color = colors.info,
+            fontWeight = FontWeight.Medium
+        )
+    }
 }
 

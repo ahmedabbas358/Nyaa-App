@@ -54,6 +54,7 @@ import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
@@ -230,7 +231,7 @@ fun SearchFiltersSheet(
                 } else null,
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = PrimaryIndigo,
-                    selectedLabelColor = Color.White
+                    selectedLabelColor = InkOnAccent
                 )
             )
 
@@ -246,7 +247,7 @@ fun SearchFiltersSheet(
                         label = { Text(res) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = PrimaryIndigo,
-                            selectedLabelColor = Color.White
+                            selectedLabelColor = InkOnAccent
                         )
                     )
                 }
@@ -257,9 +258,12 @@ fun SearchFiltersSheet(
             Button(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PrimaryIndigo,
+                    contentColor = InkOnAccent
+                )
             ) {
-                Text("Apply Filters", color = Color.White)
+                Text("Apply Filters", color = InkOnAccent)
             }
         }
     }

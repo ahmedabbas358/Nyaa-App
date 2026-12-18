@@ -12,49 +12,51 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FolderCopy
 import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
+import com.aniflow.core.ui.components.BentoPastelCard
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
+import com.aniflow.core.ui.theme.SoftLavender
+import com.aniflow.core.ui.theme.SoftOrchid
 import com.aniflow.core.ui.theme.TextPrimary
-
-import androidx.compose.material.icons.filled.FolderCopy
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Upgrade
+import com.aniflow.core.ui.theme.VibrantLavender
 
 /**
  * MoreScreen (Section 12, 146).
@@ -85,6 +87,9 @@ fun MoreScreen(
     onNavigateToSettings: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
+    onNavigateToPortal: () -> Unit = {},
+    onNavigateToImport: () -> Unit = {},
+    onNavigateToRelay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -116,6 +121,33 @@ fun MoreScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            // Bento Broker Quick Cards
+            item {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    BentoPastelCard(
+                        title = "Live Nyaa Portal",
+                        subtitle = "Cookies & multi-select",
+                        metricBadge = "WEB",
+                        containerColor = VibrantLavender,
+                        icon = Icons.Default.Public,
+                        onClick = onNavigateToPortal,
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoPastelCard(
+                        title = "Batch Paste",
+                        subtitle = "Magnets & Nyaa URLs",
+                        metricBadge = "IMPORT",
+                        containerColor = SoftOrchid,
+                        icon = Icons.Default.PlaylistAdd,
+                        onClick = onNavigateToImport,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             // Group 1: Media & Personal
             item {
                 Column {
@@ -290,8 +322,8 @@ fun MoreScreen(
                                 onClick = onNavigateToDiagnostics
                             )
                             AniSettingRow(
-                                title = "About AniFlow",
-                                description = "Version 1.0.0, open source notices, and architecture",
+                                title = "About NyaaFlow",
+                                description = "Version 2.0.0 — Multi-Download Relay Broker",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )

@@ -82,5 +82,24 @@ class NyaaUrlBuilderTest {
     fun testDetailsUrlBuilding() {
         val detailsUrl = builder.buildDetailsUrl("1800001")
         assertEquals("https://nyaa.si/view/1800001", detailsUrl)
+        assertEquals("https://nyaa.si/view/1800001", builder.buildDetailsUrl("rel-1800001"))
+    }
+
+    @Test
+    fun testUserSearchUrlBuilding() {
+        val request = ProviderSearchRequest(
+            query = "Frieren",
+            category = ProviderCategory.Anime.EnglishTranslated,
+            filters = ProviderSearchFilters.TrustedOnly,
+            sort = ProviderSort(ProviderSortField.Seeders, SortDirection.Descending),
+            page = 2
+        )
+        val userUrl = builder.buildUserSearchUrl("SubsPlease", request)
+        assertTrue(userUrl.startsWith("https://nyaa.si/user/SubsPlease?"))
+        assertTrue(userUrl.contains("f=2"))
+        assertTrue(userUrl.contains("c=1_2"))
+        assertTrue(userUrl.contains("q=Frieren"))
+        assertTrue(userUrl.contains("s=seeders"))
+        assertTrue(userUrl.contains("p=2"))
     }
 }

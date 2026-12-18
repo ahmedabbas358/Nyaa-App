@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -22,8 +23,9 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -35,6 +37,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -47,25 +50,78 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.aniflow.core.ui.theme.AppSemanticColors
+import androidx.compose.ui.unit.sp
+import com.aniflow.core.common.torrent.MagnetBuilder
+import com.aniflow.core.ui.components.BentoHeroCard
+import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.SuccessGreen
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.core.ui.util.TorrentClientBridge
 
+private data class ParsedImportEntry(
+    val title: String,
+    val relayLink: String,
+    val torrentUrl: String?,
+    val nyaaViewUrl: String?,
+    val kindLabel: String
+)
+
+private fun parseBatchImportLines(raw: String): List<ParsedImportEntry> {
+    val lines = raw.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .toList()
+
+    return lines.mapIndexedNotNull { idx, line ->
+        when {
+            line.startsWith("magnet:?", ignoreCase = true) -> {
+                val dn = runCatching {
+                    val enc = Regex("""[?&]dn=([^&]+)""").find(line)?.groupValues?.getOrNull(1)
+                    enc?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                }.getOrNull() ?: "Magnet #${idx + 1}"
+                ParsedImportEntry(dn, line, null, null, "Magnet URI")
+            }
+            line.matches(Regex("""^[a-fA-F0-9]{40}$""")) -> {
+                val magnet = MagnetBuilder.buildEnrichedMagnet(line.lowercase(), "Hash_${line.take(8)}")
+                ParsedImportEntry("Hash ${line.take(8)}", magnet, null, null, "InfoHash -> Magnet")
+            }
+            line.contains("nyaa.", ignoreCase = true) && line.contains("/view/", ignoreCase = true) -> {
+                val id = line.substringAfter("/view/").substringBefore("?").substringBefore("/").trim()
+                val torrent = id.takeIf { it.isNotBlank() }?.let { "https://nyaa.si/download/$it.torrent" }
+                if (torrent != null) {
+                    ParsedImportEntry("Nyaa #$id", torrent, torrent, line, "Nyaa Page -> .torrent")
+                } else null
+            }
+            line.endsWith(".torrent", ignoreCase = true) || line.contains("/download/", ignoreCase = true) -> {
+                val name = line.substringAfterLast("/").substringBefore(".torrent").ifBlank { "Torrent #${idx + 1}" }
+                ParsedImportEntry(name, line, line, null, "Torrent URL")
+            }
+            line.startsWith("http://", ignoreCase = true) || line.startsWith("https://", ignoreCase = true) -> {
+                ParsedImportEntry("URL #${idx + 1}", line, null, line, "Web / Direct URL")
+            }
+            else -> null
+        }
+    }
+}
+
 /**
- * ImportLinkScreen (Sections 127, 128, 163, 164).
- * Handles external share entries and manual paste for Magnet URIs, Torrent files, and Nyaa URLs.
- * Supports direct download queueing, external client handoff, and .torrent file extraction.
+ * ImportLinkScreen — Multi-Link Batch Import & Relay Broker.
+ * Supports multi-line paste of magnets, `.torrent` URLs, `nyaa.si/view/<id>`, and 40-char hex InfoHashes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,33 +129,22 @@ fun ImportLinkScreen(
     initialLink: String = "",
     onBack: () -> Unit = {},
     onAddToQueue: (link: String) -> Unit = {},
+    onAddBatchToQueue: ((links: List<String>) -> Unit)? = null,
+    onOpenPortal: ((url: String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
-    var linkInput by remember { mutableStateOf(initialLink) }
+    var linkInput by remember(initialLink) { mutableStateOf(initialLink) }
+    var showDispatchModal by remember { mutableStateOf(false) }
 
-    val cleanLink = linkInput.trim()
-    val isMagnet = cleanLink.startsWith("magnet:?", ignoreCase = true)
-    val isTorrentUrl = cleanLink.endsWith(".torrent", ignoreCase = true) || cleanLink.contains("nyaa.si/download/", ignoreCase = true)
-    val isNyaaPage = cleanLink.contains("nyaa.si/view/", ignoreCase = true)
-
-    val linkType = when {
-        isMagnet -> "Magnet URI"
-        isTorrentUrl -> "Torrent File URL"
-        isNyaaPage -> "Nyaa.si Release Page"
-        cleanLink.isBlank() -> null
-        else -> "Direct Media URL"
-    }
-
-    val nyaaId = if (isNyaaPage) {
-        cleanLink.substringAfter("nyaa.si/view/").substringBefore("?").substringBefore("/").takeIf { it.isNotBlank() }
-    } else null
+    val parsedEntries = remember(linkInput) { parseBatchImportLines(linkInput) }
+    val firstNyaaViewUrl = parsedEntries.firstNotNullOfOrNull { it.nyaaViewUrl }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Import Media Link", style = AppTypography.Title, color = TextPrimary) },
+                title = { Text("Multi-Link Batch Import", style = AppTypography.Title, color = TextPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
@@ -119,12 +164,19 @@ fun ImportLinkScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
-            // Text input with paste & clear buttons
+            BentoHeroCard(
+                eyebrow = "BATCH PASTE RELAY",
+                title = if (parsedEntries.isEmpty()) "Paste 1 or 100 links at once" else "${parsedEntries.size} link${if (parsedEntries.size == 1) "" else "s"} ready",
+                subtitle = "Supports magnet:? URIs, .torrent URLs, nyaa.si/view/... links, and 40-char hex hashes.",
+                badgeText = "${parsedEntries.size} PARSED",
+                accentColor = SoftLavender
+            )
+
             OutlinedTextField(
                 value = linkInput,
                 onValueChange = { linkInput = it },
-                label = { Text("Paste Magnet URI, Torrent, or Nyaa link") },
-                leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = PrimaryIndigo) },
+                label = { Text("Paste one or multiple lines below") },
+                leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = AcidLime) },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (linkInput.isNotBlank()) {
@@ -141,156 +193,164 @@ fun ImportLinkScreen(
                                 Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                             }
                         }) {
-                            Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = PrimaryIndigo)
+                            Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = AcidLime)
                         }
                     }
                 },
-                placeholder = { Text("magnet:?xt=urn:btih:... or https://nyaa.si/...", color = TextMuted) },
-                maxLines = 4,
+                placeholder = { Text("magnet:?xt=urn:btih:...\nhttps://nyaa.si/view/...\n40-char-infohash", color = TextMuted) },
+                minLines = 4,
+                maxLines = 8,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = PrimaryIndigo,
+                    focusedBorderColor = AcidLime,
                     unfocusedBorderColor = DarkCardBorder,
                     focusedContainerColor = DarkSurface,
                     unfocusedContainerColor = DarkSurface,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary
                 ),
-                shape = AppShapes.medium,
+                shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Detected Format Card
-            if (linkType != null) {
+            if (parsedEntries.isNotEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                    shape = AppShapes.medium,
-                    border = BorderStroke(1.dp, PrimaryIndigo.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(20.dp),
+                    border = BorderStroke(1.dp, DarkCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(AppSpacing.md)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Check, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Detected Format", style = AppTypography.Caption, color = SuccessGreen)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Parsed Batch Preview (${parsedEntries.size})", style = AppTypography.Caption, color = SuccessGreen, fontWeight = FontWeight.Bold)
                         }
-                        Text(linkType, style = AppTypography.Title, color = TextPrimary)
-                        Spacer(modifier = Modifier.height(AppSpacing.xs))
-                        Text("Destination: Internal / Anime / Downloads", style = AppTypography.BodySmall)
-
-                        if (nyaaId != null) {
-                            Spacer(modifier = Modifier.height(AppSpacing.xs))
-                            Text("Nyaa Item ID: #$nyaaId", style = AppTypography.Caption, color = PrimaryIndigo)
+                        parsedEntries.take(8).forEach { entry ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(entry.title, fontSize = 12.sp, color = TextPrimary, maxLines = 1, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(8.dp))
+                                Text(entry.kindLabel, fontSize = 10.sp, color = SoftLavender)
+                            }
+                        }
+                        if (parsedEntries.size > 8) {
+                            Text("+${parsedEntries.size - 8} more items", fontSize = 11.sp, color = TextMuted)
                         }
                     }
                 }
-            }
 
-            // Quick Actions section
-            if (cleanLink.isNotBlank()) {
-                Text("Quick Actions", style = AppTypography.Title, color = TextPrimary)
-
-                // External BitTorrent Client Button
-                if (isMagnet || isTorrentUrl) {
-                    OutlinedButton(
-                        onClick = {
-                            TorrentClientBridge.openInExternalTorrentClient(
-                                context = context,
-                                magnetUri = cleanLink,
-                                title = "Imported Media"
-                            )
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryIndigo),
-                        border = BorderStroke(1.dp, PrimaryIndigo),
-                        shape = AppShapes.pill,
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open in External Client (1DM / LibreTorrent / Flud)")
-                    }
-                }
-
-                // Download .torrent file
-                if (isTorrentUrl || isNyaaPage) {
-                    val torrentUrl = if (isTorrentUrl) cleanLink else "https://nyaa.si/download/$nyaaId.torrent"
-                    OutlinedButton(
-                        onClick = {
-                            TorrentClientBridge.downloadTorrentFileDirectly(
-                                context = context,
-                                torrentUrl = torrentUrl,
-                                title = if (nyaaId != null) "nyaa_$nyaaId" else "download"
-                            )
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextPrimary),
-                        border = BorderStroke(1.dp, DarkCardBorder),
-                        shape = AppShapes.pill,
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save .torrent File to Device")
-                    }
-                }
-
-                // Open on Nyaa.si Web
-                if (isNyaaPage || nyaaId != null) {
-                    OutlinedButton(
-                        onClick = {
-                            TorrentClientBridge.openWebPage(context, cleanLink)
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
-                        border = BorderStroke(1.dp, DarkCardBorder),
-                        shape = AppShapes.pill,
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open Nyaa Page in Browser")
-                    }
-                }
-
-                // Copy to Clipboard
-                OutlinedButton(
-                    onClick = {
-                        TorrentClientBridge.copyToClipboard(context, cleanLink, "Link", "Link copied to clipboard")
-                    },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
-                    border = BorderStroke(1.dp, DarkCardBorder),
-                    shape = AppShapes.pill,
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                // Utility row: Save .torrents / Portal / Copy
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Copy Link to Clipboard")
+                    val torrentItems = parsedEntries.mapNotNull { e -> e.torrentUrl?.let { e.title to it } }
+                    if (torrentItems.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = {
+                                TorrentClientBridge.batchDownloadTorrentFiles(context, torrentItems, "NyaaFlow_Import")
+                            },
+                            shape = AppShapes.pill,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Save (${torrentItems.size})", fontSize = 11.sp)
+                        }
+                    }
+
+                    if (firstNyaaViewUrl != null) {
+                        OutlinedButton(
+                            onClick = {
+                                if (onOpenPortal != null) {
+                                    onOpenPortal(firstNyaaViewUrl)
+                                } else {
+                                    TorrentClientBridge.openWebPage(context, firstNyaaViewUrl)
+                                }
+                            },
+                            shape = AppShapes.pill,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Language, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Open Portal", fontSize = 11.sp)
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val allLinks = parsedEntries.joinToString("\n") { it.relayLink }
+                            TorrentClientBridge.copyToClipboard(context, allLinks, "Copied ${parsedEntries.size} links")
+                        },
+                        shape = AppShapes.pill,
+                        modifier = Modifier.weight(0.9f)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Copy", fontSize = 11.sp)
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.weight(1f, fill = false))
-            Spacer(modifier = Modifier.height(AppSpacing.md))
 
-            // Primary Queue Download Button
-            Button(
-                onClick = {
-                    val finalLink = if (isNyaaPage && nyaaId != null) {
-                        // Use direct torrent download endpoint for Nyaa page
-                        "https://nyaa.si/download/$nyaaId.torrent"
-                    } else {
-                        cleanLink
-                    }
-                    onAddToQueue(finalLink)
-                },
-                enabled = cleanLink.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryIndigo,
-                    disabledContainerColor = DarkCardBorder
-                ),
-                shape = AppShapes.pill,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
+            // Primary Dual CTAs: Relay All + Stage All
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Start Download in AniFlow", style = AppTypography.Subtitle)
+                Button(
+                    onClick = { showDispatchModal = true },
+                    enabled = parsedEntries.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AcidLime,
+                        contentColor = InkOnAccent,
+                        disabledContainerColor = DarkCardBorder
+                    ),
+                    shape = AppShapes.pill,
+                    modifier = Modifier.weight(1.25f).height(52.dp)
+                ) {
+                    Icon(Icons.Default.Launch, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Relay All (${parsedEntries.size})", fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                }
+
+                Button(
+                    onClick = {
+                        val links = parsedEntries.map { it.relayLink }
+                        if (links.isNotEmpty()) {
+                            if (onAddBatchToQueue != null) {
+                                onAddBatchToQueue(links)
+                            } else {
+                                links.forEach(onAddToQueue)
+                            }
+                        }
+                    },
+                    enabled = parsedEntries.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SoftLavender,
+                        contentColor = InkOnAccent,
+                        disabledContainerColor = DarkCardBorder
+                    ),
+                    shape = AppShapes.pill,
+                    modifier = Modifier.weight(1f).height(52.dp)
+                ) {
+                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Stage (${parsedEntries.size})", fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                }
             }
         }
+    }
+
+    if (showDispatchModal && parsedEntries.isNotEmpty()) {
+        TorrentClientDispatchModal(
+            batchTitle = "Imported Batch (${parsedEntries.size})",
+            items = parsedEntries.map { it.title to it.relayLink },
+            torrentFallbackItems = parsedEntries.mapNotNull { e -> e.torrentUrl?.let { e.title to it } },
+            onDismiss = { showDispatchModal = false }
+        )
     }
 }

@@ -1,10 +1,11 @@
 <resources>
-    <string name="app_name">أنيفلو</string>
+    <string name="app_name">نيافلو</string>
 
     <!-- Navigation -->
     <string name="nav_home">الرئيسية</string>
     <string name="nav_search">البحث</string>
-    <string name="nav_downloads">التنزيلات</string>
+    <string name="nav_portal">بوابة Nyaa</string>
+    <string name="nav_downloads">الوسيط</string>
     <string name="nav_library">المكتبة</string>
     <string name="nav_more">المزيد</string>
 
@@ -496,10 +497,14 @@
     <string name="title_activity_history">سجل النشاطات</string>
 
     <!-- Batch & Live Sync -->
-    <string name="home_live_anime_title">إصدارات الأنمي المباشرة (Nyaa Tracker)</string>
-    <string name="home_live_anime_subtitle">مواسم مجمعة تلقائياً مع تحميل جماعي للحلقات</string>
-    <string name="batch_select_and_download">تحديد وتحميل جماعي</string>
-    <string name="batch_queue_aniflow">إضافة لقائمة أنيفلو</string>
+    <string name="home_live_anime_title">إصدارات الأنمي المباشرة (Nyaa.si)</string>
+    <string name="home_live_anime_subtitle">تجميع الحلقات وتمريرها لمدير التنزيل الخارجي</string>
+    <string name="batch_select_and_download">تحديد الحلقات للتمرير</string>
+    <string name="batch_queue_aniflow">إضافة لقائمة الوسيط</string>
     <string name="batch_save_torrents">حفظ ملفات التورنت</string>
-    <string name="batch_export_external">تصدير لبرامج التحميل (1DM / Flud)</string>
+    <string name="batch_export_external">إرسال لتطبيق التحميل (1DM / Flud / Aria2)</string>
+    <string name="broker_send_external">إرسال لتطبيق التحميل الخارجي</string>
+    <string name="broker_add_queue">إضافة لقائمة الوسيط</string>
+    <string name="broker_relay_all_staged">تمرير جميع العناصر</string>
+    <string name="broker_open_live_portal">فتح في بوابة Nyaa الحية</string>
 </resources>

@@ -1,6 +1,8 @@
 package com.aniflow.feature.search
 
 import com.aniflow.domain.search.model.SearchScope
+import com.aniflow.domain.valueobject.SortDirection
+import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.feature.search.components.AdvancedFilterSelection
 
 /**
@@ -29,6 +31,14 @@ sealed interface SearchUiEvent {
     data class OpenBatchSelectionSheet(val groupedAnime: com.aniflow.domain.search.model.SearchResultItem.GroupedAnimeResult) : SearchUiEvent
     data object CloseBatchSelectionSheet : SearchUiEvent
     data class SetUploaderFilter(val uploader: String?) : SearchUiEvent
+    data class SetNyaaCategory(val categoryCode: String) : SearchUiEvent
+    data class SetNyaaFilterMode(val filterCode: String) : SearchUiEvent
+    data class SetSortOption(val option: SortOption) : SearchUiEvent
+    data object ToggleSortDirection : SearchUiEvent
+    data class ToggleBatchSelection(val releaseId: String) : SearchUiEvent
+    data object SelectAllVisibleForBatch : SearchUiEvent
+    data object ClearBatchSelection : SearchUiEvent
+    data object StageSelectedReleases : SearchUiEvent
     data class BatchQueueDownloads(val releases: List<com.aniflow.domain.search.model.SearchResultItem.ReleaseResult>) : SearchUiEvent
     data object DismissBatchSuccessNotification : SearchUiEvent
 }

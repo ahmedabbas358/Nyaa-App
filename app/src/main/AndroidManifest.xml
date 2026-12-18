@@ -14,16 +14,21 @@
         <package android:name="idm.internet.download.manager" />
         <package android:name="idm.internet.download.manager.plus" />
         <package android:name="idm.internet.download.manager.lite" />
+        <package android:name="idm.internet.download.manager.adm.lite" />
         <package android:name="com.delphicoder.flud" />
         <package android:name="com.delphicoder.flud.paid" />
         <package android:name="org.proninyaroslav.libretorrent" />
         <package android:name="org.fdm.android" />
+        <package android:name="org.freedownloadmanager.fdm" />
         <package android:name="com.utorrent.client" />
         <package android:name="com.utorrent.client.pro" />
         <package android:name="com.bittorrent.client" />
         <package android:name="com.bittorrent.client.pro" />
         <package android:name="com.biglybt.android.client" />
         <package android:name="com.tau.torrse" />
+        <package android:name="com.teevee.torrse" />
+        <package android:name="org.transdroid.full" />
+        <package android:name="ru.yourok.torrserve" />
         <package android:name="hu.tagsoft.ttorrent.lite" />
         <package android:name="hu.tagsoft.ttorrent.pro" />
         <package android:name="com.gianlu.aria2app" />
@@ -53,7 +58,7 @@
         android:name=".AniFlowApplication"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="AniFlow"
+        android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:requestLegacyExternalStorage="true"
@@ -61,10 +66,37 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Deep link handling for magnet links -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magnet" />
+            </intent-filter>
+
+            <!-- Deep link handling for Nyaa.si and mirrors -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="nyaa.si" />
+                <data android:scheme="https" android:host="nyaa.land" />
+                <data android:scheme="https" android:host="nyaa.net" />
+                <data android:scheme="https" android:host="nyaa.iss.one" />
+            </intent-filter>
+
+            <!-- Share sheet links directly into NyaaFlow Multi-Download Broker -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 

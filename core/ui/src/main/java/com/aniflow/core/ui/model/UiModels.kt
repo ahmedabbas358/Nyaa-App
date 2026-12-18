@@ -36,7 +36,15 @@ data class ReleaseUiModel(
     val isDownloading: Boolean = false,
     val badges: List<UiBadge> = emptyList(),
     val magnetUrl: String? = null,
-    val torrentUrl: String? = null
+    val torrentUrl: String? = null,
+    val providerReleaseId: String? = null,
+    val detailsUrl: String? = null,
+    val infoHash: String? = null,
+    val isRemake: Boolean = false,
+    val isBatch: Boolean = false,
+    val completedDownloads: Long = 0L,
+    val categoryName: String? = null,
+    val commentsCount: Int = 0
 )
 
 data class EpisodeUiModel(
@@ -177,6 +185,19 @@ fun com.aniflow.domain.model.aggregate.release.Release.toUiModel(): ReleaseUiMod
         if (it.minor > 0) it.major.toDouble() + (it.minor.toDouble() / 10.0) else it.major.toDouble()
     }
 
+    val infoHashHex = when (val src = source) {
+        is com.aniflow.domain.model.aggregate.release.ReleaseSource.Torrent ->
+            src.infoHash.hexString.takeIf { it != "0000000000000000000000000000000000000000" }
+        else -> null
+    }
+    val rawProviderId = (providerReleaseId ?: identity.providerReleaseId ?: id.value)
+        .removePrefix("rel-")
+        .removePrefix("rel_nyaa_")
+        .trim()
+    val safeTorrentFallback = rawProviderId
+        .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+        ?.let { "https://nyaa.si/download/$it.torrent" }
+
     return ReleaseUiModel(
         id = id.value,
         title = title,
@@ -193,12 +214,22 @@ fun com.aniflow.domain.model.aggregate.release.Release.toUiModel(): ReleaseUiMod
         seeders = availability.seeders ?: 0,
         leechers = availability.leechers ?: 0,
         publishedDateFormatted = publishedAt?.toString()?.take(10) ?: "",
-        isTrusted = uploader != null,
+        isTrusted = isTrusted,
         badges = badgesList,
         magnetUrl = magnet,
         torrentUrl = when (val src = source) {
             is com.aniflow.domain.model.aggregate.release.ReleaseSource.Torrent -> src.torrentUrl?.rawValue
             else -> null
-        } ?: "https://nyaa.si/download/${id.value}.torrent"
+        } ?: safeTorrentFallback,
+        providerReleaseId = rawProviderId.ifBlank { null },
+        detailsUrl = identity.canonicalSourceUrl
+            ?: rawProviderId.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
+                ?.let { "https://nyaa.si/view/$it" },
+        infoHash = infoHashHex,
+        isRemake = isRemake,
+        isBatch = isBatch,
+        completedDownloads = availability.completedDownloads ?: 0L,
+        categoryName = categoryName,
+        commentsCount = commentsCount
     )
 }

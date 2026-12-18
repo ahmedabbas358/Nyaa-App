@@ -57,12 +57,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
 import com.aniflow.core.ui.theme.DarkSurfaceVariant
+import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.PrimaryIndigo
+import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.theme.TextSecondary
@@ -104,9 +107,15 @@ fun BatchDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val cleanId = uiState.releaseId.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
     val effectiveMagnet = uiState.magnetUri
-    val effectiveTorrentUrl = uiState.torrentUrl ?: "https://nyaa.si/download/${uiState.releaseId}.torrent"
-    val nyaaWebUrl = "https://nyaa.si/view/${uiState.releaseId}"
+    val effectiveTorrentUrl = uiState.torrentUrl
+        ?: cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+            ?.let { "https://nyaa.si/download/$it.torrent" }
+        ?: ""
+    val nyaaWebUrl = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+        ?.let { "https://nyaa.si/view/$it" }
+        ?: "https://nyaa.si/"
 
     // Episode selection tracking
     val selectionMap = remember(uiState.coveredEpisodes) {
@@ -226,22 +235,47 @@ fun BatchDetailScreen(
                             }
                         }
 
-                        // Main Action: Download in AniFlow
-                        Button(
-                            onClick = { onDownloadBatchClick(uiState.releaseId) },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
+                        // Main Actions: Relay Batch to External App + Stage Batch to Queue
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Download Batch in AniFlow ($selectedEpisodesCount/${uiState.coveredEpisodes.size} Ep)",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            Button(
+                                onClick = { showClientDispatchModal = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AcidLime,
+                                    contentColor = InkOnAccent
+                                ),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .weight(1.3f)
+                                    .height(46.dp)
+                            ) {
+                                Text(
+                                    text = "Relay Batch ($selectedEpisodesCount/${uiState.coveredEpisodes.size})",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = InkOnAccent
+                                )
+                            }
+                            Button(
+                                onClick = { onDownloadBatchClick(uiState.releaseId) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SoftLavender,
+                                    contentColor = InkOnAccent
+                                ),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .height(46.dp)
+                            ) {
+                                Text(
+                                    text = "Stage Queue",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = InkOnAccent
+                                )
+                            }
                         }
                     }
                 }
@@ -485,9 +519,12 @@ fun BatchDetailScreen(
                         }
                         showRangeDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AcidLime,
+                        contentColor = InkOnAccent
+                    )
                 ) {
-                    Text("Apply Range")
+                    Text("Apply Range", fontWeight = FontWeight.Bold, color = InkOnAccent)
                 }
             },
             dismissButton = {

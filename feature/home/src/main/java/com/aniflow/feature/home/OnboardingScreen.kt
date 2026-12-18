@@ -81,7 +81,7 @@ fun OnboardingScreen(
     var currentStep by remember { mutableIntStateOf(0) }
     val totalSteps = 6
 
-    var selectedStorage by remember { mutableStateOf("Internal Storage (/storage/emulated/0/AniFlow)") }
+    var selectedStorage by remember { mutableStateOf("Internal Storage (/storage/emulated/0/NyaaFlow)") }
     var selectedLanguage by remember { mutableStateOf("English (LTR)") }
     var selectedProfile by remember { mutableStateOf(ProfileTemplateType.Balanced) }
     var wifiOnly by remember { mutableStateOf(true) }
@@ -172,19 +172,23 @@ fun OnboardingScreen(
                             onFinishOnboarding()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryIndigo,
+                        contentColor = com.aniflow.core.ui.theme.InkOnAccent
+                    ),
                     shape = AppShapes.pill,
                     modifier = Modifier.height(48.dp)
                 ) {
                     Text(
                         text = if (currentStep == totalSteps - 1) "Get Started" else "Continue",
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = com.aniflow.core.ui.theme.InkOnAccent
                     )
                     Spacer(modifier = Modifier.width(AppSpacing.xs))
                     Icon(
                         imageVector = if (currentStep == totalSteps - 1) Icons.Default.CheckCircle else Icons.Default.ArrowForward,
                         contentDescription = null,
+                        tint = com.aniflow.core.ui.theme.InkOnAccent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -209,7 +213,7 @@ private fun StepWelcome() {
             Icon(Icons.Default.Speed, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(36.dp))
         }
         Spacer(modifier = Modifier.height(AppSpacing.md))
-        Text("Welcome to AniFlow", style = AppTypography.displayLarge, color = TextPrimary, textAlign = TextAlign.Center)
+        Text("Welcome to NyaaFlow", style = AppTypography.displayLarge, color = TextPrimary, textAlign = TextAlign.Center)
         Spacer(modifier = Modifier.height(AppSpacing.sm))
         Text(
             "Your high-performance anime discovery, intelligent selection, automated downloading, and playback platform.",
@@ -223,8 +227,8 @@ private fun StepWelcome() {
 @Composable
 private fun StepStorage(selected: String, onSelect: (String) -> Unit) {
     val options = listOf(
-        "Internal Fast Storage (/AniFlow)",
-        "Removable SD Card (/storage/sdcard1/AniFlow)",
+        "Internal Fast Storage (/NyaaFlow)",
+        "Removable SD Card (/storage/sdcard1/NyaaFlow)",
         "Scoped SAF Custom Folder"
     )
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -323,7 +327,7 @@ private fun StepReady() {
         Text("You're All Set!", style = AppTypography.displayLarge, color = TextPrimary)
         Spacer(modifier = Modifier.height(AppSpacing.sm))
         Text(
-            "AniFlow is ready. You can discover anime, set up automated releases, or import existing files from your library.",
+            "NyaaFlow is ready. You can discover anime, inspect releases, or relay links & batches to your external downloader.",
             style = AppTypography.body,
             color = TextSecondary,
             textAlign = TextAlign.Center

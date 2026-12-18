@@ -224,6 +224,30 @@ class DownloadsViewModel(
         }
     }
 
+    fun stageBatch(items: List<Pair<String, String>>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch {
+            items.forEach { (title, link) ->
+                queueDownloadUseCase?.queueFromLink(link = link, customTitle = title)
+            }
+        }
+    }
+
+    fun markTasksAsRelayed(taskIds: Collection<DownloadTaskId>) {
+        if (taskIds.isEmpty()) return
+        viewModelScope.launch {
+            taskIds.forEach { id ->
+                runCatching { downloadRepository.updateTaskState(id, DownloadState.Completed) }
+            }
+        }
+    }
+
+    fun deleteTask(taskId: DownloadTaskId) {
+        viewModelScope.launch {
+            runCatching { downloadRepository.deleteTask(taskId) }
+        }
+    }
+
     private fun DownloadTask.toUiModel(): DownloadTaskUiModel {
         val taskTitle = when (val s = source) {
             is DownloadSource.TorrentSource -> s.name
@@ -294,6 +318,12 @@ class DownloadsViewModel(
             destinationPath = destination.identifier,
             sourceUrlOrMagnet = when (val s = source) {
                 is DownloadSource.TorrentSource -> s.magnetUri?.rawValue ?: s.torrentFileUrl?.rawValue
+                is DownloadSource.HttpSource -> s.url.rawValue
+                is DownloadSource.DirectSource -> s.url.rawValue
+            },
+            torrentUrl = when (val s = source) {
+                is DownloadSource.TorrentSource -> s.torrentFileUrl?.rawValue
+                    ?: s.magnetUri?.rawValue?.takeIf { it.startsWith("http", ignoreCase = true) }
                 is DownloadSource.HttpSource -> s.url.rawValue
                 is DownloadSource.DirectSource -> s.url.rawValue
             },

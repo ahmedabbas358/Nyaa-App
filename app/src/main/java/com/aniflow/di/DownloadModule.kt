@@ -61,7 +61,8 @@ object DownloadModule {
             engineRegistry = engineRegistry,
             libraryRepository = libraryRepository
         )
-        coordinator.start()
+        // Broker architecture: do not auto-start legacy internal engine so staged tasks
+        // remain explicitly Staged until the user relays them to an external downloader/client.
         return coordinator
     }
 }

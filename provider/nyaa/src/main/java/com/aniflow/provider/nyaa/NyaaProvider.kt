@@ -23,33 +23,35 @@ import com.aniflow.provider.nyaa.parser.NyaaRssParser
 import com.aniflow.provider.nyaa.policy.CircuitBreaker
 import com.aniflow.provider.nyaa.policy.NyaaRateLimiter
 import com.aniflow.provider.nyaa.policy.NyaaRetryPolicy
+import kotlinx.coroutines.CancellationException
 
 /**
  * Concrete ReleaseProvider implementation for Nyaa.si (Sections 16, 17, 18).
- * Manages HTTP transport, rate limits, circuit breaker, HTML parsing, RSS fallback, and health.
+ * Manages HTTP transport, rate limits, circuit breaker, HTML parsing, RSS fallback, mirror failover, and health.
  */
 class NyaaProvider(
     private val config: NyaaProviderConfig = NyaaProviderConfig.DEFAULT,
     private val httpClient: NyaaHttpClient = NyaaHttpClient(config),
     private val urlBuilder: NyaaUrlBuilder = NyaaUrlBuilder(config),
-    private val searchParser: NyaaHtmlSearchParser = NyaaHtmlSearchParser(config.baseUrl.rawValue),
-    private val detailsParser: NyaaHtmlDetailsParser = NyaaHtmlDetailsParser(config.baseUrl.rawValue),
-    private val rssParser: NyaaRssParser = NyaaRssParser(),
-    private val mapper: NyaaMapper = NyaaMapper(),
+    private val searchParser: NyaaHtmlSearchParser = NyaaHtmlSearchParser { config.baseUrl.rawValue },
+    private val detailsParser: NyaaHtmlDetailsParser = NyaaHtmlDetailsParser { config.baseUrl.rawValue },
+    private val rssParser: NyaaRssParser = NyaaRssParser { config.baseUrl.rawValue },
+    private val mapper: NyaaMapper = NyaaMapper { config.baseUrl.rawValue },
     private val rateLimiter: NyaaRateLimiter = NyaaRateLimiter(config.requestIntervalMs, config.maxConcurrentRequests),
     private val retryPolicy: NyaaRetryPolicy = NyaaRetryPolicy(config.maxRetries),
     private val circuitBreaker: CircuitBreaker = CircuitBreaker(),
     private val healthChecker: NyaaHealthChecker = NyaaHealthChecker()
 ) : ReleaseProvider {
 
-    override val descriptor = ProviderDescriptor(
-        id = ProviderId("nyaa"),
-        name = "Nyaa.si",
-        baseUrl = config.baseUrl,
-        capabilities = ProviderCapabilities.NYAA,
-        version = "1.0.0",
-        description = "Public anime & Asian media torrent tracker"
-    )
+    override val descriptor: ProviderDescriptor
+        get() = ProviderDescriptor(
+            id = ProviderId("nyaa"),
+            name = "Nyaa.si",
+            baseUrl = config.baseUrl,
+            capabilities = ProviderCapabilities.NYAA,
+            version = "1.1.0",
+            description = "Public anime & Asian media torrent tracker"
+        )
 
     override suspend fun search(request: ProviderSearchRequest): AniFlowResult<ProviderSearchPage> {
         return executeSearchInternal(request, uploader = null)
@@ -72,26 +74,46 @@ class NyaaProvider(
             )
         }
 
-        val url = urlBuilder.buildDetailsUrl(providerReleaseId)
+        val cleanId = providerReleaseId.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+        val url = urlBuilder.buildDetailsUrl(cleanId)
         val startTime = System.currentTimeMillis()
 
         return try {
             val response = rateLimiter.execute {
                 retryPolicy.executeWithRetry {
-                    httpClient.get(url)
+                    fetchWithMirrorFailover(url)
                 }
             }
             val latency = System.currentTimeMillis() - startTime
             circuitBreaker.recordSuccess()
             healthChecker.recordSuccess(latency, response.statusCode)
 
-            val detailsDto = detailsParser.parse(response.body, providerReleaseId)
+            val detailsDto = detailsParser.parse(response.body, cleanId)
             val release = mapper.toProviderRelease(detailsDto)
             AniFlowResult.Success(release)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ProviderError) {
             handleError(e, startTime)
         } catch (e: Exception) {
             handleError(ProviderError.Unknown("Unexpected error fetching details: ${e.message}", e), startTime)
+        }
+    }
+
+    suspend fun downloadTorrentBytes(torrentUrl: String): AniFlowResult<ByteArray> {
+        return try {
+            val bytes = rateLimiter.execute {
+                retryPolicy.executeWithRetry {
+                    fetchBytesWithMirrorFailover(torrentUrl)
+                }
+            }
+            AniFlowResult.Success(bytes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ProviderError) {
+            AniFlowResult.Error(ErrorType.NetworkError, e.message ?: "Failed to fetch .torrent", e)
+        } catch (e: Exception) {
+            AniFlowResult.Error(ErrorType.NetworkError, e.message ?: "Failed to fetch .torrent", e)
         }
     }
 
@@ -110,14 +132,17 @@ class NyaaProvider(
             )
         }
 
-        val htmlUrl = urlBuilder.buildSearchUrl(request, uploader)
+        val htmlUrl = if (!uploader.isNullOrBlank()) {
+            urlBuilder.buildUserSearchUrl(uploader, request)
+        } else {
+            urlBuilder.buildSearchUrl(request, null)
+        }
         val startTime = System.currentTimeMillis()
 
         return try {
-            // 1. Primary path: Fetch HTML search page
             val response = rateLimiter.execute {
                 retryPolicy.executeWithRetry {
-                    httpClient.get(htmlUrl)
+                    fetchWithMirrorFailover(htmlUrl)
                 }
             }
             val latency = System.currentTimeMillis() - startTime
@@ -125,11 +150,11 @@ class NyaaProvider(
             healthChecker.recordSuccess(latency, response.statusCode)
 
             val pageDto = searchParser.parse(response.body, request.page)
-            val domainReleases = pageDto.releases.map { mapper.toProviderRelease(it) }
-
-            if (domainReleases.isEmpty() && request.page == 1) {
-                // If HTML returns empty on first page, query RSS feed as fallback
-                return tryRssFallback(request, uploader, null)
+            val domainReleases = pageDto.releases.map { dto ->
+                val enriched = if (!uploader.isNullOrBlank() && dto.uploaderName.isNullOrBlank()) {
+                    dto.copy(uploaderName = uploader)
+                } else dto
+                mapper.toProviderRelease(enriched)
             }
 
             AniFlowResult.Success(
@@ -141,8 +166,9 @@ class NyaaProvider(
                     totalItemsEstimate = pageDto.totalResultsEstimate
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Automatic RSS fallback on any network, parsing, or blocking error
             tryRssFallback(request, uploader, e)
         }
     }
@@ -154,14 +180,18 @@ class NyaaProvider(
     ): AniFlowResult<ProviderSearchPage> {
         val rssUrl = urlBuilder.buildRssUrl(request, uploader)
         val startTime = System.currentTimeMillis()
+
         return try {
             val response = rateLimiter.execute {
-                retryPolicy.executeWithRetry {
-                    httpClient.get(rssUrl)
-                }
+                fetchWithMirrorFailover(rssUrl)
             }
             val pageDto = rssParser.parse(response.body)
-            val releases = pageDto.releases.map { mapper.toProviderRelease(it) }
+            val releases = pageDto.releases.map { dto ->
+                val enriched = if (!uploader.isNullOrBlank() && dto.uploaderName.isNullOrBlank()) {
+                    dto.copy(uploaderName = uploader)
+                } else dto
+                mapper.toProviderRelease(enriched)
+            }
             circuitBreaker.recordSuccess()
             healthChecker.recordSuccess(System.currentTimeMillis() - startTime, response.statusCode)
 
@@ -174,6 +204,8 @@ class NyaaProvider(
                     totalItemsEstimate = releases.size.toLong()
                 )
             )
+        } catch (fallbackError: CancellationException) {
+            throw fallbackError
         } catch (fallbackError: Exception) {
             handleError(
                 ProviderError.Unknown("Search failed: ${originalError?.message ?: fallbackError.message}", fallbackError),
@@ -182,8 +214,68 @@ class NyaaProvider(
         }
     }
 
+    private suspend fun fetchWithMirrorFailover(targetUrl: String): NyaaHttpClient.HttpResponse {
+        val configuredBase = config.baseUrl.rawValue.trimEnd('/')
+        val isLocalTestUrl = configuredBase.contains("127.0.0.1") || configuredBase.contains("localhost")
+        return try {
+            httpClient.get(targetUrl)
+        } catch (primaryErr: Exception) {
+            if (primaryErr is CancellationException || primaryErr is ProviderError.NotFound || isLocalTestUrl) {
+                throw primaryErr
+            }
+            val fallbackMirrors = NyaaProviderConfig.AVAILABLE_MIRRORS
+                .map { it.first.trimEnd('/') }
+                .filter { !it.equals(configuredBase, ignoreCase = true) }
+            var lastError: Exception = primaryErr
+            for (mirror in fallbackMirrors) {
+                val mirrorUrl = if (targetUrl.startsWith(configuredBase, ignoreCase = true)) {
+                    mirror + targetUrl.removePrefix(configuredBase)
+                } else continue
+                try {
+                    return httpClient.get(mirrorUrl)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+            throw lastError
+        }
+    }
+
+    private suspend fun fetchBytesWithMirrorFailover(targetUrl: String): ByteArray {
+        val configuredBase = config.baseUrl.rawValue.trimEnd('/')
+        val isLocalTestUrl = configuredBase.contains("127.0.0.1") || configuredBase.contains("localhost")
+        return try {
+            httpClient.getBytes(targetUrl)
+        } catch (primaryErr: Exception) {
+            if (primaryErr is CancellationException || primaryErr is ProviderError.NotFound || isLocalTestUrl) {
+                throw primaryErr
+            }
+            val pathSuffix = when {
+                targetUrl.startsWith(configuredBase, ignoreCase = true) -> targetUrl.removePrefix(configuredBase)
+                targetUrl.contains("/download/") -> "/download/" + targetUrl.substringAfter("/download/")
+                else -> null
+            } ?: throw primaryErr
+
+            val fallbackMirrors = NyaaProviderConfig.AVAILABLE_MIRRORS
+                .map { it.first.trimEnd('/') }
+                .filter { !it.equals(configuredBase, ignoreCase = true) }
+            var lastError: Exception = primaryErr
+            for (mirror in fallbackMirrors) {
+                try {
+                    return httpClient.getBytes("$mirror$pathSuffix")
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                }
+            }
+            throw lastError
+        }
+    }
+
     private suspend fun <T> handleError(error: ProviderError, startTime: Long): AniFlowResult<T> {
-        val latency = System.currentTimeMillis() - startTime
         val statusCode = if (error is ProviderError.InvalidResponse) error.statusCode else null
 
         circuitBreaker.recordFailure()
