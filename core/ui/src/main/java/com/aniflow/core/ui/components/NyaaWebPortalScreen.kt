@@ -12,6 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -32,10 +33,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -44,8 +50,9 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.ViewCompact
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -69,8 +76,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,9 +91,11 @@ import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.util.TorrentClientBridge
 import org.json.JSONArray
+import java.net.URLEncoder
 
 /**
  * Selected row item captured directly from the live Nyaa.si HTML table via JS injection.
@@ -96,6 +109,7 @@ data class NyaaWebSelectedTorrent(
 internal interface NyaaPortalCallbacks {
     fun onSelectionChanged(items: List<NyaaWebSelectedTorrent>)
     fun onQuickRelay(item: NyaaWebSelectedTorrent)
+    fun onQuickStage(item: NyaaWebSelectedTorrent)
     fun onProgress(progress: Int)
     fun onTitle(title: String)
     fun onUrlChanged(url: String)
@@ -138,11 +152,21 @@ private class NyaaWebJsBridge(
             pool.dispatchQuickRelay(NyaaWebSelectedTorrent(cleanTitle, cleanMagnet, cleanTorrent))
         }
     }
+
+    @JavascriptInterface
+    fun onQuickStage(title: String, magnet: String, torrent: String) {
+        val cleanTitle = title.trim().ifBlank { "Nyaa Release" }
+        val cleanMagnet = magnet.trim().takeIf { it.startsWith("magnet:?", ignoreCase = true) }
+        val cleanTorrent = torrent.trim().takeIf { it.isNotBlank() }
+        if (cleanMagnet != null || cleanTorrent != null) {
+            pool.dispatchQuickStage(NyaaWebSelectedTorrent(cleanTitle, cleanMagnet, cleanTorrent))
+        }
+    }
 }
 
 /**
  * Activity-scoped persistent WebView pool for Nyaa Live Portal.
- * Keeps DOM, scroll position, and DDoS-Guard clearance session instant across tab switches.
+ * Keeps DOM, scroll position, and DDoS-Guard clearance instant across tab switches without leaks.
  */
 @SuppressLint("SetJavaScriptEnabled")
 object NyaaWebViewPool {
@@ -182,6 +206,12 @@ object NyaaWebViewPool {
     internal fun dispatchQuickRelay(item: NyaaWebSelectedTorrent) {
         retainedWebView?.post {
             callbacks?.onQuickRelay(item)
+        }
+    }
+
+    internal fun dispatchQuickStage(item: NyaaWebSelectedTorrent) {
+        retainedWebView?.post {
+            callbacks?.onQuickStage(item)
         }
     }
 
@@ -289,6 +319,7 @@ object NyaaWebViewPool {
 
                 private fun injectEnhancements(view: WebView?) {
                     if (view == null) return
+                    view.evaluateJavascript(TAG_TABLE_CELLS_JS, null)
                     if (callbacks?.shouldApplyDarkCss() != false) {
                         view.evaluateJavascript(INJECT_DARK_CSS_JS, null)
                     }
@@ -297,6 +328,8 @@ object NyaaWebViewPool {
                     }
                     if (callbacks?.shouldApplyMultiSelect() != false) {
                         view.evaluateJavascript(INJECT_MULTISELECT_JS, null)
+                    } else {
+                        view.evaluateJavascript(INJECT_ROW_ACTIONS_ONLY_JS, null)
                     }
                 }
 
@@ -345,12 +378,12 @@ object NyaaWebViewPool {
 }
 
 /**
- * Live Nyaa.si Web Portal integrated with NyaaFlow:
- * - Zero white flash & persistent session across tab switches (`NyaaWebViewPool`)
- * - Compact single status-bar inset header + horizontally scrollable utility pills
- * - High-specificity Obsidian Dark CSS overriding light/green/red Bootstrap tables cleanly
- * - Responsive Mobile Fit mode wrapping long release titles + injected 1-tap ⚡ Relay buttons
- * - Cookie syncing into OkHttp (`NyaaSessionCookieStore`) + Multi-Select batch relay tray
+ * Integrated Live Nyaa.si Mobile Browser & Batch Broker Portal:
+ * - Zero double status-bar insets & sits cleanly above `LocalBottomBarPadding`
+ * - Interactive Search / URL pill (search Nyaa or jump to any URL directly)
+ * - CSS Mobile Cards transformation (turns cramped Bootstrap table rows into Obsidian Bento cards)
+ * - High-specificity dark mode overriding Trusted green & Remake red cleanly
+ * - Persistent session (`NyaaWebViewPool`) syncing DDoS-Guard clearance cookies into OkHttp
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -358,13 +391,16 @@ fun NyaaWebPortalScreen(
     initialUrl: String? = null,
     onClose: (() -> Unit)? = null,
     onSyncComplete: () -> Unit = {},
+    onQuickStage: ((String, String) -> Unit)? = null,
     onStageBatch: ((List<Pair<String, String>>) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val prefs = remember { AppBrokerPreferences.getInstance(context) }
     val brokerSettings by prefs.state.collectAsState()
     val colors = AniFlowTheme.colors
+    val bottomDockPadding = LocalBottomBarPadding.current
 
     val defaultMirrorUrl = remember(initialUrl, brokerSettings.nyaaMirrorUrl) {
         initialUrl?.takeIf { it.isNotBlank() } ?: brokerSettings.nyaaMirrorUrl
@@ -380,12 +416,15 @@ fun NyaaWebPortalScreen(
     var pageTitle by remember {
         mutableStateOf(NyaaWebViewPool.pageTitle.ifBlank { "Nyaa.si Live Portal" })
     }
+    var isEditingAddress by remember { mutableStateOf(false) }
+    var addressInput by remember { mutableStateOf("") }
+
     var loadProgress by remember { mutableIntStateOf(100) }
     var isLoading by remember { mutableStateOf(false) }
     var canGoBack by remember { mutableStateOf(NyaaWebViewPool.canGoBack) }
     var canGoForward by remember { mutableStateOf(NyaaWebViewPool.canGoForward) }
     var multiSelectEnabled by remember { mutableStateOf(true) }
-    var mobileFitEnabled by remember { mutableStateOf(true) }
+    var mobileCardsEnabled by remember { mutableStateOf(true) }
     var mirrorMenuExpanded by remember { mutableStateOf(false) }
 
     val selectedWebItems = remember { mutableStateListOf<NyaaWebSelectedTorrent>() }
@@ -407,6 +446,12 @@ fun NyaaWebPortalScreen(
                 dispatchModalTitle = item.title
                 dispatchModalItems = listOf(item.title to primaryLink)
                 dispatchModalTorrents = item.torrentUrl?.let { listOf(item.title to it) } ?: emptyList()
+            }
+
+            override fun onQuickStage(item: NyaaWebSelectedTorrent) {
+                val link = item.magnetUrl ?: item.torrentUrl ?: return
+                onQuickStage?.invoke(item.title, link)
+                Toast.makeText(context, "Staged: ${item.title.take(36)}", Toast.LENGTH_SHORT).show()
             }
 
             override fun onProgress(progress: Int) {
@@ -438,7 +483,7 @@ fun NyaaWebPortalScreen(
             }
 
             override fun shouldApplyDarkCss(): Boolean = brokerSettings.webPortalDarkCss
-            override fun shouldApplyMobileFit(): Boolean = mobileFitEnabled
+            override fun shouldApplyMobileFit(): Boolean = mobileCardsEnabled
             override fun shouldApplyMultiSelect(): Boolean = multiSelectEnabled
         }
     }
@@ -453,12 +498,29 @@ fun NyaaWebPortalScreen(
         }
     }
 
-    BackHandler(enabled = onClose != null || canGoBack) {
-        val wv = webViewRef
-        if (wv != null && wv.canGoBack()) {
-            wv.goBack()
-        } else {
-            onClose?.invoke()
+    BackHandler(enabled = isEditingAddress || onClose != null || canGoBack) {
+        when {
+            isEditingAddress -> isEditingAddress = false
+            webViewRef?.canGoBack() == true -> webViewRef?.goBack()
+            else -> onClose?.invoke()
+        }
+    }
+
+    val submitAddressOrSearch = {
+        val raw = addressInput.trim()
+        isEditingAddress = false
+        focusManager.clearFocus()
+        if (raw.isNotBlank()) {
+            val resolved = when {
+                raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true) -> raw
+                raw.contains('.') && !raw.contains(' ') -> "https://$raw"
+                else -> {
+                    val base = brokerSettings.nyaaMirrorUrl.trimEnd('/')
+                    "$base/?f=0&c=0_0&q=${URLEncoder.encode(raw, "UTF-8")}"
+                }
+            }
+            currentUrl = resolved
+            webViewRef?.loadUrl(resolved)
         }
     }
 
@@ -466,8 +528,9 @@ fun NyaaWebPortalScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
+            .padding(bottom = bottomDockPadding)
     ) {
-        // Compact Obsidian Bento Top Browser Bar (single status-bar inset)
+        // Unified Single-Inset Top Browser & Search Bar
         Surface(
             color = colors.surface,
             border = BorderStroke(1.dp, colors.border),
@@ -482,7 +545,7 @@ fun NyaaWebPortalScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -490,43 +553,100 @@ fun NyaaWebPortalScreen(
                         IconButton(
                             onClick = onClose,
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .background(colors.surfaceVariant)
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close Portal", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Close, contentDescription = "Close Portal", tint = colors.textPrimary, modifier = Modifier.size(17.dp))
                         }
                     } else {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .clip(CircleShape)
                                 .background(AcidLime),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Public, contentDescription = "Live Nyaa Portal", tint = InkOnAccent, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Public, contentDescription = "Live Nyaa Portal", tint = InkOnAccent, modifier = Modifier.size(17.dp))
                         }
                     }
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = pageTitle.ifBlank { "Nyaa.si Live Portal" },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = currentUrl,
-                            fontSize = 10.sp,
-                            color = colors.textMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    // Interactive Search / URL Bar
+                    Surface(
+                        color = colors.surfaceVariant,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, if (isEditingAddress) AcidLime else colors.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clickable {
+                                if (!isEditingAddress) {
+                                    addressInput = ""
+                                    isEditingAddress = true
+                                }
+                            }
+                    ) {
+                        if (isEditingAddress) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp)
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = AcidLime, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(6.dp))
+                                BasicTextField(
+                                    value = addressInput,
+                                    onValueChange = { addressInput = it },
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(AcidLime),
+                                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(onSearch = { submitAddressOrSearch() }),
+                                    decorationBox = { innerTextField ->
+                                        if (addressInput.isEmpty()) {
+                                            Text("Search Nyaa or type URL…", fontSize = 11.sp, color = colors.textMuted, maxLines = 1)
+                                        }
+                                        innerTextField()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = submitAddressOrSearch,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Default.Check, contentDescription = "Go", tint = AcidLime, modifier = Modifier.size(15.dp))
+                                }
+                                IconButton(
+                                    onClick = { isEditingAddress = false; focusManager.clearFocus() },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Cancel", tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 12.dp)
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = AcidLime, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = pageTitle.ifBlank { currentUrl },
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
 
-                    // Reference-style paired `< >` Navigation Pill
+                    // Compact paired `< >` Nav Pill
                     Surface(
                         color = if (colors.isDark) Color(0xFFF6F6FA) else colors.surfaceVariant,
                         shape = RoundedCornerShape(50),
@@ -534,30 +654,30 @@ fun NyaaWebPortalScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 4.dp)
+                            modifier = Modifier.padding(horizontal = 3.dp)
                         ) {
                             IconButton(
                                 onClick = { webViewRef?.goBack() },
                                 enabled = canGoBack,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowBack,
                                     contentDescription = "Back",
                                     tint = if (canGoBack) InkOnAccent else InkOnAccent.copy(alpha = 0.25f),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                             IconButton(
                                 onClick = { webViewRef?.goForward() },
                                 enabled = canGoForward,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(26.dp)
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = "Forward",
                                     tint = if (canGoForward) InkOnAccent else InkOnAccent.copy(alpha = 0.25f),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
@@ -570,59 +690,63 @@ fun NyaaWebPortalScreen(
                             .clip(CircleShape)
                             .background(colors.surfaceVariant)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = colors.textPrimary, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = colors.textPrimary, modifier = Modifier.size(16.dp))
                     }
                 }
 
                 Spacer(Modifier.height(6.dp))
 
-                // Horizontally Scrollable Utility Pills (never wraps awkwardly)
+                // Horizontally Scrollable Single-Line Utility Pills
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     item {
-                        Surface(
-                            color = if (multiSelectEnabled) AcidLime else colors.surfaceVariant,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.clickable {
+                        PortalControlPill(
+                            label = "Multi-Select",
+                            icon = Icons.Default.SelectAll,
+                            active = multiSelectEnabled,
+                            activeContainer = AcidLime,
+                            onClick = {
                                 multiSelectEnabled = !multiSelectEnabled
                                 webViewRef?.evaluateJavascript(
                                     if (multiSelectEnabled) INJECT_MULTISELECT_JS else CLEAR_MULTISELECT_JS,
                                     null
                                 )
                             }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.SelectAll,
-                                    contentDescription = null,
-                                    tint = if (multiSelectEnabled) InkOnAccent else colors.textSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = "Multi-Select",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (multiSelectEnabled) InkOnAccent else colors.textSecondary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
+                        )
                     }
 
                     item {
-                        Surface(
-                            color = if (brokerSettings.webPortalDarkCss) SoftLavender else colors.surfaceVariant,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.clickable {
+                        PortalControlPill(
+                            label = "Mobile Cards",
+                            icon = Icons.Default.ViewAgenda,
+                            active = mobileCardsEnabled,
+                            activeContainer = AcidLime,
+                            onClick = {
+                                val next = !mobileCardsEnabled
+                                mobileCardsEnabled = next
+                                webViewRef?.let { wv ->
+                                    NyaaWebViewPool.applyViewportMode(wv, next)
+                                    wv.evaluateJavascript(TAG_TABLE_CELLS_JS, null)
+                                    wv.evaluateJavascript(
+                                        if (next) INJECT_MOBILE_FIT_CSS_JS else CLEAR_MOBILE_FIT_CSS_JS,
+                                        null
+                                    )
+                                }
+                            }
+                        )
+                    }
+
+                    item {
+                        PortalControlPill(
+                            label = "Obsidian",
+                            icon = Icons.Default.DarkMode,
+                            active = brokerSettings.webPortalDarkCss,
+                            activeContainer = SoftLavender,
+                            onClick = {
                                 val next = !brokerSettings.webPortalDarkCss
                                 prefs.setWebPortalDarkCss(next)
                                 if (next) {
@@ -631,67 +755,7 @@ fun NyaaWebPortalScreen(
                                     webViewRef?.evaluateJavascript(CLEAR_DARK_CSS_JS, null)
                                 }
                             }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.DarkMode,
-                                    contentDescription = null,
-                                    tint = if (brokerSettings.webPortalDarkCss) InkOnAccent else colors.textSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = "Obsidian",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (brokerSettings.webPortalDarkCss) InkOnAccent else colors.textSecondary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
-                    item {
-                        Surface(
-                            color = if (mobileFitEnabled) AcidLime else colors.surfaceVariant,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier.clickable {
-                                val next = !mobileFitEnabled
-                                mobileFitEnabled = next
-                                webViewRef?.let { wv ->
-                                    NyaaWebViewPool.applyViewportMode(wv, next)
-                                    wv.evaluateJavascript(
-                                        if (next) INJECT_MOBILE_FIT_CSS_JS else CLEAR_MOBILE_FIT_CSS_JS,
-                                        null
-                                    )
-                                }
-                            }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.ViewCompact,
-                                    contentDescription = null,
-                                    tint = if (mobileFitEnabled) InkOnAccent else colors.textSecondary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = "Mobile Fit",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (mobileFitEnabled) InkOnAccent else colors.textSecondary,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
+                        )
                     }
 
                     item {
@@ -787,7 +851,7 @@ fun NyaaWebPortalScreen(
                         context = ctx,
                         targetUrl = defaultMirrorUrl,
                         forceNavigateUrl = initialUrl?.takeIf { it.isNotBlank() },
-                        mobileFitEnabled = mobileFitEnabled
+                        mobileFitEnabled = mobileCardsEnabled
                     ).also { obtained ->
                         webViewRef = obtained
                     }
@@ -804,13 +868,13 @@ fun NyaaWebPortalScreen(
                 Surface(
                     color = AcidLime,
                     shape = RoundedCornerShape(22.dp),
-                    shadowElevation = 10.dp,
+                    shadowElevation = 12.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -818,7 +882,18 @@ fun NyaaWebPortalScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Default.CheckBox, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(20.dp))
+                            IconButton(
+                                onClick = {
+                                    selectedWebItems.clear()
+                                    webViewRef?.evaluateJavascript(UNCHECK_ALL_JS, null)
+                                },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(InkOnAccent.copy(alpha = 0.12f))
+                            ) {
+                                Icon(Icons.Default.Clear, contentDescription = "Clear Selection", tint = InkOnAccent, modifier = Modifier.size(15.dp))
+                            }
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(
@@ -828,7 +903,7 @@ fun NyaaWebPortalScreen(
                                     color = InkOnAccent
                                 )
                                 Text(
-                                    text = "Ready for batch external relay",
+                                    text = "Tap Clear or Relay Batch",
                                     fontSize = 10.sp,
                                     color = InkOnAccent.copy(alpha = 0.78f),
                                     maxLines = 1,
@@ -843,7 +918,7 @@ fun NyaaWebPortalScreen(
                                     color = SoftLavender,
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
-                                        .height(38.dp)
+                                        .height(36.dp)
                                         .clickable {
                                             val items = selectedWebItems.mapNotNull { item ->
                                                 val link = item.magnetUrl ?: item.torrentUrl ?: return@mapNotNull null
@@ -858,7 +933,7 @@ fun NyaaWebPortalScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(horizontal = 10.dp)
                                     ) {
-                                        Icon(Icons.Default.PlaylistAdd, contentDescription = "Stage", tint = InkOnAccent, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.PlaylistAdd, contentDescription = "Stage", tint = InkOnAccent, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkOnAccent)
                                     }
@@ -882,11 +957,12 @@ fun NyaaWebPortalScreen(
                                     contentColor = AcidLime
                                 ),
                                 shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.height(38.dp)
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.height(36.dp)
                             ) {
-                                Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Relay All", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Relay All", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -905,6 +981,43 @@ fun NyaaWebPortalScreen(
     }
 }
 
+@Composable
+private fun PortalControlPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    active: Boolean,
+    activeContainer: Color,
+    onClick: () -> Unit
+) {
+    val colors = AniFlowTheme.colors
+    Surface(
+        color = if (active) activeContainer else colors.surfaceVariant,
+        shape = RoundedCornerShape(50),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (active) InkOnAccent else colors.textSecondary,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (active) InkOnAccent else colors.textSecondary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
 private object UriParamHelper {
     fun extractDn(magnet: String): String? {
         return runCatching {
@@ -918,6 +1031,26 @@ private val CLEAR_DARK_CSS_JS = """
 (function() {
   var s = document.getElementById('nyaaflow-obsidian-css');
   if (s) s.remove();
+})();
+""".trimIndent()
+
+private val TAG_TABLE_CELLS_JS = """
+(function() {
+  var table = document.querySelector('table.torrent-list');
+  if (!table) return;
+  table.querySelectorAll('tbody tr').forEach(function(row) {
+    var orig = Array.prototype.slice.call(row.querySelectorAll('td:not(.nf-ms-cell)'));
+    if (orig.length >= 8) {
+      orig[0].classList.add('nf-cat-cell');
+      orig[1].classList.add('nf-title-cell');
+      orig[2].classList.add('nf-links-cell');
+      orig[3].classList.add('nf-size-cell');
+      orig[4].classList.add('nf-date-cell');
+      orig[5].classList.add('nf-seed-cell');
+      orig[6].classList.add('nf-leech-cell');
+      orig[7].classList.add('nf-done-cell');
+    }
+  });
 })();
 """.trimIndent()
 
@@ -941,10 +1074,8 @@ private val INJECT_DARK_CSS_JS = """
     .table > thead > tr > th { background-color: #1E1E25 !important; color: #A0A0AE !important; border-color: #2D2D38 !important; }
     .table > tbody > tr > td, .table-striped > tbody > tr > td { background-color: #17171C !important; border-top: 1px solid #24242E !important; color: #F5F5F7 !important; }
     .table-striped > tbody > tr:nth-of-type(odd) > td { background-color: #1C1C23 !important; }
-    .table > tbody > tr.success > td, .table-hover > tbody > tr.success:hover > td { background-color: #11241C !important; color: #F5F5F7 !important; border-top: 1px solid #1C3D2F !important; }
-    .table > tbody > tr.success > td:first-child { border-left: 3px solid #34D399 !important; }
+    .table > tbody > tr.success > td, .table-hover > tbody > tr.success:hover > td { background-color: #10241C !important; color: #F5F5F7 !important; border-top: 1px solid #1C3D2F !important; }
     .table > tbody > tr.danger > td, .table-hover > tbody > tr.danger:hover > td { background-color: #281418 !important; color: #F5F5F7 !important; border-top: 1px solid #452026 !important; }
-    .table > tbody > tr.danger > td:first-child { border-left: 3px solid #EF4444 !important; }
     .table > tbody > tr > td a[href*="/view/"] { color: #F5F5F7 !important; font-weight: 600 !important; }
     .table > tbody > tr.success > td a[href*="/view/"] { color: #A7F3D0 !important; }
     .table > tbody > tr.danger > td a[href*="/view/"] { color: #FECACA !important; }
@@ -974,18 +1105,73 @@ private val INJECT_MOBILE_FIT_CSS_JS = """
   var style = document.getElementById(id) || document.createElement('style');
   style.id = id;
   style.innerHTML = `
-    body { padding-top: 56px !important; }
-    .container { width: 100% !important; max-width: 100% !important; padding-left: 6px !important; padding-right: 6px !important; }
-    .table-responsive { border: 0 !important; margin-bottom: 14px !important; overflow-x: auto !important; }
-    table.torrent-list { width: 100% !important; table-layout: auto !important; font-size: 12px !important; }
-    table.torrent-list th, table.torrent-list td { padding: 6px 4px !important; vertical-align: middle !important; }
-    table.torrent-list td img { width: 42px !important; height: auto !important; border-radius: 4px !important; }
-    table.torrent-list td a[href*="/view/"] { white-space: normal !important; word-break: break-word !important; line-height: 1.32 !important; font-size: 12.5px !important; display: inline-block !important; }
-    table.torrent-list th:nth-last-child(1), table.torrent-list td:nth-last-child(1),
-    table.torrent-list th:nth-last-child(4), table.torrent-list td:nth-last-child(4) { display: none !important; }
-    .nf-quick-relay { display: inline-flex !important; align-items: center !important; justify-content: center !important; background: #D5EE64 !important; color: #111113 !important; border: 0 !important; border-radius: 999px !important; padding: 2px 7px !important; margin-top: 4px !important; font-size: 11px !important; font-weight: 800 !important; cursor: pointer !important; }
+    nav.navbar { display: none !important; }
+    body { padding-top: 8px !important; }
+    .container { width: 100% !important; max-width: 100% !important; padding-left: 8px !important; padding-right: 8px !important; background: transparent !important; }
+    .table-responsive { border: 0 !important; margin-bottom: 12px !important; overflow: visible !important; }
+    table.torrent-list, table.torrent-list tbody { display: block !important; width: 100% !important; background: transparent !important; border: 0 !important; }
+    table.torrent-list thead { display: none !important; }
+    table.torrent-list tbody tr {
+      display: flex !important; flex-wrap: wrap !important; align-items: center !important;
+      gap: 6px 8px !important; width: 100% !important; box-sizing: border-box !important;
+      background-color: #17171C !important; border: 1px solid #2D2D38 !important; border-radius: 16px !important;
+      margin: 0 0 10px 0 !important; padding: 11px 12px !important;
+    }
+    table.torrent-list tbody tr.success { background-color: #10241C !important; border: 1px solid #1E4434 !important; border-left: 4px solid #34D399 !important; }
+    table.torrent-list tbody tr.danger { background-color: #2A1317 !important; border: 1px solid #4E222A !important; border-left: 4px solid #EF4444 !important; }
+    table.torrent-list tbody tr > td {
+      background: transparent !important; border: 0 !important; padding: 0 !important;
+      display: inline-flex !important; align-items: center !important; width: auto !important;
+    }
+    table.torrent-list td.nf-ms-cell { order: 1 !important; margin-right: 2px !important; }
+    table.torrent-list td.nf-cat-cell { order: 2 !important; }
+    table.torrent-list td.nf-cat-cell img { width: 38px !important; height: auto !important; border-radius: 5px !important; }
+    table.torrent-list td.nf-title-cell {
+      order: 3 !important; flex: 1 1 100% !important; width: 100% !important;
+      display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 6px !important;
+    }
+    table.torrent-list td.nf-title-cell a[href*="/view/"] {
+      white-space: normal !important; word-break: break-word !important;
+      font-size: 13.5px !important; line-height: 1.38 !important; font-weight: 700 !important;
+    }
+    table.torrent-list td.nf-size-cell,
+    table.torrent-list td.nf-seed-cell,
+    table.torrent-list td.nf-leech-cell,
+    table.torrent-list td.nf-done-cell,
+    table.torrent-list td.nf-date-cell {
+      order: 4 !important; font-size: 11px !important; font-weight: 700 !important;
+      background-color: #23232C !important; padding: 3px 8px !important; border-radius: 999px !important;
+    }
+    table.torrent-list td.nf-seed-cell { color: #34D399 !important; }
+    table.torrent-list td.nf-seed-cell::before { content: "▲ "; }
+    table.torrent-list td.nf-leech-cell { color: #F87171 !important; }
+    table.torrent-list td.nf-leech-cell::before { content: "▼ "; }
+    table.torrent-list td.nf-done-cell { display: none !important; }
+    table.torrent-list td.nf-date-cell { color: #A0A0AE !important; font-weight: 500 !important; }
+    table.torrent-list td.nf-links-cell {
+      order: 5 !important; flex: 1 1 100% !important; width: 100% !important;
+      display: flex !important; align-items: center !important; gap: 8px !important; margin-top: 4px !important;
+    }
+    .nf-quick-relay {
+      display: inline-flex !important; align-items: center !important; justify-content: center !important;
+      background: #D5EE64 !important; color: #111113 !important; border: 0 !important;
+      border-radius: 999px !important; padding: 6px 14px !important;
+      font-size: 11.5px !important; font-weight: 800 !important; cursor: pointer !important;
+    }
+    .nf-quick-stage {
+      display: inline-flex !important; align-items: center !important; justify-content: center !important;
+      background: #D8CBF9 !important; color: #111113 !important; border: 0 !important;
+      border-radius: 999px !important; padding: 6px 12px !important;
+      font-size: 11.5px !important; font-weight: 800 !important; cursor: pointer !important;
+    }
   `;
   if (!style.parentNode) document.head.appendChild(style);
+})();
+""".trimIndent()
+
+private val UNCHECK_ALL_JS = """
+(function() {
+  document.querySelectorAll('input.nf-ms-cb, input.nf-ms-master').forEach(function(cb) { cb.checked = false; });
 })();
 """.trimIndent()
 
@@ -996,12 +1182,64 @@ private val CLEAR_MULTISELECT_JS = """
 })();
 """.trimIndent()
 
-private val INJECT_MULTISELECT_JS = """
+private val INJECT_ROW_ACTIONS_ONLY_JS = """
 (function() {
   var table = document.querySelector('table.torrent-list');
   if (!table) return;
   function extractRowData(row) {
-    var links = Array.from(row.querySelectorAll('td a'));
+    var links = Array.prototype.slice.call(row.querySelectorAll('td a'));
+    var titleEl = links.filter(function(a){ return (a.getAttribute('href') || '').indexOf('/view/') !== -1 && (a.textContent || '').trim().length > 0; }).pop();
+    var magEl = row.querySelector('a[href^="magnet:?"]');
+    var torEl = row.querySelector('a[href*="/download/"][href$=".torrent"]');
+    return {
+      title: titleEl ? (titleEl.getAttribute('title') || titleEl.textContent.trim()) : 'Torrent',
+      magnet: magEl ? magEl.href : '',
+      torrent: torEl ? torEl.href : ''
+    };
+  }
+  table.querySelectorAll('tbody tr').forEach(function(row) {
+    var linksCell = row.querySelector('td.nf-links-cell') || Array.prototype.slice.call(row.querySelectorAll('td')).filter(function(td) {
+      return td.querySelector('a[href^="magnet:?"], a[href*="/download/"]');
+    })[0];
+    if (!linksCell) return;
+    if (!linksCell.querySelector('.nf-quick-relay')) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nf-quick-relay';
+      btn.textContent = '⚡ Relay';
+      btn.addEventListener('click', function(e) {
+        e.preventDefault(); e.stopPropagation();
+        var d = extractRowData(row);
+        if (window.NyaaFlowBridge && window.NyaaFlowBridge.onQuickRelay) {
+          window.NyaaFlowBridge.onQuickRelay(d.title, d.magnet, d.torrent);
+        }
+      });
+      linksCell.insertBefore(btn, linksCell.firstChild);
+    }
+    if (!linksCell.querySelector('.nf-quick-stage')) {
+      var stageBtn = document.createElement('button');
+      stageBtn.type = 'button';
+      stageBtn.className = 'nf-quick-stage';
+      stageBtn.textContent = '+ Stage';
+      stageBtn.addEventListener('click', function(e) {
+        e.preventDefault(); e.stopPropagation();
+        var d = extractRowData(row);
+        if (window.NyaaFlowBridge && window.NyaaFlowBridge.onQuickStage) {
+          window.NyaaFlowBridge.onQuickStage(d.title, d.magnet, d.torrent);
+        }
+      });
+      linksCell.appendChild(stageBtn);
+    }
+  });
+})();
+""".trimIndent()
+
+private val INJECT_MULTISELECT_JS = INJECT_ROW_ACTIONS_ONLY_JS + "\n" + """
+(function() {
+  var table = document.querySelector('table.torrent-list');
+  if (!table) return;
+  function extractRowData(row) {
+    var links = Array.prototype.slice.call(row.querySelectorAll('td a'));
     var titleEl = links.filter(function(a){ return (a.getAttribute('href') || '').indexOf('/view/') !== -1 && (a.textContent || '').trim().length > 0; }).pop();
     var magEl = row.querySelector('a[href^="magnet:?"]');
     var torEl = row.querySelector('a[href*="/download/"][href$=".torrent"]');
@@ -1015,9 +1253,7 @@ private val INJECT_MULTISELECT_JS = """
     var selected = [];
     table.querySelectorAll('tbody tr').forEach(function(row) {
       var cb = row.querySelector('input.nf-ms-cb');
-      if (cb && cb.checked) {
-        selected.push(extractRowData(row));
-      }
+      if (cb && cb.checked) selected.push(extractRowData(row));
     });
     if (window.NyaaFlowBridge) window.NyaaFlowBridge.onMultiSelectUpdate(JSON.stringify(selected));
   }
@@ -1029,6 +1265,7 @@ private val INJECT_MULTISELECT_JS = """
     th.style.width = '30px';
     var masterCb = document.createElement('input');
     masterCb.type = 'checkbox';
+    masterCb.className = 'nf-ms-master';
     masterCb.title = 'Select all on page';
     masterCb.style.accentColor = '#D5EE64';
     masterCb.style.transform = 'scale(1.2)';
@@ -1053,24 +1290,6 @@ private val INJECT_MULTISELECT_JS = """
       cb.addEventListener('change', notify);
       td.appendChild(cb);
       row.insertBefore(td, row.firstChild);
-    }
-    var linksCell = Array.prototype.slice.call(row.querySelectorAll('td')).filter(function(td) {
-      return td.querySelector('a[href^="magnet:?"], a[href*="/download/"]');
-    })[0];
-    if (linksCell && !linksCell.querySelector('.nf-quick-relay')) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'nf-quick-relay';
-      btn.textContent = '⚡ Relay';
-      btn.addEventListener('click', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var d = extractRowData(row);
-        if (window.NyaaFlowBridge && window.NyaaFlowBridge.onQuickRelay) {
-          window.NyaaFlowBridge.onQuickRelay(d.title, d.magnet, d.torrent);
-        }
-      });
-      linksCell.appendChild(btn);
     }
   });
 })();

@@ -1,10 +1,12 @@
 package com.aniflow.core.ui.util
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -42,7 +44,10 @@ import java.io.FileOutputStream
 data class TorrentAppDescriptor(
     val packageName: String,
     val displayName: String,
-    val supportsMultiLinkImport: Boolean = false
+    val supportsMultiLinkImport: Boolean = false,
+    val handlesMagnet: Boolean = true,
+    val handlesTorrentFile: Boolean = true,
+    val handlesMultiTorrent: Boolean = false
 )
 
 /**
@@ -117,42 +122,117 @@ object TorrentClientBridge {
         }
     }
 
+    private fun Context.findActivity(): Activity? {
+        var cur: Context? = this
+        while (cur is ContextWrapper) {
+            if (cur is Activity) return cur
+            cur = cur.baseContext
+        }
+        return null
+    }
+
+    private fun launchIntentSafely(context: Context, intent: Intent): Boolean {
+        val activity = context.findActivity()
+        if (activity != null) {
+            return try {
+                val fgIntent = Intent(intent).apply {
+                    flags = flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
+                }
+                activity.startActivity(fgIntent)
+                true
+            } catch (_: Exception) {
+                try {
+                    val newTaskIntent = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    activity.startActivity(newTaskIntent)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+        return try {
+            val newTaskIntent = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(newTaskIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun queryActivitiesCompat(pm: PackageManager, intent: Intent): List<android.content.pm.ResolveInfo> {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, 0)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun canPackageHandleMagnet(context: Context, packageName: String): Boolean {
+        val probe = Intent(Intent.ACTION_VIEW, Uri.parse("magnet:?xt=urn:btih:0000000000000000000000000000000000000000"))
+            .setPackage(packageName)
+        return queryActivitiesCompat(context.packageManager, probe).isNotEmpty()
+    }
+
+    fun canPackageHandleTorrentFile(context: Context, packageName: String): Boolean {
+        val probeView = Intent(Intent.ACTION_VIEW).setType("application/x-bittorrent").setPackage(packageName)
+        val probeSend = Intent(Intent.ACTION_SEND).setType("application/x-bittorrent").setPackage(packageName)
+        val pm = context.packageManager
+        return queryActivitiesCompat(pm, probeView).isNotEmpty() || queryActivitiesCompat(pm, probeSend).isNotEmpty()
+    }
+
+    fun canPackageHandleMultipleTorrents(context: Context, packageName: String): Boolean {
+        val probeMulti = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/x-bittorrent").setPackage(packageName)
+        return queryActivitiesCompat(context.packageManager, probeMulti).isNotEmpty()
+    }
+
     fun getInstalledTorrentClients(context: Context): List<TorrentAppDescriptor> {
         val pm = context.packageManager
-        val installed = mutableListOf<TorrentAppDescriptor>()
+        val discovered = linkedMapOf<String, TorrentAppDescriptor>()
 
         for (client in KNOWN_TORRENT_CLIENTS) {
             try {
                 pm.getPackageInfo(client.packageName, 0)
-                installed.add(client)
+                val magnetOk = canPackageHandleMagnet(context, client.packageName)
+                val torrentOk = canPackageHandleTorrentFile(context, client.packageName)
+                val multiTorrentOk = canPackageHandleMultipleTorrents(context, client.packageName)
+                discovered[client.packageName] = client.copy(
+                    handlesMagnet = magnetOk,
+                    handlesTorrentFile = torrentOk,
+                    handlesMultiTorrent = multiTorrentOk
+                )
             } catch (_: Exception) {}
         }
 
         val probeIntents = listOf(
             Intent(Intent.ACTION_VIEW, Uri.parse("magnet:?xt=urn:btih:0000000000000000000000000000000000000000")),
-            Intent(Intent.ACTION_VIEW).setType("application/x-bittorrent")
+            Intent(Intent.ACTION_VIEW).setType("application/x-bittorrent"),
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/x-bittorrent")
         )
         for (probe in probeIntents) {
-            val resolved = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.queryIntentActivities(probe, PackageManager.ResolveInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.queryIntentActivities(probe, 0)
-                }
-            } catch (_: Exception) {
-                emptyList()
-            }
-            for (info in resolved) {
+            for (info in queryActivitiesCompat(pm, probe)) {
                 val pkg = info.activityInfo?.packageName ?: continue
-                if (installed.none { it.packageName == pkg } && pkg != context.packageName) {
+                if (!discovered.containsKey(pkg) && pkg != context.packageName) {
                     val label = info.loadLabel(pm).toString().ifBlank { pkg }
-                    val multi = pkg.contains("idm") || pkg.contains("adm") || pkg.contains("fdm") ||
+                    val multiText = pkg.contains("idm") || pkg.contains("adm") || pkg.contains("fdm") ||
                         pkg.contains("flud") || pkg.contains("libretorrent") || pkg.contains("biglybt")
-                    installed.add(TorrentAppDescriptor(pkg, label, supportsMultiLinkImport = multi))
+                    discovered[pkg] = TorrentAppDescriptor(
+                        packageName = pkg,
+                        displayName = label,
+                        supportsMultiLinkImport = multiText,
+                        handlesMagnet = canPackageHandleMagnet(context, pkg),
+                        handlesTorrentFile = canPackageHandleTorrentFile(context, pkg),
+                        handlesMultiTorrent = canPackageHandleMultipleTorrents(context, pkg)
+                    )
                 }
             }
         }
+
+        val installed = discovered.values.toMutableList()
 
         // Put user's preferred downloader first if installed
         val preferredPkg = runCatching {
@@ -166,7 +246,7 @@ object TorrentClientBridge {
             }
         }
 
-        return installed.distinctBy { it.packageName }
+        return installed
     }
 
     fun copyToClipboard(
@@ -261,35 +341,84 @@ object TorrentClientBridge {
 
         val uri = Uri.parse(resolvedUri)
         if (!targetPackage.isNullOrBlank()) {
-            try {
-                val explicitIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    setPackage(targetPackage)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(explicitIntent)
+            if (!canPackageHandleMagnet(context, targetPackage)) {
+                return false
+            }
+            val explicitIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage(targetPackage)
+            }
+            if (launchIntentSafely(context, explicitIntent)) {
                 return true
-            } catch (_: Exception) {}
+            }
         }
 
-        return try {
-            val viewIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            val chooser = excludeSelfFromChooser(
-                context,
-                Intent.createChooser(viewIntent, title ?: "Open in Download / Torrent Client").apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-            )
-            context.startActivity(chooser)
-            true
-        } catch (_: Exception) {
-            copyToClipboard(
+        val viewIntent = Intent(Intent.ACTION_VIEW, uri)
+        val chooser = excludeSelfFromChooser(
+            context,
+            Intent.createChooser(viewIntent, title ?: "Open in Download / Torrent Client")
+        )
+        if (launchIntentSafely(context, chooser)) {
+            return true
+        }
+        copyToClipboard(
+            context = context,
+            text = resolvedUri,
+            toastMessage = "No torrent client found. Link copied to clipboard."
+        )
+        return false
+    }
+
+    fun openSystemChooserForLink(
+        context: Context,
+        magnetUri: String? = null,
+        torrentUrl: String? = null,
+        title: String? = null
+    ): Boolean {
+        val cleanMagnet = magnetUri?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanMagnet != null) {
+            return openMagnetInApp(context, cleanMagnet, targetPackage = null, title = title)
+        }
+        val cleanTorrent = torrentUrl?.trim()?.takeIf { it.isNotBlank() }
+        if (cleanTorrent != null) {
+            downloadTorrentFileDirectly(
                 context = context,
-                text = resolvedUri,
-                toastMessage = "No torrent client found. Link copied to clipboard."
+                torrentUrl = cleanTorrent,
+                title = title ?: "release",
+                openAfterDownload = true,
+                targetPackage = null
             )
-            false
+            return true
+        }
+        return false
+    }
+
+    suspend fun fetchVerifyAndOpenTorrent(
+        context: Context,
+        torrentUrl: String,
+        title: String,
+        targetPackage: String? = null
+    ): Pair<Boolean, String> {
+        val safeTitle = sanitizeFileName(title, "release")
+        val verified = fetchAndVerifyTorrent(context, torrentUrl, "$safeTitle.torrent")
+            ?: return false to "Could not download or verify .torrent (mirror blocked or unavailable)."
+        val file = verified.file
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            writeToMediaStoreDownloadsSafely(
+                context = context,
+                fileName = file.name,
+                mimeType = "application/x-bittorrent",
+                subFolder = ""
+            ) { out ->
+                file.inputStream().use { it.copyTo(out) }
+            }
+        }
+        val opened = withContext(Dispatchers.Main) {
+            openTorrentFileInExternalApp(context, file, targetPackage)
+        }
+        return if (opened) {
+            true to "Sent ${file.name} (${verified.metadata.files.size} file${if (verified.metadata.files.size == 1) "" else "s"})"
+        } else {
+            false to "Saved ${file.name} — no external app accepted .torrent"
         }
     }
 
@@ -533,21 +662,20 @@ object TorrentClientBridge {
                         uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
                         clipData = clip
                         if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                     }
                     grantReadPermissionForUris(context, intent, uris, targetPackage)
                     if (!targetPackage.isNullOrBlank()) {
-                        context.startActivity(intent)
+                        launchIntentSafely(context, intent)
                     } else {
                         val chooser = excludeSelfFromChooser(
                             context,
                             Intent.createChooser(intent, "Send ${uris.size} Torrents").apply {
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                             }
                         )
-                        context.startActivity(chooser)
+                        launchIntentSafely(context, chooser)
                     }
-                    true
                 } catch (_: Exception) {
                     false
                 }
@@ -674,22 +802,22 @@ object TorrentClientBridge {
             )
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(contentUri, "application/x-bittorrent")
+                clipData = ClipData.newUri(context.contentResolver, file.name, contentUri)
                 if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
             }
             grantReadPermissionForUris(context, intent, listOf(contentUri), targetPackage)
             if (!targetPackage.isNullOrBlank()) {
-                context.startActivity(intent)
+                launchIntentSafely(context, intent)
             } else {
                 val chooser = excludeSelfFromChooser(
                     context,
                     Intent.createChooser(intent, "Open .torrent in Client").apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                     }
                 )
-                context.startActivity(chooser)
+                launchIntentSafely(context, chooser)
             }
-            true
         } catch (e: Exception) {
             postToast(context, "Saved at ${file.name}. Open from your torrent client. (${e.message})")
             false
@@ -777,24 +905,20 @@ object TorrentClientBridge {
             putExtra(Intent.EXTRA_SUBJECT, batchTitle)
             putExtra(Intent.EXTRA_TEXT, payload)
             if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        return try {
-            if (!targetPackage.isNullOrBlank()) {
-                context.startActivity(sendIntent)
-            } else {
-                val chooser = excludeSelfFromChooser(
-                    context,
-                    Intent.createChooser(sendIntent, "Send ${enrichedLinks.size} Links")
-                        .apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
-                )
-                context.startActivity(chooser)
-            }
-            true
-        } catch (_: Exception) {
+        val launched = if (!targetPackage.isNullOrBlank()) {
+            launchIntentSafely(context, sendIntent)
+        } else {
+            val chooser = excludeSelfFromChooser(
+                context,
+                Intent.createChooser(sendIntent, "Send ${enrichedLinks.size} Links")
+            )
+            launchIntentSafely(context, chooser)
+        }
+        if (!launched) {
             postToast(context, "Copied ${enrichedLinks.size} links — paste inside your client", Toast.LENGTH_LONG)
-            false
         }
+        return launched
     }
 
     fun dispatchBatchToClient(

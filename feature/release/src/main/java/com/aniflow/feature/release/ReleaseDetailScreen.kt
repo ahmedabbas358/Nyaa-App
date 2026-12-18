@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,6 +89,7 @@ import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.core.ui.theme.VibrantLavender
+import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.core.ui.util.UiFormatters
 import com.aniflow.domain.identity.ReleaseId
@@ -235,6 +238,8 @@ fun ReleaseDetailScreen(
     val snapshot = state.snapshot
     val colors = AniFlowTheme.colors
     val context = LocalContext.current
+    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val scope = rememberCoroutineScope()
 
     var showClientDispatchModal by remember { mutableStateOf(false) }
@@ -252,13 +257,14 @@ fun ReleaseDetailScreen(
     val torrentSource = release?.source as? ReleaseSource.Torrent
     val magnetUri = torrentSource?.magnetUri?.rawValue
     val torrentUrl = torrentSource?.torrentUrl?.rawValue
-        ?: validNumericId?.let { "https://nyaa.si/download/$it.torrent" }
+        ?: validNumericId?.let { "$activeBaseMirror/download/$it.torrent" }
     val detailsWebUrl = snapshot?.detailsUrl
         ?: release?.identity?.canonicalSourceUrl
-        ?: validNumericId?.let { "https://nyaa.si/view/$it" }
-        ?: "https://nyaa.si/"
+        ?: validNumericId?.let { "$activeBaseMirror/view/$it" }
+        ?: brokerSettings.nyaaMirrorUrl
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -343,7 +349,8 @@ fun ReleaseDetailScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 16.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(rememberScrollState())
+                            .navigationBarsPadding(),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Spacer(Modifier.height(2.dp))

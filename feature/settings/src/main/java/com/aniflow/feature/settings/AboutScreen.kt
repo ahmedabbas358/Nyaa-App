@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +60,7 @@ fun AboutScreen(
     modifier: Modifier = Modifier
 ) {
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("About NyaaFlow", style = AppTypography.Title, color = TextPrimary) },
@@ -120,7 +122,7 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.height(AppSpacing.xs))
                     Text(
-                        text = "Version 2.1.0 (Build 210)",
+                        text = "Version 2.2.0 (Build 220)",
                         style = AppTypography.Caption,
                         color = AcidLime,
                         fontWeight = FontWeight.Bold

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,12 +21,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -122,6 +127,12 @@ fun SearchScreen(
     val context = LocalContext.current
     val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
+    val bottomDockPadding = LocalBottomBarPadding.current
+    val hasActiveAdvancedFilters = remember(uiState.filterSelection) {
+        val f = uiState.filterSelection
+        !f.resolution.isNullOrBlank() || !f.codec.isNullOrBlank() || !f.audioLanguage.isNullOrBlank() ||
+            !f.subtitleLanguage.isNullOrBlank() || f.isBatchOnly || f.minSeeds != null || !f.source.isNullOrBlank()
+    }
     var showMultiRelayModal by remember { mutableStateOf(false) }
     var directRelayRelease by remember { mutableStateOf<SearchResultItem.ReleaseResult?>(null) }
 
@@ -142,47 +153,56 @@ fun SearchScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         Scaffold(
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                TopAppBar(
-                    title = {
-                        OutlinedTextField(
-                            value = uiState.query,
-                            onValueChange = { viewModel.onEvent(SearchUiEvent.QueryChanged(it)) },
-                            placeholder = {
-                                Text(
-                                    "Search Nyaa, anime, uploader…",
-                                    style = AppTypography.Caption,
-                                    color = TextMuted
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Default.Search, contentDescription = "Search", tint = AcidLime)
-                            },
-                            trailingIcon = {
-                                if (uiState.query.isNotEmpty()) {
-                                    IconButton(onClick = { viewModel.onEvent(SearchUiEvent.ClearQuery) }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = TextMuted)
-                                    }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DarkBackground)
+                        .statusBarsPadding()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = uiState.query,
+                        onValueChange = { viewModel.onEvent(SearchUiEvent.QueryChanged(it)) },
+                        placeholder = {
+                            Text(
+                                "Search Nyaa, anime, uploader…",
+                                style = AppTypography.Caption,
+                                color = TextMuted,
+                                maxLines = 1
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = AcidLime, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            if (uiState.query.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.onEvent(SearchUiEvent.ClearQuery) }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = TextMuted)
                                 }
-                            },
-                            singleLine = true,
-                            textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = TextPrimary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
-                            shape = RoundedCornerShape(50),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = AcidLime,
-                                unfocusedBorderColor = DarkCardBorder,
-                                focusedContainerColor = DarkSurface,
-                                unfocusedContainerColor = DarkSurface
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 46.dp)
-                        )
-                    },
-                    actions = {
-                        IconButton(onClick = {
+                            }
+                        },
+                        singleLine = true,
+                        textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = TextPrimary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
+                        shape = RoundedCornerShape(50),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = AcidLime,
+                            unfocusedBorderColor = DarkCardBorder,
+                            focusedContainerColor = DarkSurface,
+                            unfocusedContainerColor = DarkSurface
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                    )
+
+                    IconButton(
+                        onClick = {
                             val portalUrl = if (uiState.selectedUploaderFilter != null) {
                                 "$activeBaseMirror/user/${uiState.selectedUploaderFilter}"
                             } else if (uiState.query.isNotBlank()) {
@@ -191,15 +211,38 @@ fun SearchScreen(
                                 "$activeBaseMirror/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}"
                             }
                             onOpenPortal(portalUrl)
-                        }) {
-                            Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = SoftLavender)
+                        },
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(DarkSurface)
+                            .border(1.dp, DarkCardBorder, CircleShape)
+                    ) {
+                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = SoftLavender, modifier = Modifier.size(20.dp))
+                    }
+
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        IconButton(
+                            onClick = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(true)) },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(DarkSurface)
+                                .border(1.dp, if (hasActiveAdvancedFilters) AcidLime else DarkCardBorder, CircleShape)
+                        ) {
+                            Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = if (hasActiveAdvancedFilters) AcidLime else TextSecondary, modifier = Modifier.size(20.dp))
                         }
-                        IconButton(onClick = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(true)) }) {
-                            Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = TextSecondary)
+                        if (hasActiveAdvancedFilters) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(3.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(AcidLime)
+                            )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
-                )
+                    }
+                }
             },
             containerColor = DarkBackground
         ) { padding ->
@@ -420,14 +463,22 @@ fun SearchScreen(
                         }
                     }
                     else -> {
-                        // Results list + Select All header + Pagination
-                        LazyColumn(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .weight(1f),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 104.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .weight(1f)
                         ) {
+                            // Results list + Select All header + Pagination
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = 8.dp,
+                                    bottom = bottomDockPadding + (if (uiState.selectedBatchIds.isNotEmpty()) 82.dp else 20.dp)
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                             if (!uiState.isGroupedView) {
                                 item(key = "search_multiselect_header") {
                                     Row(
@@ -509,15 +560,16 @@ fun SearchScreen(
                             }
                         }
 
-                        // Global Multi-Select Relay & Compare Action Bar
+                        // Global Multi-Select Relay & Compare Action Bar (floats cleanly above dock)
                         if (uiState.selectedBatchIds.isNotEmpty()) {
                             Surface(
                                 modifier = Modifier
+                                    .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(start = 12.dp, end = 12.dp, bottom = bottomDockPadding + 10.dp),
                                 color = AcidLime,
                                 shape = RoundedCornerShape(20.dp),
-                                shadowElevation = 10.dp
+                                shadowElevation = 12.dp
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -589,6 +641,7 @@ fun SearchScreen(
                                     }
                                 }
                             }
+                        }
                         }
                     }
                 }

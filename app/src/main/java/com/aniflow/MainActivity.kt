@@ -3,8 +3,11 @@ package com.aniflow
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
@@ -98,7 +101,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
 
         val brokerPrefs = AppBrokerPreferences.getInstance(this)
         nyaaProviderConfig.setMirror(brokerPrefs.current.nyaaMirrorUrl)
@@ -117,6 +123,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val brokerState by brokerPrefs.state.collectAsState()
             val pendingIntent by incomingIntentFlow.collectAsState()
+            val systemDark = isSystemInDarkTheme()
+            val isDark = when (brokerState.themeMode) {
+                com.aniflow.core.ui.theme.ThemeMode.System -> systemDark
+                com.aniflow.core.ui.theme.ThemeMode.Dark -> true
+                com.aniflow.core.ui.theme.ThemeMode.Light -> false
+            }
+
+            SideEffect {
+                val barStyle = if (isDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
 
             AniFlowTheme(themeMode = brokerState.themeMode) {
                 AniFlowApp(

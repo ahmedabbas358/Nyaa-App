@@ -281,9 +281,17 @@ fun TorrentClientDispatchModal(
                                         fontWeight = FontWeight.Bold,
                                         color = if (isSelected) InkOnAccent else colors.textPrimary
                                     )
-                                    if (app.supportsMultiLinkImport) {
+                                    val capText = when {
+                                        app.handlesMultiTorrent -> "Multi-.torrent"
+                                        app.supportsMultiLinkImport && app.handlesMagnet -> "Magnet + Batch"
+                                        app.handlesMagnet && app.handlesTorrentFile -> "Magnet + .torrent"
+                                        app.handlesMagnet -> "Magnet"
+                                        app.handlesTorrentFile -> ".torrent Only"
+                                        else -> null
+                                    }
+                                    if (capText != null) {
                                         Text(
-                                            text = "Batch-ready",
+                                            text = capText,
                                             fontSize = 9.sp,
                                             color = if (isSelected) InkOnAccent.copy(alpha = 0.78f) else AcidLime
                                         )
@@ -311,31 +319,74 @@ fun TorrentClientDispatchModal(
 
             Spacer(Modifier.height(14.dp))
 
-            // Primary Launch Button (zero OS background-launch drops)
+            // Primary Launch Button (Capability-Aware & Zero OS BAL silent drops)
             val selectedApp = installedApps.find { it.packageName == selectedAppPackage }
             val fallbackUrlMap = remember(torrentFallbackItems) { torrentFallbackItems.toMap() }
+            val nextPendingIdx = items.indices.firstOrNull { !relayedIndices.contains(it) } ?: 0
+            val useForegroundStepper = items.size > 1 &&
+                !(hasHttpTorrents && (selectedApp == null || selectedApp.handlesMultiTorrent)) &&
+                !(selectedApp?.supportsMultiLinkImport == true)
+
             Button(
                 enabled = !isWorking && items.isNotEmpty(),
                 onClick = {
                     if (items.size == 1) {
                         val (title, uri) = items.first()
+                        val isMagnet = uri.startsWith("magnet:?", ignoreCase = true)
                         val explicitTorrent = fallbackUrlMap[title]
-                            ?: (!uri.startsWith("magnet:?", ignoreCase = true)).let { if (it) uri else null }
-                        val launched = TorrentClientBridge.openInExternalTorrentClient(
-                            context = context,
-                            magnetUri = if (uri.startsWith("magnet:?", ignoreCase = true)) uri else null,
-                            torrentUrl = explicitTorrent,
-                            title = title,
-                            targetPackage = selectedAppPackage
-                        )
-                        if (launched) {
-                            relayedIndices.add(0)
-                            onRelayed(selectedApp?.displayName ?: "External Client", 1)
-                            onDismiss()
+                            ?: if (!isMagnet) uri else null
+                        val magnetAllowed = selectedApp == null || selectedApp.handlesMagnet
+
+                        if (isMagnet && magnetAllowed) {
+                            val launched = TorrentClientBridge.openMagnetInApp(
+                                context = context,
+                                magnetUri = uri,
+                                targetPackage = selectedAppPackage,
+                                title = title
+                            )
+                            if (launched) {
+                                if (!relayedIndices.contains(0)) relayedIndices.add(0)
+                                onRelayed(selectedApp?.displayName ?: "External Client", 1)
+                                onDismiss()
+                            } else {
+                                statusBanner = "Client could not open magnet — try Choose Other App or .torrent below."
+                            }
+                        } else if (explicitTorrent != null) {
+                            isWorking = true
+                            progressRatio = 0.35f
+                            statusBanner = "Downloading & verifying .torrent for ${selectedApp?.displayName ?: "client"}…"
+                            scope.launch {
+                                val (ok, msg) = TorrentClientBridge.fetchVerifyAndOpenTorrent(
+                                    context = context,
+                                    torrentUrl = explicitTorrent,
+                                    title = title,
+                                    targetPackage = selectedAppPackage
+                                )
+                                isWorking = false
+                                progressRatio = 1f
+                                statusBanner = msg
+                                if (ok) {
+                                    if (!relayedIndices.contains(0)) relayedIndices.add(0)
+                                    onRelayed(selectedApp?.displayName ?: "External Client", 1)
+                                    onDismiss()
+                                }
+                            }
                         } else {
-                            statusBanner = "No compatible client opened link — copied to clipboard."
+                            val launched = TorrentClientBridge.openSystemChooserForLink(
+                                context = context,
+                                magnetUri = if (isMagnet) uri else null,
+                                torrentUrl = null,
+                                title = title
+                            )
+                            if (launched) {
+                                if (!relayedIndices.contains(0)) relayedIndices.add(0)
+                                onRelayed("System Chooser", 1)
+                                onDismiss()
+                            } else {
+                                statusBanner = "${selectedApp?.displayName ?: "App"} requires a .torrent URL — copied magnet to clipboard."
+                            }
                         }
-                    } else if (hasHttpTorrents) {
+                    } else if (hasHttpTorrents && (selectedApp == null || selectedApp.handlesMultiTorrent)) {
                         isWorking = true
                         statusBanner = "Fetching & verifying ${torrentDispatchItems.size} .torrent files…"
                         scope.launch {
@@ -355,10 +406,10 @@ fun TorrentClientDispatchModal(
                                 onRelayed(selectedApp?.displayName ?: "Verified .torrent Bundle", relayed)
                                 statusBanner = "Dispatched $relayed / $total verified .torrent files!"
                             } else {
-                                statusBanner = "Could not fetch .torrent files — try single-item Send below or Batch Text."
+                                statusBanner = "Could not fetch .torrent files — try Individual 1-Tap Relay below."
                             }
                         }
-                    } else {
+                    } else if (selectedApp?.supportsMultiLinkImport == true) {
                         val sent = TorrentClientBridge.dispatchBatchTextToDownloader(
                             context = context,
                             items = items,
@@ -369,10 +420,33 @@ fun TorrentClientDispatchModal(
                             for (i in items.indices) {
                                 if (!relayedIndices.contains(i)) relayedIndices.add(i)
                             }
-                            onRelayed(selectedApp?.displayName ?: "External Client", items.size)
-                            statusBanner = "Sent ${items.size} enriched links to ${selectedApp?.displayName ?: "downloader"} (also copied to clipboard)."
+                            onRelayed(selectedApp.displayName, items.size)
+                            statusBanner = "Sent ${items.size} enriched links to ${selectedApp.displayName} (copied to clipboard)."
                         } else {
-                            statusBanner = "Copied ${items.size} enriched links to clipboard — or tap Send on each row below."
+                            statusBanner = "Copied ${items.size} enriched links — use Individual 1-Tap Relay below."
+                        }
+                    } else {
+                        // Foreground 1-Tap Stepper: 100% immune to Android 10-16 background launch drops
+                        val (epTitle, epUri) = items[nextPendingIdx]
+                        val ok = if (epUri.startsWith("magnet:", ignoreCase = true)) {
+                            TorrentClientBridge.openMagnetInApp(context, epUri, selectedAppPackage, epTitle)
+                        } else {
+                            TorrentClientBridge.openInExternalTorrentClient(
+                                context = context,
+                                magnetUri = null,
+                                torrentUrl = epUri,
+                                targetPackage = selectedAppPackage,
+                                title = epTitle
+                            )
+                        }
+                        if (ok) {
+                            if (!relayedIndices.contains(nextPendingIdx)) relayedIndices.add(nextPendingIdx)
+                            statusBanner = "Relayed ${relayedIndices.size}/${items.size}: $epTitle"
+                            if (relayedIndices.size == items.size) {
+                                onRelayed(selectedApp?.displayName ?: "External Client", items.size)
+                            }
+                        } else {
+                            statusBanner = "Tap Choose Other App or use Send buttons below."
                         }
                     }
                 },
@@ -389,6 +463,11 @@ fun TorrentClientDispatchModal(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = when {
+                        useForegroundStepper -> {
+                            val sentCount = relayedIndices.size
+                            if (sentCount >= items.size) "All ${items.size} Relayed ✓"
+                            else "Send Next (${sentCount + 1} / ${items.size})"
+                        }
                         selectedApp != null && items.size > 1 && hasHttpTorrents -> "Send ${torrentDispatchItems.size} .torrents to ${selectedApp.displayName}"
                         selectedApp != null && items.size > 1 -> "Send ${items.size} Links to ${selectedApp.displayName}"
                         selectedApp != null -> "Open in ${selectedApp.displayName}"
@@ -400,6 +479,36 @@ fun TorrentClientDispatchModal(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            if (items.size == 1) {
+                val (singleTitle, singleUri) = items.first()
+                val singleFallback = fallbackUrlMap[singleTitle]
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    enabled = !isWorking,
+                    onClick = {
+                        TorrentClientBridge.openSystemChooserForLink(
+                            context = context,
+                            magnetUri = if (singleUri.startsWith("magnet:", ignoreCase = true)) singleUri else null,
+                            torrentUrl = singleFallback ?: if (!singleUri.startsWith("magnet:", ignoreCase = true)) singleUri else null,
+                            title = singleTitle
+                        )
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                ) {
+                    Icon(Icons.Default.Launch, contentDescription = null, tint = SoftLavender, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Choose Other App (System)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                }
             }
 
             // Secondary Multi-.torrent File Relay (verified bencode + ACTION_SEND_MULTIPLE)

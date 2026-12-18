@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,9 +27,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PlayArrow
@@ -43,7 +46,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -59,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -99,6 +107,7 @@ import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.SoftOrchid
 import com.aniflow.core.ui.theme.ThemeMode
@@ -544,6 +553,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onNavigateToSearch: () -> Unit = {},
     onNavigateToDownloads: () -> Unit = {},
+    onNavigateToImport: () -> Unit = {},
     onOpenPortal: (String?) -> Unit = {},
     onReleaseClick: (String) -> Unit = {},
     onMediaPlayClick: (String) -> Unit = {},
@@ -552,10 +562,21 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsState()
     val colors = AniFlowTheme.colors
     val context = LocalContext.current
-    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val brokerPrefs = remember { AppBrokerPreferences.getInstance(context) }
+    val brokerSettings by brokerPrefs.state.collectAsState()
+    val bottomDockPadding = LocalBottomBarPadding.current
+
     var directRelayRelease by remember { mutableStateOf<ReleaseUiModel?>(null) }
+    var mirrorMenuExpanded by remember { mutableStateOf(false) }
+    val selectedReleaseIds = remember { mutableStateListOf<String>() }
+    var batchModalReleases by remember { mutableStateOf<List<ReleaseUiModel>?>(null) }
+
+    val activeMirrorHost = remember(brokerSettings.nyaaMirrorUrl) {
+        runCatching { java.net.URI(brokerSettings.nyaaMirrorUrl).host }.getOrNull() ?: "nyaa.si"
+    }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -566,20 +587,54 @@ fun HomeScreen(
                             color = colors.textPrimary
                         )
                         Text(
-                            text = "Multi-Download Relay Broker • Nyaa.si",
+                            text = "Multi-Download Relay Broker",
                             style = AppTypography.Caption,
                             color = colors.textMuted
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = { onOpenPortal(null) }) {
-                        Icon(
-                            imageVector = Icons.Default.Public,
-                            contentDescription = stringResource(R.string.broker_open_live_portal),
-                            tint = SoftLavender
-                        )
+                    Box {
+                        Surface(
+                            color = colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clickable { mirrorMenuExpanded = true }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            ) {
+                                Icon(Icons.Default.Public, contentDescription = null, tint = AcidLime, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = activeMirrorHost,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1
+                                )
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        DropdownMenu(
+                            expanded = mirrorMenuExpanded,
+                            onDismissRequest = { mirrorMenuExpanded = false }
+                        ) {
+                            listOf("https://nyaa.si/", "https://nyaa.land/", "https://nyaa.net/", "https://nyaa.iss.one/").forEach { mirror ->
+                                DropdownMenuItem(
+                                    text = { Text(mirror.removePrefix("https://").trimEnd('/')) },
+                                    onClick = {
+                                        mirrorMenuExpanded = false
+                                        brokerPrefs.setNyaaMirror(mirror)
+                                        viewModel.onTriggerImmediateSync()
+                                    }
+                                )
+                            }
+                        }
                     }
+
                     IconButton(onClick = onNavigateToSearch) {
                         Icon(
                             imageVector = Icons.Default.Search,
@@ -611,49 +666,130 @@ fun HomeScreen(
         containerColor = colors.background,
         modifier = modifier
     ) { paddingValues ->
-        when {
-            state.isLoading && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                ) {
-                    CircularProgressIndicator(
-                        color = AcidLime,
-                        modifier = Modifier.size(36.dp)
+        Box(modifier = Modifier.fillMaxSize()) {
+            when {
+                state.isLoading && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues)
+                    ) {
+                        CircularProgressIndicator(
+                            color = AcidLime,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+                state.error != null && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
+                    AniErrorState(
+                        title = stringResource(R.string.state_error),
+                        reason = state.error.orEmpty(),
+                        onRetry = viewModel::onRefresh,
+                        secondaryActionText = stringResource(R.string.broker_open_live_portal),
+                        onSecondaryAction = { onOpenPortal(null) },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingValues)
+                    )
+                }
+                else -> {
+                    HomeDashboardContent(
+                        state = state,
+                        activeMirror = brokerSettings.nyaaMirrorUrl,
+                        bottomDockPadding = bottomDockPadding,
+                        selectedReleaseIds = selectedReleaseIds,
+                        onToggleSelectRelease = { id ->
+                            if (selectedReleaseIds.contains(id)) selectedReleaseIds.remove(id)
+                            else selectedReleaseIds.add(id)
+                        },
+                        onNavigateToSearch = onNavigateToSearch,
+                        onNavigateToDownloads = onNavigateToDownloads,
+                        onNavigateToImport = onNavigateToImport,
+                        onOpenPortal = { onOpenPortal(null) },
+                        onReleaseClick = onReleaseClick,
+                        onQuickFilterSelected = viewModel::onQuickFilterSelected,
+                        onTriggerSync = viewModel::onTriggerImmediateSync,
+                        onOpenBatchSelection = viewModel::onOpenBatchSelection,
+                        onDismissBatchSuccess = viewModel::onDismissBatchSuccessNotification,
+                        onStageRelease = viewModel::onDownloadRelease,
+                        onRelayRelease = { directRelayRelease = it },
+                        contentPadding = paddingValues
                     )
                 }
             }
-            state.error != null && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
-                AniErrorState(
-                    title = stringResource(R.string.state_error),
-                    reason = state.error.orEmpty(),
-                    onRetry = viewModel::onRefresh,
-                    secondaryActionText = stringResource(R.string.broker_open_live_portal),
-                    onSecondaryAction = { onOpenPortal(null) },
+
+            if (selectedReleaseIds.isNotEmpty()) {
+                val pool = if (state.liveReleases.isNotEmpty()) state.liveReleases else state.recentReleases
+                val chosen = pool.filter { it.id in selectedReleaseIds }
+                Surface(
+                    color = AcidLime,
+                    shape = RoundedCornerShape(22.dp),
+                    shadowElevation = 12.dp,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                )
-            }
-            else -> {
-                HomeDashboardContent(
-                    state = state,
-                    activeMirror = brokerSettings.nyaaMirrorUrl,
-                    onNavigateToSearch = onNavigateToSearch,
-                    onNavigateToDownloads = onNavigateToDownloads,
-                    onOpenPortal = { onOpenPortal(null) },
-                    onReleaseClick = onReleaseClick,
-                    onQuickFilterSelected = viewModel::onQuickFilterSelected,
-                    onTriggerSync = viewModel::onTriggerImmediateSync,
-                    onSetSyncInterval = viewModel::onSetSyncInterval,
-                    onOpenBatchSelection = viewModel::onOpenBatchSelection,
-                    onDismissBatchSuccess = viewModel::onDismissBatchSuccessNotification,
-                    onStageRelease = viewModel::onDownloadRelease,
-                    onRelayRelease = { directRelayRelease = it },
-                    contentPadding = paddingValues
-                )
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = bottomDockPadding + 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            IconButton(
+                                onClick = { selectedReleaseIds.clear() },
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(InkOnAccent.copy(alpha = 0.12f))
+                            ) {
+                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = InkOnAccent, modifier = Modifier.size(15.dp))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "${selectedReleaseIds.size} selected",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InkOnAccent
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                color = SoftLavender,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .clickable {
+                                        chosen.forEach { viewModel.onDownloadRelease(it) }
+                                        selectedReleaseIds.clear()
+                                    }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp)
+                                ) {
+                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                }
+                            }
+                            Button(
+                                onClick = { if (chosen.isNotEmpty()) batchModalReleases = chosen },
+                                colors = ButtonDefaults.buttonColors(containerColor = InkOnAccent, contentColor = AcidLime),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Relay", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -664,6 +800,29 @@ fun HomeScreen(
                 onQueueBatchDownload = viewModel::onQueueBatchDownloads,
                 onDismiss = viewModel::onCloseBatchSelection
             )
+        }
+
+        batchModalReleases?.let { list ->
+            val dispatchItems = list.mapNotNull { rel ->
+                val link = rel.magnetUrl?.takeIf { it.isNotBlank() }
+                    ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
+                    ?: return@mapNotNull null
+                rel.title to link
+            }
+            val torrentFallbacks = list.mapNotNull { rel ->
+                rel.torrentUrl?.takeIf { it.isNotBlank() }?.let { rel.title to it }
+            }
+            if (dispatchItems.isNotEmpty()) {
+                TorrentClientDispatchModal(
+                    batchTitle = "Home Selection (${dispatchItems.size})",
+                    items = dispatchItems,
+                    torrentFallbackItems = torrentFallbacks,
+                    onRelayed = { _, _ -> selectedReleaseIds.clear() },
+                    onDismiss = { batchModalReleases = null }
+                )
+            } else {
+                batchModalReleases = null
+            }
         }
 
         directRelayRelease?.let { release ->
@@ -685,37 +844,42 @@ fun HomeScreen(
 private fun HomeDashboardContent(
     state: HomeUiState,
     activeMirror: String,
+    bottomDockPadding: androidx.compose.ui.unit.Dp,
+    selectedReleaseIds: List<String>,
+    onToggleSelectRelease: (String) -> Unit,
     onNavigateToSearch: () -> Unit,
     onNavigateToDownloads: () -> Unit,
+    onNavigateToImport: () -> Unit,
     onOpenPortal: () -> Unit,
     onReleaseClick: (String) -> Unit,
     onQuickFilterSelected: (HomeQuickFilter) -> Unit,
     onTriggerSync: () -> Unit,
-    onSetSyncInterval: (SyncInterval) -> Unit,
     onOpenBatchSelection: (SearchResultItem.GroupedAnimeResult) -> Unit,
     onDismissBatchSuccess: () -> Unit,
     onStageRelease: (ReleaseUiModel) -> Unit,
     onRelayRelease: (ReleaseUiModel) -> Unit,
     contentPadding: PaddingValues
 ) {
-    val colors = AniFlowTheme.colors
     val mirrorHost = remember(activeMirror) {
         runCatching { java.net.URI(activeMirror).host }.getOrNull() ?: "nyaa.si"
     }
     val stagedCount = (state.downloadSummary?.queuedCount ?: 0) + (state.downloadSummary?.activeCount ?: 0)
     val releasesToDisplay = if (state.liveReleases.isNotEmpty()) state.liveReleases else state.recentReleases
+    val multiSeriesGroups = remember(state.groupedAnime) {
+        state.groupedAnime.filter { it.releases.size >= 2 }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(
             top = AppSpacing.sm,
-            bottom = 24.dp
+            bottom = bottomDockPadding + (if (selectedReleaseIds.isNotEmpty()) 82.dp else 20.dp)
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
     ) {
-        // 1. Electric Acid Lime Bento Hero Card
+        // 1. Clean Electric Acid Lime Bento Hero Card
         item(key = "home_bento_hero") {
             val minutes = state.syncCountdownSeconds / 60
             val seconds = state.syncCountdownSeconds % 60
@@ -725,53 +889,42 @@ private fun HomeDashboardContent(
                 BentoHeroCard(
                     eyebrow = if (state.isSyncing) "SYNCING $mirrorHost" else "LIVE ON $mirrorHost",
                     title = "Dispatch Nyaa batches & magnets cleanly",
-                    subtitle = "${state.groupedAnime.size} series groups • ${releasesToDisplay.size} live releases • Next refresh $formattedTime",
+                    subtitle = "${releasesToDisplay.size} live releases • Auto-refresh in $formattedTime",
                     badgeText = if (state.isSyncing) "SYNC" else formattedTime,
                     actionText = if (stagedCount > 0) "Open Relay Hub ($stagedCount)" else "Browse Live Nyaa",
                     onActionClick = { if (stagedCount > 0) onNavigateToDownloads() else onOpenPortal() },
                     accentColor = AcidLime,
                     extraContent = {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            items(SyncInterval.values()) { interval ->
-                                val isSelected = state.syncInterval == interval
-                                val label = when (interval) {
-                                    SyncInterval.ULTRA_FAST_30S -> "30s"
-                                    SyncInterval.FAST_1M -> "1m"
-                                    SyncInterval.STANDARD_2M -> "2m"
-                                    SyncInterval.RELAXED_5M -> "5m"
-                                    SyncInterval.POWER_SAVER_15M -> "15m"
-                                }
-                                Surface(
-                                    color = if (isSelected) InkOnAccent else InkOnAccent.copy(alpha = 0.12f),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.clickable { onSetSyncInterval(interval) }
+                            Surface(
+                                color = Color.White,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clickable(enabled = !state.isSyncing, onClick = onTriggerSync)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) AcidLime else InkOnAccent,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    )
+                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Sync Now", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
                                 }
                             }
-                            item {
-                                Surface(
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.clickable(enabled = !state.isSyncing, onClick = onTriggerSync)
+                            Surface(
+                                color = InkOnAccent.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clickable(onClick = onNavigateToImport)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(Icons.Default.Refresh, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(12.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Sync", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
-                                    }
+                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Batch Paste", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkOnAccent)
                                 }
                             }
                         }
@@ -799,7 +952,7 @@ private fun HomeDashboardContent(
                 )
                 BentoPastelCard(
                     title = "Live Nyaa Web",
-                    subtitle = "Full site + multi-select",
+                    subtitle = "Mobile cards + multi-select",
                     metricBadge = "LIVE",
                     containerColor = VibrantLavender,
                     icon = Icons.Default.Public,
@@ -840,38 +993,44 @@ private fun HomeDashboardContent(
             }
         }
 
-        // 6. Auto-Grouped Season & Episode Batches
-        if (state.groupedAnime.isNotEmpty()) {
+        // 6. Detected Multi-Release Series Carousel (never duplicates single items)
+        if (multiSeriesGroups.isNotEmpty()) {
             item(key = "home_live_anime_section_header") {
                 Column(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
                     AniSectionHeader(
                         title = stringResource(R.string.home_live_anime_title),
-                        subtitle = stringResource(R.string.home_live_anime_subtitle),
+                        subtitle = "${multiSeriesGroups.size} multi-release series detected",
                         actionText = stringResource(R.string.home_see_all),
                         onActionClick = onNavigateToSearch
                     )
                 }
             }
 
-            items(
-                items = state.groupedAnime,
-                key = { "grp_${it.id}" }
-            ) { group ->
-                Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
-                    GroupedAnimeCard(
-                        item = group,
-                        onClick = { onOpenBatchSelection(group) }
-                    )
+            item(key = "home_live_anime_carousel") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = AppSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(
+                        items = multiSeriesGroups,
+                        key = { "grp_${it.id}" }
+                    ) { group ->
+                        GroupedAnimeCard(
+                            item = group,
+                            onClick = { onOpenBatchSelection(group) },
+                            modifier = Modifier.width(276.dp)
+                        )
+                    }
                 }
             }
         }
 
-        // 7. Individual Live Releases with 1-Tap Relay & Stage
+        // 7. Direct Live Nyaa Releases with Checkboxes + 1-Tap Stage & Relay
         if (releasesToDisplay.isNotEmpty()) {
             item(key = "home_new_releases_header") {
                 AniSectionHeader(
                     title = stringResource(R.string.home_new_releases),
-                    subtitle = "${releasesToDisplay.size} indexed from $mirrorHost",
+                    subtitle = "${releasesToDisplay.size} live releases from $mirrorHost",
                     actionText = stringResource(R.string.home_see_all),
                     onActionClick = onNavigateToSearch,
                     modifier = Modifier.padding(horizontal = AppSpacing.md)
@@ -885,6 +1044,8 @@ private fun HomeDashboardContent(
                 Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
                     HomeBrokerReleaseCard(
                         release = release,
+                        isSelected = selectedReleaseIds.contains(release.id),
+                        onToggleSelect = { onToggleSelectRelease(release.id) },
                         onClick = { onReleaseClick(release.id) },
                         onStageClick = { onStageRelease(release) },
                         onRelayClick = { onRelayRelease(release) }
@@ -908,15 +1069,20 @@ private fun HomeDashboardContent(
 @Composable
 private fun HomeBrokerReleaseCard(
     release: ReleaseUiModel,
+    isSelected: Boolean,
+    onToggleSelect: () -> Unit,
     onClick: () -> Unit,
     onStageClick: () -> Unit,
     onRelayClick: () -> Unit
 ) {
     val colors = AniFlowTheme.colors
     Surface(
-        color = colors.surface,
+        color = if (isSelected) AcidLime.copy(alpha = 0.08f) else colors.surface,
         shape = RoundedCornerShape(22.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) AcidLime else colors.border
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -927,11 +1093,23 @@ private fun HomeBrokerReleaseCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NyaaTrustBadge(
-                    isTrusted = release.isTrusted,
-                    isRemake = release.isRemake,
-                    isBatch = release.isBatch
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onToggleSelect() },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = AcidLime,
+                            checkmarkColor = InkOnAccent
+                        ),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    NyaaTrustBadge(
+                        isTrusted = release.isTrusted,
+                        isRemake = release.isRemake,
+                        isBatch = release.isBatch
+                    )
+                }
                 Text(
                     text = release.uploader,
                     fontSize = 11.sp,
@@ -1184,40 +1362,24 @@ private fun HomeSearchTrigger(onClick: () -> Unit) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = AppSpacing.md, vertical = 12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(AppSpacing.sm))
-                Text(
-                    text = stringResource(R.string.search_hint),
-                    style = AppTypography.Body,
-                    color = colors.textMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Surface(
-                color = colors.surfaceVariant,
-                shape = AppShapes.small,
-                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
-            ) {
-                Text(
-                    text = stringResource(R.string.search_shortcut_hint),
-                    style = AppTypography.Metadata.copy(fontSize = 10.sp),
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = AcidLime,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(AppSpacing.sm))
+            Text(
+                text = stringResource(R.string.search_hint),
+                style = AppTypography.Body,
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -204,6 +205,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("Settings", style = AppTypography.Title, color = TextPrimary) },
@@ -548,7 +550,7 @@ fun SettingsScreen(
                             )
                             AniSettingRow(
                                 title = "About NyaaFlow",
-                                description = "Version 2.1.0 — Multi-Download Relay Broker",
+                                description = "Version 2.2.0 — Multi-Download Relay Broker",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )

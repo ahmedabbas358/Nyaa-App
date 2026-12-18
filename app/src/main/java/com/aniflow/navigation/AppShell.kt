@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -39,6 +41,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +67,7 @@ import com.aniflow.core.ui.theme.DockContainer
 import com.aniflow.core.ui.theme.DockInactiveIcon
 import com.aniflow.core.ui.theme.DockItemSurface
 import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import com.aniflow.core.ui.theme.VibrantLavender
 
 enum class WindowWidthSize {
@@ -100,11 +104,15 @@ fun AppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = AniFlowTheme.colors
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val isTopLevelRoute = mainBottomNavDestinations.any { dest ->
         currentRoute == dest.route.route ||
             (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
     }
+    val dockVisible = isTopLevelRoute && !isImeVisible
+    val showStagedPill = stagedCount > 0 && currentRoute != ScreenRoute.Downloads.route
+    val dockClearance = if (!dockVisible) 0.dp else navBarBottom + (if (showStagedPill) 132.dp else 78.dp)
 
     val keyModifier = Modifier.onKeyEvent { keyEvent ->
         if (keyEvent.isCtrlPressed && keyEvent.key == Key.K) {
@@ -146,28 +154,17 @@ fun AppShell(
                     .fillMaxSize()
                     .background(colors.background)
             ) {
-                val showStagedPill = stagedCount > 0 && currentRoute != ScreenRoute.Downloads.route
-                val isPortalRoute = currentRoute?.startsWith("nyaa_portal") == true
-                val bottomOverlayPadding = when {
-                    !isTopLevelRoute || isImeVisible -> 0.dp
-                    isPortalRoute -> 82.dp
-                    showStagedPill -> 134.dp
-                    else -> 84.dp
+                CompositionLocalProvider(LocalBottomBarPadding provides dockClearance) {
+                    content(Modifier.fillMaxSize())
                 }
 
-                content(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottomOverlayPadding)
-                )
-
                 // Floating Staged Relay Pill + Floating White Capsule Bottom Dock
-                if (isTopLevelRoute && !isImeVisible) {
+                if (dockVisible) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(if (showStagedPill) 142.dp else 96.dp)
+                            .height(dockClearance + 24.dp)
                             .background(
                                 Brush.verticalGradient(
                                     listOf(

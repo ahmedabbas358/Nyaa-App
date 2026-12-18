@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,6 +73,7 @@ import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.InkOnAccent
+import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.SoftOrchid
 import com.aniflow.core.ui.theme.TextMuted
@@ -156,7 +158,9 @@ fun DownloadsScreen(
         val isTabletLandscape = maxWidth > 840.dp
 
         Row(modifier = Modifier.fillMaxSize()) {
+            val bottomDockPadding = LocalBottomBarPadding.current
             Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier
                     .weight(if (isTabletLandscape) 1.2f else 1f)
                     .fillMaxHeight(),
@@ -230,7 +234,7 @@ fun DownloadsScreen(
                         start = AppSpacing.md,
                         end = AppSpacing.md,
                         top = AppSpacing.xs,
-                        bottom = 104.dp
+                        bottom = bottomDockPadding + 20.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier

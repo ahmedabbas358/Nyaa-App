@@ -131,6 +131,7 @@ fun AniFlowApp(
                     viewModel = homeViewModel,
                     onNavigateToSearch = { navController.navigate(ScreenRoute.Search.route) },
                     onNavigateToDownloads = { navController.navigate(ScreenRoute.Downloads.route) },
+                    onNavigateToImport = { navController.navigate(ScreenRoute.ImportLink.route) },
                     onOpenPortal = { url ->
                         navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
                     },
@@ -180,6 +181,9 @@ fun AniFlowApp(
                         { navController.popBackStack() }
                     } else null,
                     onSyncComplete = { homeViewModel.onRefresh() },
+                    onQuickStage = { itemTitle, link ->
+                        downloadsViewModel.queueFromLink(link = link, title = itemTitle)
+                    },
                     onStageBatch = { batchItems ->
                         batchItems.forEach { (itemTitle, link) ->
                             downloadsViewModel.queueFromLink(link = link, title = itemTitle)

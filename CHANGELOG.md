@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.0] - 2026-12-18
+
+### Full Edge-to-Edge, Live Portal Mobile Cards & External Relay Architecture
+- **Unified Edge-to-Edge Insets (`LocalBottomBarPadding`)**: Dynamic system `navigationBars` + dock height clearance provided cleanly across `AppShell` and all top-level screens (`Home`, `Search`, `Nyaa`, `Relay`, `More`), plus matching light/dark `SystemBarStyle` edge-to-edge configuration in `MainActivity`.
+- **Interactive Portal Search & CSS Mobile Cards (`NyaaWebPortalScreen`)**: Added inline expandable Search/URL bar directly inside the portal header, hid Nyaa's redundant Bootstrap navbar, and transformed Nyaa's cramped desktop table into responsive Obsidian Bento cards (`tr.success`/`tr.danger` styled cleanly, wrapping release titles, pill swarm stats, `+ Stage` & `⚡ Relay` 1-tap row buttons, and `Clear ✕` batch bar).
+- **Capability-Aware Foreground External Relay (`TorrentClientBridge` + `TorrentClientDispatchModal`)**: Launches external clients from foreground `Activity` context (preventing Android 12–16 background-launch drops), inspects `PackageManager` per-app capabilities (`magnet:`, `.torrent`, `ACTION_SEND_MULTIPLE`), performs synchronous `.torrent` verification with progress feedback before dismissal, adds a `Choose Other App (System)` escape hatch excluding NyaaFlow, and uses a foreground 1-Tap Stepper fallback when apps only accept sequential links.
+- **Home & Search UX Upgrade**: Removed desktop `Ctrl+K` hint and 6 interval chips from the Home hero, replaced the duplicate vertical group list with a horizontal multi-series carousel, added Home active Mirror switcher & multi-select batch relay bar, and built a dedicated comfortable Search bar with active-filter indicator dot.
+
+---
+
 ## [2.1.0] - 2026-12-18
 
 ### Engineering Overhaul & UX Fixes

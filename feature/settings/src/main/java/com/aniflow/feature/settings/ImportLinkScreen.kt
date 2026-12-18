@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.aniflow.core.common.torrent.MagnetBuilder
 import com.aniflow.core.ui.components.BentoHeroCard
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -83,7 +86,8 @@ private data class ParsedImportEntry(
     val kindLabel: String
 )
 
-private fun parseBatchImportLines(raw: String): List<ParsedImportEntry> {
+private fun parseBatchImportLines(raw: String, activeBaseMirror: String): List<ParsedImportEntry> {
+    val cleanMirror = activeBaseMirror.trimEnd('/')
     val lines = raw.lineSequence()
         .map { it.trim() }
         .filter { it.isNotBlank() }
@@ -105,7 +109,11 @@ private fun parseBatchImportLines(raw: String): List<ParsedImportEntry> {
             }
             line.contains("nyaa.", ignoreCase = true) && line.contains("/view/", ignoreCase = true) -> {
                 val id = line.substringAfter("/view/").substringBefore("?").substringBefore("/").trim()
-                val torrent = id.takeIf { it.isNotBlank() }?.let { "https://nyaa.si/download/$it.torrent" }
+                val baseOrigin = runCatching {
+                    val u = java.net.URI(line)
+                    "${u.scheme ?: "https"}://${u.host}"
+                }.getOrNull() ?: cleanMirror
+                val torrent = id.takeIf { it.isNotBlank() }?.let { "$baseOrigin/download/$it.torrent" }
                 if (torrent != null) {
                     ParsedImportEntry("Nyaa #$id", torrent, torrent, line, "Nyaa Page -> .torrent")
                 } else null
@@ -138,13 +146,17 @@ fun ImportLinkScreen(
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
+    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
     var linkInput by remember(initialLink) { mutableStateOf(initialLink) }
     var showDispatchModal by remember { mutableStateOf(false) }
 
-    val parsedEntries = remember(linkInput) { parseBatchImportLines(linkInput) }
+    val parsedEntries = remember(linkInput, brokerSettings.nyaaMirrorUrl) {
+        parseBatchImportLines(linkInput, brokerSettings.nyaaMirrorUrl)
+    }
     val firstNyaaViewUrl = parsedEntries.firstNotNullOfOrNull { it.nyaaViewUrl }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text("Multi-Link Batch Import", style = AppTypography.Title, color = TextPrimary) },

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,6 +61,7 @@ import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.DarkBackground
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
+import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.SoftOrchid
 import com.aniflow.core.ui.theme.TextPrimary
@@ -107,8 +109,10 @@ fun MoreScreen(
     val activeMirrorHost = remember(brokerSettings.nyaaMirrorUrl) {
         runCatching { java.net.URI(brokerSettings.nyaaMirrorUrl).host }.getOrNull() ?: "nyaa.si"
     }
+    val bottomDockPadding = LocalBottomBarPadding.current
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = {
@@ -130,7 +134,7 @@ fun MoreScreen(
                 start = AppSpacing.md,
                 end = AppSpacing.md,
                 top = AppSpacing.sm,
-                bottom = 104.dp
+                bottom = bottomDockPadding + 20.dp
             ),
             verticalArrangement = Arrangement.spacedBy(AppSpacing.lg),
             modifier = Modifier
@@ -320,7 +324,7 @@ fun MoreScreen(
                             )
                             AniSettingRow(
                                 title = "About NyaaFlow",
-                                description = "Version 2.1.0 — Multi-Download Relay Broker",
+                                description = "Version 2.2.0 — Multi-Download Relay Broker",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )
