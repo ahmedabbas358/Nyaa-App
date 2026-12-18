@@ -48,17 +48,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.ReleaseCardDensity
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 /**
  * Top Search Header with dynamic action icons and IME integration.
@@ -75,6 +69,7 @@ fun SearchHeaderBar(
     onOpenSortSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -84,26 +79,26 @@ fun SearchHeaderBar(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search releases, anime, or uploader...", color = TextMuted) },
+            placeholder = { Text("Search releases, anime, or uploader...", color = colors.textMuted) },
             leadingIcon = {
-                Icon(Icons.Default.Search, contentDescription = "Search", tint = PrimaryIndigo)
+                Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary)
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = onClearQuery) {
-                        Icon(Icons.Default.Clear, contentDescription = "Clear search", tint = TextMuted)
+                        Icon(Icons.Default.Clear, contentDescription = "Clear search", tint = colors.textMuted)
                     }
                 }
             },
             singleLine = true,
             shape = AppShapes.roundedMedium,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = PrimaryIndigo,
-                unfocusedBorderColor = DarkCardBorder,
-                focusedContainerColor = DarkSurface,
-                unfocusedContainerColor = DarkSurface,
-                focusedTextColor = TextPrimary,
-                unfocusedTextColor = TextPrimary
+                focusedBorderColor = colors.primary,
+                unfocusedBorderColor = colors.border,
+                focusedContainerColor = colors.surface,
+                unfocusedContainerColor = colors.surface,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary
             ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() })
@@ -123,12 +118,12 @@ fun SearchHeaderBar(
             ) {
                 item {
                     IconButton(onClick = onOpenFilterSheet) {
-                        Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = TextSecondary)
+                        Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = colors.textSecondary)
                     }
                 }
                 item {
                     IconButton(onClick = onOpenSortSheet) {
-                        Icon(Icons.Default.Sort, contentDescription = "Sort", tint = TextSecondary)
+                        Icon(Icons.Default.Sort, contentDescription = "Sort", tint = colors.textSecondary)
                     }
                 }
             }
@@ -137,7 +132,7 @@ fun SearchHeaderBar(
                 Icon(
                     imageVector = if (density == ReleaseCardDensity.Comfortable) Icons.Default.ViewList else Icons.Default.GridView,
                     contentDescription = "Toggle view density",
-                    tint = TextSecondary
+                    tint = colors.textSecondary
                 )
             }
         }
@@ -154,11 +149,12 @@ fun FreshnessBanner(
     modifier: Modifier = Modifier
 ) {
     if (freshnessText != null || isFromCache) {
+        val colors = AniFlowTheme.colors
         Surface(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
-            color = if (isFromCache) AppSemanticColors.warning.copy(alpha = 0.15f) else PrimaryIndigo.copy(alpha = 0.15f),
+            color = if (isFromCache) AppSemanticColors.warning.copy(alpha = 0.15f) else colors.primarySubtle,
             shape = RoundedCornerShape(8.dp)
         ) {
             Row(
@@ -168,13 +164,13 @@ fun FreshnessBanner(
                 Icon(
                     Icons.Default.Info,
                     contentDescription = null,
-                    tint = if (isFromCache) AppSemanticColors.warning else PrimaryIndigo,
+                    tint = if (isFromCache) AppSemanticColors.warning else colors.primary,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = freshnessText ?: if (isFromCache) "Displaying cached offline results" else "Updated",
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -196,11 +192,12 @@ fun SearchFiltersSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = AniFlowTheme.colors
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = DarkSurface
+        containerColor = colors.surfaceElevated
     ) {
         Column(
             modifier = Modifier
@@ -212,15 +209,15 @@ fun SearchFiltersSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Search Filters", style = AppTypography.headingMedium, color = TextPrimary)
+                Text("Search Filters", style = AppTypography.headingMedium, color = colors.textPrimary)
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted)
                 }
             }
 
             Spacer(modifier = Modifier.height(AppSpacing.md))
 
-            Text("Uploader Trust Level", style = AppTypography.bodySmall, color = TextSecondary)
+            Text("Uploader Trust Level", style = AppTypography.bodySmall, color = colors.textSecondary)
             Spacer(modifier = Modifier.height(AppSpacing.xs))
             FilterChip(
                 selected = isTrustedOnly,
@@ -230,14 +227,14 @@ fun SearchFiltersSheet(
                     { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                 } else null,
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = PrimaryIndigo,
-                    selectedLabelColor = InkOnAccent
+                    selectedContainerColor = colors.primary,
+                    selectedLabelColor = colors.onPrimary
                 )
             )
 
             Spacer(modifier = Modifier.height(AppSpacing.md))
 
-            Text("Resolution", style = AppTypography.bodySmall, color = TextSecondary)
+            Text("Resolution", style = AppTypography.bodySmall, color = colors.textSecondary)
             Spacer(modifier = Modifier.height(AppSpacing.xs))
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                 listOf("1080p", "720p", "4k").forEach { res ->
@@ -246,8 +243,8 @@ fun SearchFiltersSheet(
                         onClick = { onSelectResolution(res) },
                         label = { Text(res) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = PrimaryIndigo,
-                            selectedLabelColor = InkOnAccent
+                            selectedContainerColor = colors.primary,
+                            selectedLabelColor = colors.onPrimary
                         )
                     )
                 }
@@ -259,11 +256,11 @@ fun SearchFiltersSheet(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryIndigo,
-                    contentColor = InkOnAccent
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 )
             ) {
-                Text("Apply Filters", color = InkOnAccent)
+                Text("Apply Filters", color = colors.onPrimary)
             }
         }
     }
@@ -280,6 +277,7 @@ fun SearchSortSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val colors = AniFlowTheme.colors
     val sortOptions = listOf(
         "Date" to "Release Date (Chronological)",
         "Seeds" to "Seeders (Healthiest Swarm)",
@@ -291,7 +289,7 @@ fun SearchSortSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = DarkSurface
+        containerColor = colors.surfaceElevated
     ) {
         Column(
             modifier = Modifier
@@ -303,9 +301,9 @@ fun SearchSortSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Sort Releases", style = AppTypography.headingMedium, color = TextPrimary)
+                Text("Sort Releases", style = AppTypography.headingMedium, color = colors.textPrimary)
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted)
                 }
             }
 
@@ -321,7 +319,7 @@ fun SearchSortSheet(
                             onSelectSort(key)
                             onDismiss()
                         },
-                    color = if (isSelected) PrimaryIndigo.copy(alpha = 0.15f) else Color.Transparent,
+                    color = if (isSelected) colors.primarySubtle else Color.Transparent,
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
@@ -331,11 +329,11 @@ fun SearchSortSheet(
                     ) {
                         Text(
                             text = label,
-                            color = if (isSelected) PrimaryIndigo else TextPrimary,
+                            color = if (isSelected) colors.primary else colors.textPrimary,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                         )
                         if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = PrimaryIndigo)
+                            Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary)
                         }
                     }
                 }

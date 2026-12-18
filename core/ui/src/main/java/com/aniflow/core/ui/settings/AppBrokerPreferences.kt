@@ -1,16 +1,28 @@
 package com.aniflow.core.ui.settings
 
 import android.content.Context
+import com.aniflow.core.ui.theme.ThemeAccent
 import com.aniflow.core.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class FeedDisplayMode(val label: String) {
+    PosterCards("Cards"),
+    PosterGrid("Grid"),
+    CompactList("Compact")
+}
+
 /**
- * Snapshot of persisted broker, mirror, appearance, and self-hosted server settings.
+ * Snapshot of persisted broker, mirror, appearance, feed style, updater, and server settings.
  */
 data class BrokerSettingsSnapshot(
     val themeMode: ThemeMode = ThemeMode.Dark,
+    val themeAccent: ThemeAccent = ThemeAccent.ObsidianLime,
+    val feedDisplayMode: FeedDisplayMode = FeedDisplayMode.PosterCards,
+    val fetchAnimeArtwork: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
+    val dismissedUpdateTag: String = "",
     val nyaaMirrorUrl: String = "https://nyaa.si/",
     val maxConcurrentRelays: Int = 3,
     val downloadDirectory: String = "Download/NyaaFlow",
@@ -40,9 +52,18 @@ class AppBrokerPreferences private constructor(context: Context) {
     private fun loadSnapshot(): BrokerSettingsSnapshot {
         val themeStr = prefs.getString(KEY_THEME_MODE, ThemeMode.Dark.name) ?: ThemeMode.Dark.name
         val theme = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.Dark)
+        val accentStr = prefs.getString(KEY_THEME_ACCENT, ThemeAccent.ObsidianLime.name) ?: ThemeAccent.ObsidianLime.name
+        val accent = runCatching { ThemeAccent.valueOf(accentStr) }.getOrDefault(ThemeAccent.ObsidianLime)
+        val displayStr = prefs.getString(KEY_FEED_DISPLAY_MODE, FeedDisplayMode.PosterCards.name) ?: FeedDisplayMode.PosterCards.name
+        val displayMode = runCatching { FeedDisplayMode.valueOf(displayStr) }.getOrDefault(FeedDisplayMode.PosterCards)
         val mirror = normalizeMirror(prefs.getString(KEY_NYAA_MIRROR, "https://nyaa.si/") ?: "https://nyaa.si/")
         return BrokerSettingsSnapshot(
             themeMode = theme,
+            themeAccent = accent,
+            feedDisplayMode = displayMode,
+            fetchAnimeArtwork = prefs.getBoolean(KEY_FETCH_ARTWORK, true),
+            autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true),
+            dismissedUpdateTag = prefs.getString(KEY_DISMISSED_UPDATE_TAG, "") ?: "",
             nyaaMirrorUrl = mirror,
             maxConcurrentRelays = prefs.getInt(KEY_MAX_CONCURRENT, 3).coerceIn(1, 10),
             downloadDirectory = prefs.getString(KEY_DOWNLOAD_DIR, "Download/NyaaFlow") ?: "Download/NyaaFlow",
@@ -61,6 +82,32 @@ class AppBrokerPreferences private constructor(context: Context) {
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
         _state.value = _state.value.copy(themeMode = mode)
+    }
+
+    fun setThemeAccent(accent: ThemeAccent) {
+        prefs.edit().putString(KEY_THEME_ACCENT, accent.name).apply()
+        _state.value = _state.value.copy(themeAccent = accent)
+    }
+
+    fun setFeedDisplayMode(mode: FeedDisplayMode) {
+        prefs.edit().putString(KEY_FEED_DISPLAY_MODE, mode.name).apply()
+        _state.value = _state.value.copy(feedDisplayMode = mode)
+    }
+
+    fun setFetchAnimeArtwork(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FETCH_ARTWORK, enabled).apply()
+        _state.value = _state.value.copy(fetchAnimeArtwork = enabled)
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, enabled).apply()
+        _state.value = _state.value.copy(autoCheckUpdates = enabled)
+    }
+
+    fun setDismissedUpdateTag(tag: String) {
+        val cleaned = tag.trim()
+        prefs.edit().putString(KEY_DISMISSED_UPDATE_TAG, cleaned).apply()
+        _state.value = _state.value.copy(dismissedUpdateTag = cleaned)
     }
 
     fun setNyaaMirror(url: String) {
@@ -136,6 +183,11 @@ class AppBrokerPreferences private constructor(context: Context) {
     companion object {
         private const val PREFS_NAME = "nyaaflow_broker_prefs"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_THEME_ACCENT = "theme_accent"
+        private const val KEY_FEED_DISPLAY_MODE = "feed_display_mode"
+        private const val KEY_FETCH_ARTWORK = "fetch_anime_artwork"
+        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        private const val KEY_DISMISSED_UPDATE_TAG = "dismissed_update_tag"
         private const val KEY_NYAA_MIRROR = "nyaa_mirror"
         private const val KEY_MAX_CONCURRENT = "max_concurrent"
         private const val KEY_DOWNLOAD_DIR = "download_dir"

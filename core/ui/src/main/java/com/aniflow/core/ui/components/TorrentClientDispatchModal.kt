@@ -114,14 +114,12 @@ fun TorrentClientDispatchModal(
     var statusBanner by remember { mutableStateOf<String?>(null) }
     val relayedIndices = remember(items) { mutableStateListOf<Int>() }
     val colors = AniFlowTheme.colors
-
     val torrentDispatchItems = if (torrentFallbackItems.isNotEmpty()) torrentFallbackItems else items
     val hasHttpTorrents = torrentDispatchItems.any {
         it.second.startsWith("http", ignoreCase = true) || it.second.all(Char::isDigit)
     }
     val hasAria2 = brokerSettings.aria2RpcUrl.isNotBlank()
     val hasQbit = brokerSettings.qbittorrentUrl.isNotBlank()
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -147,7 +145,7 @@ fun TorrentClientDispatchModal(
         ) {
             // Bento Hero Header Card
             Surface(
-                color = AcidLime,
+                color = colors.heroSurface,
                 shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -160,13 +158,13 @@ fun TorrentClientDispatchModal(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Surface(
-                            color = InkOnAccent,
+                            color = colors.heroOnSurface,
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.padding(bottom = 6.dp)
                         ) {
                             Text(
                                 text = "${items.size} RELEASE${if (items.size != 1) "S" else ""} • MULTI-RELAY",
-                                color = AcidLime,
+                                color = colors.heroSurface,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
@@ -177,12 +175,12 @@ fun TorrentClientDispatchModal(
                             text = "Multi-Download Broker",
                             fontSize = 19.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = InkOnAccent
+                            color = colors.heroOnSurface
                         )
                         Text(
                             text = batchTitle,
                             fontSize = 12.sp,
-                            color = InkOnAccent.copy(alpha = 0.78f),
+                            color = colors.heroOnSurface.copy(alpha = 0.78f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -193,9 +191,9 @@ fun TorrentClientDispatchModal(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(InkOnAccent.copy(alpha = 0.1f))
+                            .background(colors.heroOnSurface.copy(alpha = 0.1f))
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = InkOnAccent)
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.heroOnSurface)
                     }
                 }
             }
@@ -217,7 +215,7 @@ fun TorrentClientDispatchModal(
                 if (selectedAppPackage != null) {
                     val isPinned = selectedAppPackage == brokerSettings.preferredClientPackage
                     Surface(
-                        color = if (isPinned) SoftLavender else colors.surfaceVariant,
+                        color = if (isPinned) colors.primarySubtle else colors.surfaceVariant,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.clickable {
                             prefs.setPreferredClientPackage(if (isPinned) "" else selectedAppPackage.orEmpty())
@@ -230,7 +228,7 @@ fun TorrentClientDispatchModal(
                             Icon(
                                 imageVector = Icons.Default.PushPin,
                                 contentDescription = null,
-                                tint = if (isPinned) InkOnAccent else colors.textSecondary,
+                                tint = if (isPinned) colors.primary else colors.textSecondary,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(Modifier.width(4.dp))
@@ -238,7 +236,7 @@ fun TorrentClientDispatchModal(
                                 text = if (isPinned) "Pinned Default" else "Set Default",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isPinned) InkOnAccent else colors.textSecondary
+                                color = if (isPinned) colors.primary else colors.textSecondary
                             )
                         }
                     }
@@ -255,11 +253,11 @@ fun TorrentClientDispatchModal(
                     items(installedApps) { app ->
                         val isSelected = selectedAppPackage == app.packageName
                         Surface(
-                            color = if (isSelected) VibrantLavender else colors.surfaceVariant,
+                            color = if (isSelected) colors.primary else colors.surfaceVariant,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(
                                 width = 1.dp,
-                                color = if (isSelected) VibrantLavender else colors.border
+                                color = if (isSelected) colors.primary else colors.border
                             ),
                             modifier = Modifier.clickable { selectedAppPackage = app.packageName }
                         ) {
@@ -270,7 +268,7 @@ fun TorrentClientDispatchModal(
                                 Icon(
                                     imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.Download,
                                     contentDescription = null,
-                                    tint = if (isSelected) InkOnAccent else colors.textSecondary,
+                                    tint = if (isSelected) colors.onPrimary else colors.textSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -279,7 +277,7 @@ fun TorrentClientDispatchModal(
                                         text = app.displayName,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) InkOnAccent else colors.textPrimary
+                                        color = if (isSelected) colors.onPrimary else colors.textPrimary
                                     )
                                     val capText = when {
                                         app.handlesMultiTorrent -> "Multi-.torrent"
@@ -293,7 +291,7 @@ fun TorrentClientDispatchModal(
                                         Text(
                                             text = capText,
                                             fontSize = 9.sp,
-                                            color = if (isSelected) InkOnAccent.copy(alpha = 0.78f) else AcidLime
+                                            color = if (isSelected) colors.onPrimary.copy(alpha = 0.8f) else colors.primary
                                         )
                                     }
                                 }
@@ -451,8 +449,8 @@ fun TorrentClientDispatchModal(
                     }
                 },
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = AcidLime,
-                    contentColor = InkOnAccent
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
@@ -560,7 +558,7 @@ fun TorrentClientDispatchModal(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp)),
-                            color = AcidLime,
+                            color = colors.primary,
                             trackColor = colors.surfaceVariant,
                             strokeCap = StrokeCap.Round
                         )
@@ -748,7 +746,7 @@ fun TorrentClientDispatchModal(
                             )
                             Spacer(Modifier.width(8.dp))
                             Surface(
-                                color = if (wasSent) SuccessGreen.copy(alpha = 0.18f) else AcidLime.copy(alpha = 0.16f),
+                                color = if (wasSent) SuccessGreen.copy(alpha = 0.18f) else colors.primarySubtle,
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.clickable {
                                     val launched = if (epUri.startsWith("magnet:", ignoreCase = true)) {
@@ -776,7 +774,7 @@ fun TorrentClientDispatchModal(
                                     text = if (wasSent) "✓ Sent" else "Send",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (wasSent) SuccessGreen else AcidLime,
+                                    color = if (wasSent) SuccessGreen else colors.primary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
                             }

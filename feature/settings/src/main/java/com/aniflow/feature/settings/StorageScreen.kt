@@ -37,16 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.model.StorageUiModel
@@ -65,6 +59,7 @@ fun StorageScreen(
     onRescanClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Scaffold(
         topBar = {
             AniAppBar(
@@ -73,12 +68,12 @@ fun StorageScreen(
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = onAddLocationClick) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Storage Location", tint = PrimaryIndigo)
+                        Icon(Icons.Default.Add, contentDescription = "Add Storage Location", tint = colors.primary)
                     }
                 }
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { paddingValues ->
         if (storages.isEmpty()) {
@@ -107,9 +102,9 @@ fun StorageScreen(
             ) {
             items(storages, key = { it.locationId }) { storage ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
                     shape = AppShapes.medium,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -122,18 +117,18 @@ fun StorageScreen(
                                 Icon(
                                     imageVector = if (storage.typeName == "SD Card") Icons.Default.SdCard else Icons.Default.Storage,
                                     contentDescription = null,
-                                    tint = PrimaryIndigo,
+                                    tint = colors.primary,
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Spacer(modifier = Modifier.width(AppSpacing.sm))
                                 Column {
-                                    Text(storage.displayName, style = AppTypography.title, color = TextPrimary)
+                                    Text(storage.displayName, style = AppTypography.title, color = colors.textPrimary)
                                     Text("${storage.typeName} • ${storage.statusText}", style = AppTypography.caption, color = storage.statusColor)
                                 }
                             }
 
                             IconButton(onClick = { onRescanClick(storage.locationId) }, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Rescan", tint = TextSecondary)
+                                Icon(Icons.Default.Refresh, contentDescription = "Rescan", tint = colors.textSecondary)
                             }
                         }
 
@@ -143,8 +138,8 @@ fun StorageScreen(
                         val usedFraction = (100 - storage.freePercentage).toFloat() / 100f
                         LinearProgressIndicator(
                             progress = { usedFraction },
-                            color = PrimaryIndigo,
-                            trackColor = DarkCardBorder,
+                            color = colors.primary,
+                            trackColor = colors.surfaceVariant,
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier.fillMaxWidth().height(8.dp)
                         )
@@ -155,8 +150,8 @@ fun StorageScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("${storage.freeBytesFormatted} free of ${storage.totalBytesFormatted}", style = AppTypography.caption, color = TextSecondary)
-                            Text("${storage.freePercentage}% free", style = AppTypography.numericSize, color = TextMuted)
+                            Text("${storage.freeBytesFormatted} free of ${storage.totalBytesFormatted}", style = AppTypography.caption, color = colors.textSecondary)
+                            Text("${storage.freePercentage}% free", style = AppTypography.numericSize, color = colors.textMuted)
                         }
                     }
                 }

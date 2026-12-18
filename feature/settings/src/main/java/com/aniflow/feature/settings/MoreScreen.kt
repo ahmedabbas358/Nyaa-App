@@ -19,11 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
@@ -31,10 +34,12 @@ import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,23 +55,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
 import com.aniflow.core.ui.components.BentoPastelCard
+import com.aniflow.core.ui.components.DeveloperAvatarImage
 import com.aniflow.core.ui.settings.AppBrokerPreferences
-import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
-import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.SoftOrchid
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
-import com.aniflow.core.ui.theme.VibrantLavender
+import com.aniflow.core.ui.theme.ThemeMode
+import com.aniflow.core.ui.util.GitHubUpdateChecker
 import com.aniflow.core.ui.util.TorrentClientBridge
 
 /**
@@ -104,7 +106,9 @@ fun MoreScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val prefs = remember { AppBrokerPreferences.getInstance(context) }
+    val brokerSettings by prefs.state.collectAsState()
+    val colors = AniFlowTheme.colors
     val installedClientsCount = remember { TorrentClientBridge.getInstalledTorrentClients(context).size }
     val activeMirrorHost = remember(brokerSettings.nyaaMirrorUrl) {
         runCatching { java.net.URI(brokerSettings.nyaaMirrorUrl).host }.getOrNull() ?: "nyaa.si"
@@ -120,13 +124,29 @@ fun MoreScreen(
                         text = "More",
                         style = AppTypography.LargeTitle,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                actions = {
+                    IconButton(
+                        onClick = {
+                            prefs.setThemeMode(if (colors.isDark) ThemeMode.Light else ThemeMode.Dark)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (colors.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = "Toggle Daylight / Obsidian Mode",
+                            tint = colors.primary
+                        )
+                    }
+                    IconButton(onClick = onNavigateToSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = colors.textPrimary)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { paddingValues ->
         LazyColumn(
@@ -144,9 +164,9 @@ fun MoreScreen(
             // Live Broker Environment Status Strip
             item {
                 Surface(
-                    color = DarkSurface,
+                    color = colors.surface,
                     shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, DarkCardBorder),
+                    border = BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -155,21 +175,21 @@ fun MoreScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Public, contentDescription = null, tint = AcidLime, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Public, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Mirror: $activeMirrorHost",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = TextPrimary
+                                color = colors.textPrimary
                             )
                         }
-                        Surface(color = SoftLavender.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
+                        Surface(color = colors.primarySubtle, shape = RoundedCornerShape(50)) {
                             Text(
                                 text = "$installedClientsCount client${if (installedClientsCount == 1) "" else "s"} ready",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = SoftLavender,
+                                color = colors.primary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -187,7 +207,7 @@ fun MoreScreen(
                         title = "Live Nyaa Portal",
                         subtitle = "Cookies & multi-select",
                         metricBadge = "WEB",
-                        containerColor = VibrantLavender,
+                        containerColor = if (colors.isDark) com.aniflow.core.ui.theme.VibrantLavender else colors.softLavender,
                         icon = Icons.Default.Public,
                         onClick = onNavigateToPortal,
                         modifier = Modifier.weight(1f)
@@ -196,7 +216,7 @@ fun MoreScreen(
                         title = "Batch Paste",
                         subtitle = "Magnets & Nyaa URLs",
                         metricBadge = "IMPORT",
-                        containerColor = SoftOrchid,
+                        containerColor = if (colors.isDark) SoftOrchid else colors.tertiary,
                         icon = Icons.Default.PlaylistAdd,
                         onClick = onNavigateToImport,
                         modifier = Modifier.weight(1f)
@@ -212,9 +232,9 @@ fun MoreScreen(
                         subtitle = "External download routing, saved queries, and bookmarks"
                     )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = AppShapes.medium,
-                        border = BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
@@ -255,9 +275,9 @@ fun MoreScreen(
                         subtitle = "Release scoring rules, quality profiles, and activity"
                     )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = AppShapes.medium,
-                        border = BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
@@ -304,15 +324,15 @@ fun MoreScreen(
                         subtitle = "Servers, mirror settings, diagnostics, and build details"
                     )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = AppShapes.medium,
-                        border = BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
                             AniSettingRow(
-                                title = "Settings & Remote Servers",
-                                description = "Theme, Nyaa mirrors, Aria2 RPC, and qBittorrent WebUI",
+                                title = "Theme Studio & Servers",
+                                description = "Daylight mode, 5 accents, Aria2 RPC & qBittorrent",
                                 icon = Icons.Default.Settings,
                                 onClick = onNavigateToSettings
                             )
@@ -323,10 +343,75 @@ fun MoreScreen(
                                 onClick = onNavigateToDiagnostics
                             )
                             AniSettingRow(
-                                title = "About NyaaFlow",
-                                description = "Version 2.2.0 — Multi-Download Relay Broker",
+                                title = "About & Developer",
+                                description = "Version 2.3.0 — Ahmed Abbas & GitHub Updates",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Compact Developer Spotlight Card
+            item {
+                Surface(
+                    color = colors.surface,
+                    shape = RoundedCornerShape(22.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onNavigateToAbout)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        DeveloperAvatarImage(
+                            avatarUrl = GitHubUpdateChecker.DEVELOPER_AVATAR_URL,
+                            initials = "AA",
+                            modifier = Modifier.size(46.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = GitHubUpdateChecker.DEVELOPER_NAME,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = GitHubUpdateChecker.DEVELOPER_ROLE,
+                                fontSize = 11.sp,
+                                color = colors.textSecondary
+                            )
+                        }
+                        Surface(
+                            color = colors.primarySubtle,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable {
+                                GitHubUpdateChecker.openExternalUrl(context, GitHubUpdateChecker.GITHUB_PROFILE_URL)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Code,
+                                contentDescription = "GitHub",
+                                tint = colors.primary,
+                                modifier = Modifier.padding(8.dp).size(16.dp)
+                            )
+                        }
+                        Surface(
+                            color = colors.primarySubtle,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable {
+                                GitHubUpdateChecker.openExternalUrl(context, GitHubUpdateChecker.LINKEDIN_URL)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Work,
+                                contentDescription = "LinkedIn",
+                                tint = colors.primary,
+                                modifier = Modifier.padding(8.dp).size(16.dp)
                             )
                         }
                     }

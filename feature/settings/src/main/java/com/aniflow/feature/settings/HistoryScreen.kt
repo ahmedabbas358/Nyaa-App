@@ -47,17 +47,10 @@ import androidx.compose.ui.unit.dp
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.AniStatusBadge
-import com.aniflow.core.ui.theme.AppSemanticColors
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 enum class HistoryTab(val label: String, val icon: ImageVector) {
     Watch("Watch", Icons.Default.PlayCircle),
@@ -97,6 +90,7 @@ fun HistoryScreen(
 
     val activeTab = tabs[selectedTabIndex]
     val tabItems = allHistoryItems.filter { it.tab == activeTab }
+    val colors = AniFlowTheme.colors
 
     Scaffold(
         topBar = {
@@ -106,7 +100,7 @@ fun HistoryScreen(
                 onBack = onBack
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { padding ->
         Column(
@@ -116,13 +110,13 @@ fun HistoryScreen(
         ) {
             ScrollableTabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = DarkSurface,
-                contentColor = TextPrimary,
+                containerColor = colors.surface,
+                contentColor = colors.textPrimary,
                 edgePadding = AppSpacing.md,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                        color = PrimaryIndigo
+                        color = colors.primary
                     )
                 }
             ) {
@@ -136,14 +130,15 @@ fun HistoryScreen(
                                     imageVector = tab.icon,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
-                                    tint = if (selectedTabIndex == index) PrimaryIndigo else TextMuted
+                                    tint = if (selectedTabIndex == index) colors.primary else colors.textMuted
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = tab.label,
                                     style = AppTypography.Subtitle.copy(
                                         fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Normal
-                                    )
+                                    ),
+                                    color = if (selectedTabIndex == index) colors.primary else colors.textSecondary
                                 )
                             }
                         }
@@ -184,10 +179,11 @@ private fun HistoryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.small,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -204,7 +200,7 @@ private fun HistoryCard(
                 Icon(
                     imageVector = item.tab.icon,
                     contentDescription = null,
-                    tint = PrimaryIndigo,
+                    tint = colors.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(AppSpacing.sm))
@@ -212,12 +208,12 @@ private fun HistoryCard(
                     Text(
                         text = item.title,
                         style = AppTypography.Subtitle.copy(fontWeight = FontWeight.SemiBold),
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Text(
                         text = item.subtitle,
                         style = AppTypography.Caption,
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
                 }
             }
@@ -226,14 +222,14 @@ private fun HistoryCard(
                 Text(
                     text = item.timestampFormatted,
                     style = AppTypography.Caption,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
                 if (item.entityDestination != null) {
                     Spacer(modifier = Modifier.width(AppSpacing.xs))
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = "Open item",
-                        tint = TextMuted,
+                        tint = colors.textMuted,
                         modifier = Modifier.size(16.dp)
                     )
                 }

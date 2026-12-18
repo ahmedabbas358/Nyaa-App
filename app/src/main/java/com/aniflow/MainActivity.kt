@@ -139,7 +139,10 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
 
-            AniFlowTheme(themeMode = brokerState.themeMode) {
+            AniFlowTheme(
+                themeMode = brokerState.themeMode,
+                themeAccent = brokerState.themeAccent
+            ) {
                 AniFlowApp(
                     homeViewModel = homeViewModel,
                     searchViewModel = searchViewModel,

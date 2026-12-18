@@ -4,8 +4,59 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 /**
- * NyaaFlow / AniFlow Color Palette — Obsidian + Electric Acid Lime + Soft Lavender.
+ * NyaaFlow Multi-Palette Bento Theme System — Obsidian + Daylight Modes with 5 Curated Accents.
  */
+
+// Curated Theme Accent Presets
+enum class ThemeAccent(
+    val displayName: String,
+    val darkAccentHex: String,
+    val lightAccentHex: String,
+    val darkSwatch: Color,
+    val lightSwatch: Color,
+    val secondarySwatch: Color
+) {
+    ObsidianLime(
+        displayName = "Obsidian Lime",
+        darkAccentHex = "#D5EE64",
+        lightAccentHex = "#4D7C0F",
+        darkSwatch = Color(0xFFD5EE64),
+        lightSwatch = Color(0xFF4D7C0F),
+        secondarySwatch = Color(0xFFA99DF5)
+    ),
+    MidnightIndigo(
+        displayName = "Midnight Indigo",
+        darkAccentHex = "#818CF8",
+        lightAccentHex = "#4F46E5",
+        darkSwatch = Color(0xFF818CF8),
+        lightSwatch = Color(0xFF4F46E5),
+        secondarySwatch = Color(0xFF38BDF8)
+    ),
+    SakuraRose(
+        displayName = "Sakura Rose",
+        darkAccentHex = "#FB7185",
+        lightAccentHex = "#E11D48",
+        darkSwatch = Color(0xFFFB7185),
+        lightSwatch = Color(0xFFE11D48),
+        secondarySwatch = Color(0xFFE879F9)
+    ),
+    EmeraldMint(
+        displayName = "Emerald Mint",
+        darkAccentHex = "#34D399",
+        lightAccentHex = "#059669",
+        darkSwatch = Color(0xFF34D399),
+        lightSwatch = Color(0xFF059669),
+        secondarySwatch = Color(0xFF2DD4BF)
+    ),
+    CrimsonCyber(
+        displayName = "Cyber Amber",
+        darkAccentHex = "#FBBF24",
+        lightAccentHex = "#D97706",
+        darkSwatch = Color(0xFFFBBF24),
+        lightSwatch = Color(0xFFD97706),
+        secondarySwatch = Color(0xFFFB7185)
+    )
+}
 
 // Core Brand Accents — Electric Acid Lime & Soft Lavender
 val AcidLime = Color(0xFFD5EE64)                // Hero Electric Acid Lime bento surface
@@ -22,7 +73,7 @@ val LavenderSubtleLight = Color(0xFFF0ECFD)     // Light lavender tint
 
 val InkOnAccent = Color(0xFF111113)             // Crisp matte obsidian ink on Lime/Lavender/White
 val DockContainer = Color(0xFFF6F6FA)           // Floating light capsule dock container
-val DockContainerDark = Color(0xFF1C1C23)       // Alternative dark dock surface
+val DockContainerDark = Color(0xFF171923)       // Frosted dark obsidian dock surface
 val DockInactiveIcon = Color(0xFF7D7E8A)        // Calm graphite for inactive dock icons
 val DockItemSurface = Color(0xFFECECF2)         // Circular button resting fill inside dock
 
@@ -39,54 +90,58 @@ val SecondaryTeal = SoftLavender
 val AccentCyan = VibrantLavender
 
 // Dark Theme Surfaces — Deep Matte Obsidian Bento Canvas
-val DarkBackground = Color(0xFF0E0E11)          // Matte Obsidian canvas
-val DarkSurface = Color(0xFF17171C)             // Dark Bento card
-val DarkSurfaceElevated = Color(0xFF1E1E25)     // Elevated bottom sheet & menus
-val DarkSurfaceVariant = Color(0xFF25252E)      // Chips, inputs, nested tiles
-val DarkCardBorder = Color(0xFF2D2D38)          // Crisp hairline card stroke
-val DarkCardBorderSubtle = Color(0xFF22222B)
+val DarkBackground = Color(0xFF0C0D12)          // Matte Obsidian canvas
+val DarkSurface = Color(0xFF15161E)             // Dark Bento card
+val DarkSurfaceElevated = Color(0xFF1D1F2A)     // Elevated bottom sheet & menus
+val DarkSurfaceVariant = Color(0xFF242736)      // Chips, inputs, nested tiles
+val DarkCardBorder = Color(0xFF2A2D3D)          // Crisp hairline card stroke
+val DarkCardBorderSubtle = Color(0xFF20222F)
 
-// Light Theme Surfaces — Cool Platinum Bento Canvas
-val LightBackground = Color(0xFFF5F5F8)         // Clean platinum-ivory canvas
+// Light Theme Surfaces — Refined Alabaster-Platinum Bento Canvas
+val LightBackground = Color(0xFFF4F6FA)         // Clean alabaster-platinum canvas
 val LightSurface = Color(0xFFFFFFFF)            // Crisp white Bento card
 val LightSurfaceElevated = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFECECF2)     // Light pill & input surface
-val LightCardBorder = Color(0xFFE0E0EA)         // Crisp light border
-val LightCardBorderSubtle = Color(0xFFEAEAF1)
+val LightSurfaceVariant = Color(0xFFEAEEF6)     // Light pill & input surface
+val LightCardBorder = Color(0xFFDCE2EE)         // Crisp light border
+val LightCardBorderSubtle = Color(0xFFE7ECF4)
 
 // Nyaa Semantic Status Colors
-val SuccessGreen = Color(0xFF34D399)            // Trusted Nyaa / Healthy seeds
+val SuccessGreen = Color(0xFF10B981)            // Trusted Nyaa / Healthy seeds (high contrast on both dark & light)
 val WarningAmber = Color(0xFFF59E0B)            // Queue pending / Warning
 val ErrorRose = Color(0xFFEF4444)               // Remake / Zero seeders / Failed
-val InfoBlue = Color(0xFF60A5FA)                // Info / Magnet link
+val InfoBlue = Color(0xFF3B82F6)                // Info / Magnet link
 
 // Quality Badges
 val Badge1080p = AcidLime
 val Badge720p = Color(0xFF60A5FA)
 val Badge4K = VibrantLavender
-val BadgeHevc = SuccessGreen
+val BadgeHevc = Color(0xFF34D399)
 val BadgeAv1 = Color(0xFF38BDF8)
-val BadgeTrusted = SuccessGreen
+val BadgeTrusted = Color(0xFF34D399)
 val BadgeRemake = Color(0xFFF97316)
 
 // Text Colors - Dark
-val TextPrimary = Color(0xFFF5F5F7)
-val TextSecondary = Color(0xFFA0A0AE)
-val TextMuted = Color(0xFF6E6E7D)
+val TextPrimary = Color(0xFFF5F6FA)
+val TextSecondary = Color(0xFFA4A8BA)
+val TextMuted = Color(0xFF6E738A)
 
 // Text Colors - Light
-val TextPrimaryLight = Color(0xFF111113)
-val TextSecondaryLight = Color(0xFF525260)
-val TextMutedLight = Color(0xFF858594)
+val TextPrimaryLight = Color(0xFF0F172A)
+val TextSecondaryLight = Color(0xFF475569)
+val TextMutedLight = Color(0xFF7B8798)
 
 /**
- * Immutable Color Scheme for AniFlow's Design System.
+ * Immutable Color Scheme for AniFlow's Bento Design System.
  */
 @Immutable
 data class AniFlowColorScheme(
     val primary: Color,
+    val onPrimary: Color,
     val primaryVariant: Color,
     val primarySubtle: Color,
+    val secondary: Color,
+    val onSecondary: Color,
+    val tertiary: Color,
     val background: Color,
     val surface: Color,
     val surfaceElevated: Color,
@@ -101,57 +156,154 @@ data class AniFlowColorScheme(
     val error: Color = ErrorRose,
     val info: Color = InfoBlue,
     val isDark: Boolean = true,
+    val accentHex: String = "#D5EE64",
+    val heroSurface: Color = AcidLime,
+    val heroOnSurface: Color = InkOnAccent,
+    val heroPillSurface: Color = Color(0xFF1A1B20),
+    val dockContainer: Color = DockContainerDark,
+    val dockBorder: Color = Color(0xFF2C3042),
+    val dockItemSurface: Color = Color(0xFF212432),
+    val dockInactiveIcon: Color = Color(0xFF9195AB),
+    val dockActiveContainer: Color = AcidLime,
+    val dockActiveContent: Color = InkOnAccent,
     val acidLime: Color = AcidLime,
     val inkOnAccent: Color = InkOnAccent,
     val softLavender: Color = SoftLavender,
     val vibrantLavender: Color = VibrantLavender,
     val softOrchid: Color = SoftOrchid,
-    val pillActiveWhite: Color = PillActiveWhite,
-    val dockContainer: Color = DockContainer
+    val pillActiveWhite: Color = PillActiveWhite
 )
 
-val DarkAniFlowColorScheme = AniFlowColorScheme(
-    primary = AcidLime,
-    primaryVariant = VibrantLavender,
-    primarySubtle = AcidLimeSubtle,
-    background = DarkBackground,
-    surface = DarkSurface,
-    surfaceElevated = DarkSurfaceElevated,
-    surfaceVariant = DarkSurfaceVariant,
-    border = DarkCardBorder,
-    borderSubtle = DarkCardBorderSubtle,
-    textPrimary = TextPrimary,
-    textSecondary = TextSecondary,
-    textMuted = TextMuted,
-    isDark = true,
-    acidLime = AcidLime,
-    inkOnAccent = InkOnAccent,
-    softLavender = SoftLavender,
-    vibrantLavender = VibrantLavender,
-    softOrchid = SoftOrchid,
-    pillActiveWhite = PillActiveWhite,
-    dockContainer = DockContainer
-)
+fun createAniFlowColorScheme(
+    isDark: Boolean,
+    accent: ThemeAccent = ThemeAccent.ObsidianLime
+): AniFlowColorScheme {
+    if (isDark) {
+        val primary = accent.darkSwatch
+        val subtle = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFF222813)
+            ThemeAccent.MidnightIndigo -> Color(0xFF1E2242)
+            ThemeAccent.SakuraRose -> Color(0xFF331823)
+            ThemeAccent.EmeraldMint -> Color(0xFF132A22)
+            ThemeAccent.CrimsonCyber -> Color(0xFF2F2411)
+        }
+        val secondary = accent.secondarySwatch
+        val tertiary = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFFEBC6FF)
+            ThemeAccent.MidnightIndigo -> Color(0xFFC4B5FD)
+            ThemeAccent.SakuraRose -> Color(0xFFFDE68A)
+            ThemeAccent.EmeraldMint -> Color(0xFFA7F3D0)
+            ThemeAccent.CrimsonCyber -> Color(0xFFFDA4AF)
+        }
+        return AniFlowColorScheme(
+            primary = primary,
+            onPrimary = InkOnAccent,
+            primaryVariant = secondary,
+            primarySubtle = subtle,
+            secondary = secondary,
+            onSecondary = InkOnAccent,
+            tertiary = tertiary,
+            background = DarkBackground,
+            surface = DarkSurface,
+            surfaceElevated = DarkSurfaceElevated,
+            surfaceVariant = DarkSurfaceVariant,
+            border = DarkCardBorder,
+            borderSubtle = DarkCardBorderSubtle,
+            textPrimary = TextPrimary,
+            textSecondary = TextSecondary,
+            textMuted = TextMuted,
+            isDark = true,
+            accentHex = accent.darkAccentHex,
+            heroSurface = primary,
+            heroOnSurface = InkOnAccent,
+            heroPillSurface = Color(0xFF16181F),
+            dockContainer = DockContainerDark,
+            dockBorder = Color(0xFF2C3042),
+            dockItemSurface = Color(0xFF212432),
+            dockInactiveIcon = Color(0xFF9398AE),
+            dockActiveContainer = primary,
+            dockActiveContent = InkOnAccent,
+            acidLime = primary,
+            inkOnAccent = InkOnAccent,
+            softLavender = secondary,
+            vibrantLavender = primary,
+            softOrchid = tertiary,
+            pillActiveWhite = primary
+        )
+    } else {
+        val primary = accent.lightSwatch
+        val subtle = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFFECF7CA)
+            ThemeAccent.MidnightIndigo -> Color(0xFFE6E8FF)
+            ThemeAccent.SakuraRose -> Color(0xFFFFE4E9)
+            ThemeAccent.EmeraldMint -> Color(0xFFD9F9EC)
+            ThemeAccent.CrimsonCyber -> Color(0xFFFEF0D1)
+        }
+        val heroBg = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFFE4F79A)
+            ThemeAccent.MidnightIndigo -> Color(0xFFE0E7FF)
+            ThemeAccent.SakuraRose -> Color(0xFFFFE4E6)
+            ThemeAccent.EmeraldMint -> Color(0xFFD1FAE5)
+            ThemeAccent.CrimsonCyber -> Color(0xFFFEF3C7)
+        }
+        val heroInk = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFF1A2E05)
+            ThemeAccent.MidnightIndigo -> Color(0xFF1E1B4B)
+            ThemeAccent.SakuraRose -> Color(0xFF4C0519)
+            ThemeAccent.EmeraldMint -> Color(0xFF064E3B)
+            ThemeAccent.CrimsonCyber -> Color(0xFF451A03)
+        }
+        val secondaryBg = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFFEDE9FE)
+            ThemeAccent.MidnightIndigo -> Color(0xFFE0F2FE)
+            ThemeAccent.SakuraRose -> Color(0xFFFAE8FF)
+            ThemeAccent.EmeraldMint -> Color(0xFFCCFBF1)
+            ThemeAccent.CrimsonCyber -> Color(0xFFFFE4E6)
+        }
+        val tertiaryBg = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFFFAE8FF)
+            ThemeAccent.MidnightIndigo -> Color(0xFFF3E8FF)
+            ThemeAccent.SakuraRose -> Color(0xFFFEF3C7)
+            ThemeAccent.EmeraldMint -> Color(0xFFE0F2FE)
+            ThemeAccent.CrimsonCyber -> Color(0xFFEDE9FE)
+        }
+        return AniFlowColorScheme(
+            primary = primary,
+            onPrimary = Color.White,
+            primaryVariant = accent.secondarySwatch,
+            primarySubtle = subtle,
+            secondary = accent.secondarySwatch,
+            onSecondary = InkOnAccent,
+            tertiary = tertiaryBg,
+            background = LightBackground,
+            surface = LightSurface,
+            surfaceElevated = LightSurfaceElevated,
+            surfaceVariant = LightSurfaceVariant,
+            border = LightCardBorder,
+            borderSubtle = LightCardBorderSubtle,
+            textPrimary = TextPrimaryLight,
+            textSecondary = TextSecondaryLight,
+            textMuted = TextMutedLight,
+            isDark = false,
+            accentHex = accent.lightAccentHex,
+            heroSurface = heroBg,
+            heroOnSurface = heroInk,
+            heroPillSurface = Color.White,
+            dockContainer = Color(0xFFFFFFFF),
+            dockBorder = Color(0xFFDCE2EE),
+            dockItemSurface = Color(0xFFF1F4F9),
+            dockInactiveIcon = Color(0xFF64748B),
+            dockActiveContainer = primary,
+            dockActiveContent = Color.White,
+            acidLime = primary,
+            inkOnAccent = Color.White,
+            softLavender = secondaryBg,
+            vibrantLavender = primary,
+            softOrchid = tertiaryBg,
+            pillActiveWhite = primary
+        )
+    }
+}
 
-val LightAniFlowColorScheme = AniFlowColorScheme(
-    primary = AccentBlueVioletLight,
-    primaryVariant = VibrantLavender,
-    primarySubtle = LavenderSubtleLight,
-    background = LightBackground,
-    surface = LightSurface,
-    surfaceElevated = LightSurfaceElevated,
-    surfaceVariant = LightSurfaceVariant,
-    border = LightCardBorder,
-    borderSubtle = LightCardBorderSubtle,
-    textPrimary = TextPrimaryLight,
-    textSecondary = TextSecondaryLight,
-    textMuted = TextMutedLight,
-    isDark = false,
-    acidLime = AcidLime,
-    inkOnAccent = InkOnAccent,
-    softLavender = SoftLavender,
-    vibrantLavender = VibrantLavender,
-    softOrchid = SoftOrchid,
-    pillActiveWhite = PillActiveWhite,
-    dockContainer = DockContainer
-)
+val DarkAniFlowColorScheme = createAniFlowColorScheme(isDark = true, accent = ThemeAccent.ObsidianLime)
+val LightAniFlowColorScheme = createAniFlowColorScheme(isDark = false, accent = ThemeAccent.ObsidianLime)

@@ -1,6 +1,8 @@
 package com.aniflow.navigation
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -230,8 +232,8 @@ fun AppShell(
                     header = {
                         FloatingActionButton(
                             onClick = onQuickImportClick,
-                            containerColor = AcidLime,
-                            contentColor = InkOnAccent,
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
                             modifier = Modifier.padding(vertical = 16.dp)
                         ) {
                             Icon(
@@ -252,9 +254,9 @@ fun AppShell(
                             label = { Text(title, style = AniFlowTheme.typography.caption) },
                             selected = selected,
                             colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = InkOnAccent,
-                                selectedTextColor = AcidLime,
-                                indicatorColor = VibrantLavender,
+                                selectedIconColor = colors.dockActiveContent,
+                                selectedTextColor = colors.primary,
+                                indicatorColor = colors.dockActiveContainer,
                                 unselectedIconColor = colors.textSecondary,
                                 unselectedTextColor = colors.textSecondary
                             ),
@@ -284,22 +286,31 @@ private fun FloatingCapsuleBottomDock(
     onSelect: (BottomNavDestination) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Surface(
-        color = DockContainer,
-        shape = RoundedCornerShape(36.dp),
-        shadowElevation = 18.dp,
-        border = BorderStroke(1.dp, InkOnAccent.copy(alpha = 0.08f)),
-        modifier = modifier
+        color = colors.dockContainer,
+        shape = RoundedCornerShape(32.dp),
+        shadowElevation = if (colors.isDark) 14.dp else 18.dp,
+        border = BorderStroke(1.dp, colors.dockBorder),
+        modifier = modifier.animateContentSize()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
         ) {
             destinations.forEach { dest ->
                 val selected = currentRoute == dest.route.route ||
                     (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
                 val title = stringResource(dest.titleRes)
+                val pillBg by animateColorAsState(
+                    targetValue = if (selected) colors.dockActiveContainer else colors.dockItemSurface,
+                    label = "dockPillBg"
+                )
+                val pillContent by animateColorAsState(
+                    targetValue = if (selected) colors.dockActiveContent else colors.dockInactiveIcon,
+                    label = "dockPillContent"
+                )
 
                 Box(contentAlignment = Alignment.TopEnd) {
                     if (selected) {
@@ -307,22 +318,22 @@ private fun FloatingCapsuleBottomDock(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier
-                                .height(40.dp)
+                                .height(42.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(VibrantLavender)
+                                .background(pillBg)
                                 .clickable { onSelect(dest) }
-                                .padding(horizontal = 13.dp)
+                                .padding(horizontal = 14.dp)
                                 .semantics { contentDescription = title }
                         ) {
                             Icon(
                                 imageVector = dest.icon,
                                 contentDescription = title,
-                                tint = InkOnAccent,
+                                tint = pillContent,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = title,
-                                color = InkOnAccent,
+                                color = pillContent,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 1,
@@ -334,16 +345,16 @@ private fun FloatingCapsuleBottomDock(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(DockItemSurface)
+                                .background(pillBg)
                                 .clickable { onSelect(dest) }
                                 .semantics { contentDescription = title }
                         ) {
                             Icon(
                                 imageVector = dest.icon,
                                 contentDescription = title,
-                                tint = DockInactiveIcon,
+                                tint = pillContent,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -354,13 +365,13 @@ private fun FloatingCapsuleBottomDock(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .offset(x = (-1).dp, y = (-1).dp)
-                                .size(16.dp)
+                                .size(17.dp)
                                 .clip(CircleShape)
-                                .background(AcidLime)
+                                .background(colors.primary)
                         ) {
                             Text(
                                 text = if (stagedCount > 9) "9+" else stagedCount.toString(),
-                                color = InkOnAccent,
+                                color = colors.onPrimary,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
@@ -379,27 +390,29 @@ private fun StagedRelayPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Surface(
-        color = AcidLime,
+        color = colors.surfaceElevated,
         shape = RoundedCornerShape(50),
         shadowElevation = 10.dp,
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)),
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(InkOnAccent)
+                    .background(colors.primary)
             ) {
                 Icon(
                     imageVector = Icons.Default.Launch,
                     contentDescription = null,
-                    tint = AcidLime,
+                    tint = colors.onPrimary,
                     modifier = Modifier.size(13.dp)
                 )
             }
@@ -410,7 +423,7 @@ private fun StagedRelayPill(
                 } else {
                     "$stagedCount staged in Relay Queue"
                 },
-                color = InkOnAccent,
+                color = colors.textPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,

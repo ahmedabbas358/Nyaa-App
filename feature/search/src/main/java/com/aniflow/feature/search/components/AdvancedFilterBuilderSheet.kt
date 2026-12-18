@@ -43,17 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.domain.search.model.SearchPreset
 
 data class AdvancedFilterSelection(
@@ -81,6 +75,7 @@ fun AdvancedFilterBuilderSheet(
     onDismiss: () -> Unit
 ) {
     var selection by remember { mutableStateOf(initialSelection) }
+    val colors = AniFlowTheme.colors
 
     val resolutions = listOf("1080p", "720p", "4K / 2160p", "480p")
     val codecs = listOf("HEVC", "H.264", "AV1")
@@ -91,7 +86,7 @@ fun AdvancedFilterBuilderSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = DarkSurface
+        containerColor = colors.surfaceElevated
     ) {
         Column(
             modifier = Modifier
@@ -99,16 +94,15 @@ fun AdvancedFilterBuilderSheet(
                 .padding(AppSpacing.lg)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.FilterList, contentDescription = null, tint = PrimaryIndigo)
+                    Icon(Icons.Default.FilterList, contentDescription = null, tint = colors.primary)
                     Spacer(Modifier.width(AppSpacing.sm))
-                    Text("Advanced Filter Builder", style = AppTypography.headline, color = TextPrimary)
+                    Text("Advanced Filter Builder", style = AppTypography.headline, color = colors.textPrimary)
                 }
                 TextButton(onClick = { selection = AdvancedFilterSelection() }) {
                     Text("Reset", style = AppTypography.caption, color = AppSemanticColors.Error)
@@ -117,8 +111,7 @@ fun AdvancedFilterBuilderSheet(
 
             Spacer(Modifier.height(AppSpacing.md))
 
-            // Presets Row (Section 25)
-            Text("Quick Presets", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = PrimaryIndigo)
+            Text("Quick Presets", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = colors.primary)
             Spacer(Modifier.height(4.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                 item {
@@ -244,12 +237,12 @@ fun AdvancedFilterBuilderSheet(
                     },
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryIndigo,
-                        contentColor = InkOnAccent
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
                     ),
                     shape = RoundedCornerShape(AppShapes.sm)
                 ) {
-                    Text("Apply Filters", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                    Text("Apply Filters", fontWeight = FontWeight.Bold, color = colors.onPrimary)
                 }
             }
         }
@@ -262,8 +255,9 @@ private fun FilterCategorySection(
     title: String,
     content: @Composable () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Column(modifier = Modifier.padding(vertical = AppSpacing.xs)) {
-        Text(title, style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = TextSecondary)
+        Text(title, style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = colors.textSecondary)
         Spacer(Modifier.height(4.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
@@ -276,10 +270,11 @@ private fun FilterCategorySection(
 
 @Composable
 private fun PresetChip(name: String, onClick: () -> Unit) {
+    val colors = AniFlowTheme.colors
     FilterChip(
         selected = false,
         onClick = onClick,
-        label = { Text(name, style = AppTypography.caption) },
-        colors = FilterChipDefaults.filterChipColors(containerColor = DarkCardBorder)
+        label = { Text(name, style = AppTypography.caption, color = colors.textPrimary) },
+        colors = FilterChipDefaults.filterChipColors(containerColor = colors.surfaceVariant)
     )
 }

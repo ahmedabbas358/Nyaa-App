@@ -29,10 +29,13 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
@@ -42,6 +45,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -64,6 +69,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -73,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -90,15 +97,22 @@ import com.aniflow.core.ui.R
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.AniErrorState
 import com.aniflow.core.ui.components.AniSectionHeader
+import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.BentoHeroCard
 import com.aniflow.core.ui.components.BentoPastelCard
 import com.aniflow.core.ui.components.BentoPillChip
 import com.aniflow.core.ui.components.NyaaTrustBadge
 import com.aniflow.core.ui.components.SwarmMetricPill
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.components.UpdateAvailableDialog
+import com.aniflow.core.ui.components.UpdateBannerCard
 import com.aniflow.core.ui.model.ReleaseUiModel
 import com.aniflow.core.ui.model.toUiModel
 import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.settings.FeedDisplayMode
+import com.aniflow.core.ui.util.GitHubReleaseInfo
+import com.aniflow.core.ui.util.GitHubUpdateChecker
+import com.aniflow.core.ui.util.UpdateCheckResult
 import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppElevation
@@ -570,6 +584,21 @@ fun HomeScreen(
     var mirrorMenuExpanded by remember { mutableStateOf(false) }
     val selectedReleaseIds = remember { mutableStateListOf<String>() }
     var batchModalReleases by remember { mutableStateOf<List<ReleaseUiModel>?>(null) }
+    var availableUpdate by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(brokerSettings.autoCheckUpdates) {
+        if (brokerSettings.autoCheckUpdates && availableUpdate == null) {
+            when (val res = GitHubUpdateChecker.checkForUpdate(context)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    if (res.release.tagName != brokerSettings.dismissedUpdateTag) {
+                        availableUpdate = res.release
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
 
     val activeMirrorHost = remember(brokerSettings.nyaaMirrorUrl) {
         runCatching { java.net.URI(brokerSettings.nyaaMirrorUrl).host }.getOrNull() ?: "nyaa.si"
@@ -598,15 +627,16 @@ fun HomeScreen(
                         Surface(
                             color = colors.surfaceVariant,
                             shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                             modifier = Modifier
-                                .padding(end = 4.dp)
+                                .padding(end = 2.dp)
                                 .clickable { mirrorMenuExpanded = true }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                             ) {
-                                Icon(Icons.Default.Public, contentDescription = null, tint = AcidLime, modifier = Modifier.size(13.dp))
+                                Icon(Icons.Default.Public, contentDescription = null, tint = colors.primary, modifier = Modifier.size(13.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = activeMirrorHost,
@@ -635,13 +665,41 @@ fun HomeScreen(
                         }
                     }
 
-                    IconButton(onClick = onNavigateToSearch) {
+                    IconButton(
+                        onClick = {
+                            val nextMode = when (brokerSettings.feedDisplayMode) {
+                                FeedDisplayMode.PosterCards -> FeedDisplayMode.PosterGrid
+                                FeedDisplayMode.PosterGrid -> FeedDisplayMode.CompactList
+                                FeedDisplayMode.CompactList -> FeedDisplayMode.PosterCards
+                            }
+                            brokerPrefs.setFeedDisplayMode(nextMode)
+                        }
+                    ) {
+                        val viewIcon = when (brokerSettings.feedDisplayMode) {
+                            FeedDisplayMode.PosterCards -> Icons.Default.ViewAgenda
+                            FeedDisplayMode.PosterGrid -> Icons.Default.GridView
+                            FeedDisplayMode.CompactList -> Icons.Default.ViewList
+                        }
                         Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = stringResource(R.string.cd_search),
+                            imageVector = viewIcon,
+                            contentDescription = "Cycle Display Layout (${brokerSettings.feedDisplayMode.label})",
                             tint = colors.textPrimary
                         )
                     }
+
+                    IconButton(
+                        onClick = {
+                            val nextTheme = if (colors.isDark) ThemeMode.Light else ThemeMode.Dark
+                            brokerPrefs.setThemeMode(nextTheme)
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (colors.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                            contentDescription = if (colors.isDark) "Switch to Daylight Mode" else "Switch to Obsidian Dark Mode",
+                            tint = colors.primary
+                        )
+                    }
+
                     IconButton(onClick = viewModel::onTriggerImmediateSync) {
                         if (state.isSyncing) {
                             CircularProgressIndicator(
@@ -653,7 +711,7 @@ fun HomeScreen(
                             Icon(
                                 imageVector = Icons.Default.Sync,
                                 contentDescription = "Sync Nyaa",
-                                tint = AcidLime
+                                tint = colors.primary
                             )
                         }
                     }
@@ -676,7 +734,7 @@ fun HomeScreen(
                             .padding(paddingValues)
                     ) {
                         CircularProgressIndicator(
-                            color = AcidLime,
+                            color = colors.primary,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -697,6 +755,21 @@ fun HomeScreen(
                     HomeDashboardContent(
                         state = state,
                         activeMirror = brokerSettings.nyaaMirrorUrl,
+                        displayMode = brokerSettings.feedDisplayMode,
+                        onCycleDisplayMode = {
+                            val nextMode = when (brokerSettings.feedDisplayMode) {
+                                FeedDisplayMode.PosterCards -> FeedDisplayMode.PosterGrid
+                                FeedDisplayMode.PosterGrid -> FeedDisplayMode.CompactList
+                                FeedDisplayMode.CompactList -> FeedDisplayMode.PosterCards
+                            }
+                            brokerPrefs.setFeedDisplayMode(nextMode)
+                        },
+                        availableUpdate = availableUpdate,
+                        onViewUpdate = { showUpdateDialog = true },
+                        onDismissUpdateBanner = {
+                            availableUpdate?.let { brokerPrefs.setDismissedUpdateTag(it.tagName) }
+                            availableUpdate = null
+                        },
                         bottomDockPadding = bottomDockPadding,
                         selectedReleaseIds = selectedReleaseIds,
                         onToggleSelectRelease = { id ->
@@ -723,9 +796,10 @@ fun HomeScreen(
                 val pool = if (state.liveReleases.isNotEmpty()) state.liveReleases else state.recentReleases
                 val chosen = pool.filter { it.id in selectedReleaseIds }
                 Surface(
-                    color = AcidLime,
+                    color = colors.heroSurface,
                     shape = RoundedCornerShape(22.dp),
                     shadowElevation = 12.dp,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -744,22 +818,23 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(InkOnAccent.copy(alpha = 0.12f))
+                                    .background(colors.heroOnSurface.copy(alpha = 0.12f))
                             ) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = InkOnAccent, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.heroOnSurface, modifier = Modifier.size(15.dp))
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "${selectedReleaseIds.size} selected",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = InkOnAccent
+                                color = colors.heroOnSurface
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Surface(
-                                color = SoftLavender,
+                                color = colors.surfaceElevated,
                                 shape = RoundedCornerShape(14.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                                 modifier = Modifier
                                     .height(36.dp)
                                     .clickable {
@@ -771,14 +846,14 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(horizontal = 10.dp)
                                 ) {
-                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                    Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                 }
                             }
                             Button(
                                 onClick = { if (chosen.isNotEmpty()) batchModalReleases = chosen },
-                                colors = ButtonDefaults.buttonColors(containerColor = InkOnAccent, contentColor = AcidLime),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.heroOnSurface, contentColor = colors.heroSurface),
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier.height(36.dp)
@@ -791,6 +866,21 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        if (showUpdateDialog && availableUpdate != null) {
+            val rel = availableUpdate!!
+            val installedVer = remember { GitHubUpdateChecker.getInstalledVersionName(context) }
+            UpdateAvailableDialog(
+                release = rel,
+                currentVersion = installedVer,
+                onDismiss = { showUpdateDialog = false },
+                onIgnoreVersion = {
+                    brokerPrefs.setDismissedUpdateTag(rel.tagName)
+                    showUpdateDialog = false
+                    availableUpdate = null
+                }
+            )
         }
 
         // Mount EpisodeBatchSelectionSheet when requested
@@ -844,6 +934,11 @@ fun HomeScreen(
 private fun HomeDashboardContent(
     state: HomeUiState,
     activeMirror: String,
+    displayMode: FeedDisplayMode,
+    onCycleDisplayMode: () -> Unit,
+    availableUpdate: GitHubReleaseInfo?,
+    onViewUpdate: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
     bottomDockPadding: androidx.compose.ui.unit.Dp,
     selectedReleaseIds: List<String>,
     onToggleSelectRelease: (String) -> Unit,
@@ -860,6 +955,7 @@ private fun HomeDashboardContent(
     onRelayRelease: (ReleaseUiModel) -> Unit,
     contentPadding: PaddingValues
 ) {
+    val colors = AniFlowTheme.colors
     val mirrorHost = remember(activeMirror) {
         runCatching { java.net.URI(activeMirror).host }.getOrNull() ?: "nyaa.si"
     }
@@ -879,7 +975,19 @@ private fun HomeDashboardContent(
             .fillMaxSize()
             .padding(contentPadding)
     ) {
-        // 1. Clean Electric Acid Lime Bento Hero Card
+        // Optional GitHub Update Banner
+        if (availableUpdate != null) {
+            item(key = "home_update_banner") {
+                UpdateBannerCard(
+                    release = availableUpdate,
+                    onViewUpdate = onViewUpdate,
+                    onDismiss = onDismissUpdateBanner,
+                    modifier = Modifier.padding(horizontal = AppSpacing.md)
+                )
+            }
+        }
+
+        // 1. Theme-Adaptive Bento Hero Card
         item(key = "home_bento_hero") {
             val minutes = state.syncCountdownSeconds / 60
             val seconds = state.syncCountdownSeconds % 60
@@ -893,28 +1001,28 @@ private fun HomeDashboardContent(
                     badgeText = if (state.isSyncing) "SYNC" else formattedTime,
                     actionText = if (stagedCount > 0) "Open Relay Hub ($stagedCount)" else "Browse Live Nyaa",
                     onActionClick = { if (stagedCount > 0) onNavigateToDownloads() else onOpenPortal() },
-                    accentColor = AcidLime,
                     extraContent = {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                color = Color.White,
+                                color = colors.heroPillSurface,
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.clickable(enabled = !state.isSyncing, onClick = onTriggerSync)
                             ) {
+                                val syncInk = if (colors.isDark) Color.White else colors.heroOnSurface
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = syncInk, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Sync Now", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                                    Text("Sync Now", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = syncInk)
                                 }
                             }
                             Surface(
-                                color = InkOnAccent.copy(alpha = 0.14f),
+                                color = colors.heroOnSurface.copy(alpha = 0.14f),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier.clickable(onClick = onNavigateToImport)
                             ) {
@@ -922,9 +1030,9 @@ private fun HomeDashboardContent(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.heroOnSurface, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Batch Paste", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                    Text("Batch Paste", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.heroOnSurface)
                                 }
                             }
                         }
@@ -933,7 +1041,7 @@ private fun HomeDashboardContent(
             }
         }
 
-        // 2. Two-Column Pastel Bento Quick Cards (Soft Orchid Relay Queue + Periwinkle Live Portal)
+        // 2. Two-Column Pastel Bento Quick Cards
         item(key = "home_pastel_bento_row") {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -945,7 +1053,7 @@ private fun HomeDashboardContent(
                     title = "Relay Queue",
                     subtitle = if (stagedCount > 0) "Ready for 1DM / Flud" else "Stage links cleanly",
                     metricBadge = "$stagedCount STAGED",
-                    containerColor = SoftOrchid,
+                    containerColor = if (colors.isDark) SoftOrchid else colors.tertiary,
                     icon = Icons.Default.Launch,
                     onClick = onNavigateToDownloads,
                     modifier = Modifier.weight(1f)
@@ -954,7 +1062,7 @@ private fun HomeDashboardContent(
                     title = "Live Nyaa Web",
                     subtitle = "Mobile cards + multi-select",
                     metricBadge = "LIVE",
-                    containerColor = VibrantLavender,
+                    containerColor = if (colors.isDark) SoftLavender else colors.softLavender,
                     icon = Icons.Default.Public,
                     onClick = onOpenPortal,
                     modifier = Modifier.weight(1f)
@@ -977,7 +1085,7 @@ private fun HomeDashboardContent(
             HomeSearchTrigger(onClick = onNavigateToSearch)
         }
 
-        // 5. Pure-White Active Pill Quick Filters
+        // 5. Quick Filters
         item(key = "home_quick_filters") {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = AppSpacing.md),
@@ -993,7 +1101,7 @@ private fun HomeDashboardContent(
             }
         }
 
-        // 6. Detected Multi-Release Series Carousel (never duplicates single items)
+        // 6. Detected Multi-Release Series Carousel with MAL Posters
         if (multiSeriesGroups.isNotEmpty()) {
             item(key = "home_live_anime_section_header") {
                 Column(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
@@ -1018,38 +1126,89 @@ private fun HomeDashboardContent(
                         GroupedAnimeCard(
                             item = group,
                             onClick = { onOpenBatchSelection(group) },
-                            modifier = Modifier.width(276.dp)
+                            modifier = Modifier.width(284.dp)
                         )
                     }
                 }
             }
         }
 
-        // 7. Direct Live Nyaa Releases with Checkboxes + 1-Tap Stage & Relay
+        // 7. Direct Live Nyaa Releases with 3 Display Modes (Cards / Grid / Compact)
         if (releasesToDisplay.isNotEmpty()) {
             item(key = "home_new_releases_header") {
                 AniSectionHeader(
                     title = stringResource(R.string.home_new_releases),
                     subtitle = "${releasesToDisplay.size} live releases from $mirrorHost",
-                    actionText = stringResource(R.string.home_see_all),
-                    onActionClick = onNavigateToSearch,
+                    actionText = "${displayMode.label} View",
+                    onActionClick = onCycleDisplayMode,
                     modifier = Modifier.padding(horizontal = AppSpacing.md)
                 )
             }
 
-            items(
-                items = releasesToDisplay.take(30),
-                key = { "rel_${it.id}" }
-            ) { release ->
-                Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
-                    HomeBrokerReleaseCard(
-                        release = release,
-                        isSelected = selectedReleaseIds.contains(release.id),
-                        onToggleSelect = { onToggleSelectRelease(release.id) },
-                        onClick = { onReleaseClick(release.id) },
-                        onStageClick = { onStageRelease(release) },
-                        onRelayClick = { onRelayRelease(release) }
-                    )
+            val cappedReleases = releasesToDisplay.take(30)
+            when (displayMode) {
+                FeedDisplayMode.PosterGrid -> {
+                    val rows = cappedReleases.chunked(2)
+                    items(
+                        items = rows,
+                        key = { pair -> "grid_${pair.joinToString("_") { it.id }}" }
+                    ) { rowPair ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = AppSpacing.md)
+                        ) {
+                            rowPair.forEach { release ->
+                                HomePosterGridCard(
+                                    release = release,
+                                    isSelected = selectedReleaseIds.contains(release.id),
+                                    onToggleSelect = { onToggleSelectRelease(release.id) },
+                                    onClick = { onReleaseClick(release.id) },
+                                    onRelayClick = { onRelayRelease(release) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowPair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                FeedDisplayMode.CompactList -> {
+                    items(
+                        items = cappedReleases,
+                        key = { "cmp_${it.id}" }
+                    ) { release ->
+                        Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
+                            HomeCompactReleaseRow(
+                                release = release,
+                                isSelected = selectedReleaseIds.contains(release.id),
+                                onToggleSelect = { onToggleSelectRelease(release.id) },
+                                onClick = { onReleaseClick(release.id) },
+                                onRelayClick = { onRelayRelease(release) }
+                            )
+                        }
+                    }
+                }
+
+                FeedDisplayMode.PosterCards -> {
+                    items(
+                        items = cappedReleases,
+                        key = { "rel_${it.id}" }
+                    ) { release ->
+                        Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
+                            HomeBrokerReleaseCard(
+                                release = release,
+                                isSelected = selectedReleaseIds.contains(release.id),
+                                onToggleSelect = { onToggleSelectRelease(release.id) },
+                                onClick = { onReleaseClick(release.id) },
+                                onStageClick = { onStageRelease(release) },
+                                onRelayClick = { onRelayRelease(release) }
+                            )
+                        }
+                    }
                 }
             }
         } else if (!state.isSyncing) {
@@ -1077,58 +1236,94 @@ private fun HomeBrokerReleaseCard(
 ) {
     val colors = AniFlowTheme.colors
     Surface(
-        color = if (isSelected) AcidLime.copy(alpha = 0.08f) else colors.surface,
+        color = if (isSelected) colors.primary.copy(alpha = 0.08f) else colors.surface,
         shape = RoundedCornerShape(22.dp),
         border = androidx.compose.foundation.BorderStroke(
             width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) AcidLime else colors.border
+            color = if (isSelected) colors.primary else colors.border
         ),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = isSelected,
-                        onCheckedChange = { onToggleSelect() },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = AcidLime,
-                            checkmarkColor = InkOnAccent
-                        ),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    NyaaTrustBadge(
-                        isTrusted = release.isTrusted,
-                        isRemake = release.isRemake,
-                        isBatch = release.isBatch
-                    )
-                }
-                Text(
-                    text = release.uploader,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SoftLavender,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                AnimePosterImage(
+                    rawTitle = release.animeTitle.ifBlank { release.title },
+                    cornerRadius = 14.dp,
+                    modifier = Modifier
+                        .width(66.dp)
+                        .height(96.dp)
                 )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        NyaaTrustBadge(
+                            isTrusted = release.isTrusted,
+                            isRemake = release.isRemake,
+                            isBatch = release.isBatch
+                        )
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { onToggleSelect() },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = colors.primary,
+                                checkmarkColor = colors.onPrimary
+                            ),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = release.title,
+                        fontSize = 13.5.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (release.resolution.isNotBlank() && release.resolution != "Unknown") {
+                            Surface(
+                                color = colors.primarySubtle,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = release.resolution,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = release.uploader,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = release.title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(8.dp))
+
+            Spacer(Modifier.height(10.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1143,6 +1338,7 @@ private fun HomeBrokerReleaseCard(
                     Surface(
                         color = colors.surfaceVariant,
                         shape = RoundedCornerShape(50),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                         modifier = Modifier.clickable(onClick = onStageClick)
                     ) {
                         Row(
@@ -1155,20 +1351,192 @@ private fun HomeBrokerReleaseCard(
                         }
                     }
                     Surface(
-                        color = AcidLime,
+                        color = colors.primary,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.clickable(onClick = onRelayClick)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.Launch, contentDescription = "Relay", tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePosterGridCard(
+    release: ReleaseUiModel,
+    isSelected: Boolean,
+    onToggleSelect: () -> Unit,
+    onClick: () -> Unit,
+    onRelayClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = AniFlowTheme.colors
+    Surface(
+        color = colors.surface,
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (isSelected) 2.dp else 1.dp,
+            color = if (isSelected) colors.primary else colors.border
+        ),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 2.55f)
+            ) {
+                AnimePosterImage(
+                    rawTitle = release.animeTitle.ifBlank { release.title },
+                    cornerRadius = 0.dp,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                            )
+                        )
+                )
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelect() },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.primary,
+                        checkmarkColor = colors.onPrimary
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(20.dp)
+                )
+                Text(
+                    text = "▲${release.seeders} • ${release.sizeFormatted}",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(
+                    text = release.title,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(34.dp)
+                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onRelayClick)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeCompactReleaseRow(
+    release: ReleaseUiModel,
+    isSelected: Boolean,
+    onToggleSelect: () -> Unit,
+    onClick: () -> Unit,
+    onRelayClick: () -> Unit
+) {
+    val colors = AniFlowTheme.colors
+    Surface(
+        color = if (isSelected) colors.primary.copy(alpha = 0.08f) else colors.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) colors.primary else colors.border
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(10.dp)
+        ) {
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { onToggleSelect() },
+                colors = CheckboxDefaults.colors(
+                    checkedColor = colors.primary,
+                    checkmarkColor = colors.onPrimary
+                ),
+                modifier = Modifier.size(20.dp)
+            )
+            AnimePosterImage(
+                rawTitle = release.animeTitle.ifBlank { release.title },
+                cornerRadius = 10.dp,
+                showScoreBadge = false,
+                modifier = Modifier
+                    .width(42.dp)
+                    .height(58.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = release.title,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "${release.sizeFormatted} • S:${release.seeders} • ${release.uploader}",
+                    fontSize = 10.5.sp,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onRelayClick,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary)
+            ) {
+                Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -1369,7 +1737,7 @@ private fun HomeSearchTrigger(onClick: () -> Unit) {
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = null,
-                tint = AcidLime,
+                tint = colors.primary,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(AppSpacing.sm))

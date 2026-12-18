@@ -38,17 +38,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.domain.search.model.ReleaseComparisonItem
 import com.aniflow.domain.search.model.ReleaseComparisonResult
 
@@ -63,10 +57,11 @@ fun ReleaseComparisonSheet(
     onSelectForDownload: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = DarkSurface
+        containerColor = colors.surfaceElevated
     ) {
         Column(
             modifier = Modifier
@@ -74,23 +69,22 @@ fun ReleaseComparisonSheet(
                 .padding(AppSpacing.lg)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.CompareArrows, contentDescription = null, tint = PrimaryIndigo)
+                    Icon(Icons.Default.CompareArrows, contentDescription = null, tint = colors.primary)
                     Spacer(Modifier.width(AppSpacing.sm))
                     Text(
                         text = "Compare Releases (${comparisonResult.items.size})",
                         style = AppTypography.headline,
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted)
                 }
             }
 
@@ -121,39 +115,38 @@ private fun ComparisonColumn(
     differences: List<com.aniflow.domain.search.model.ComparisonDifference>,
     onSelectForDownload: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Card(
         modifier = Modifier.width(260.dp),
-        colors = CardDefaults.cardColors(containerColor = DarkBackground),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
-            // Title & Uploader
             Text(
                 text = release.title,
                 style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                color = TextPrimary,
+                color = colors.textPrimary,
                 maxLines = 2
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "By ${release.uploader}",
                 style = AppTypography.caption,
-                color = PrimaryIndigo
+                color = colors.primary
             )
 
             Spacer(Modifier.height(AppSpacing.md))
 
-            // Attribute Rows
             differences.forEach { diff ->
                 val value = diff.valuesByReleaseId[release.releaseId.value] ?: "N/A"
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    Text(diff.attributeName, style = AppTypography.caption.copy(fontSize = 10.sp), color = TextMuted)
+                    Text(diff.attributeName, style = AppTypography.caption.copy(fontSize = 10.sp), color = colors.textMuted)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = value,
                             style = AppTypography.body.copy(fontSize = 12.sp, fontWeight = if (diff.hasDifference) FontWeight.Bold else FontWeight.Normal),
-                            color = if (diff.hasDifference) AppSemanticColors.Info else TextSecondary
+                            color = if (diff.hasDifference) AppSemanticColors.Info else colors.textSecondary
                         )
                         if (diff.hasDifference) {
                             Spacer(Modifier.width(4.dp))
@@ -176,22 +169,22 @@ private fun ComparisonColumn(
                 onClick = onSelectForDownload,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = com.aniflow.core.ui.theme.AcidLime,
-                    contentColor = com.aniflow.core.ui.theme.InkOnAccent
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(AppShapes.sm)
             ) {
                 Icon(
                     Icons.Default.Download,
                     contentDescription = null,
-                    tint = com.aniflow.core.ui.theme.InkOnAccent,
+                    tint = colors.onPrimary,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
                     "Select Release",
                     style = AppTypography.caption.copy(fontWeight = FontWeight.Bold),
-                    color = com.aniflow.core.ui.theme.InkOnAccent
+                    color = colors.onPrimary
                 )
             }
         }

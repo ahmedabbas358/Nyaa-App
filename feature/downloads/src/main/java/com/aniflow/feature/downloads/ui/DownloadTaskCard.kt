@@ -46,19 +46,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
 import com.aniflow.core.ui.theme.ErrorRose
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.SuccessGreen
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.VibrantLavender
 import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.feature.downloads.model.DownloadPriorityUi
 import com.aniflow.feature.downloads.model.DownloadStateUi
@@ -88,6 +80,7 @@ fun DownloadTaskCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = AniFlowTheme.colors
     var showOverflowMenu by remember { mutableStateOf(false) }
 
     val isRelayed = task.state == DownloadStateUi.Completed
@@ -100,7 +93,7 @@ fun DownloadTaskCard(
     val statusColor = when {
         isRelayed -> SuccessGreen
         isFailed -> ErrorRose
-        else -> VibrantLavender
+        else -> colors.primary
     }
 
     val torrentUrl = task.torrentUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
@@ -113,12 +106,12 @@ fun DownloadTaskCard(
             .clickable(onClick = onClick)
             .semantics { contentDescription = accessibilityDesc },
         colors = CardDefaults.cardColors(
-            containerColor = if (task.isSelectedForBulk) AcidLime.copy(alpha = 0.08f) else DarkSurface
+            containerColor = if (task.isSelectedForBulk) colors.primary.copy(alpha = 0.08f) else colors.surface
         ),
         shape = RoundedCornerShape(22.dp),
         border = androidx.compose.foundation.BorderStroke(
             if (task.isSelectedForBulk) 1.5.dp else 1.dp,
-            if (task.isSelectedForBulk) AcidLime else DarkCardBorder
+            if (task.isSelectedForBulk) colors.primary else colors.border
         )
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -135,9 +128,9 @@ fun DownloadTaskCard(
                         checked = task.isSelectedForBulk,
                         onCheckedChange = onToggleSelect,
                         colors = CheckboxDefaults.colors(
-                            checkedColor = AcidLime,
-                            checkmarkColor = InkOnAccent,
-                            uncheckedColor = TextMuted
+                            checkedColor = colors.primary,
+                            checkmarkColor = colors.onPrimary,
+                            uncheckedColor = colors.textMuted
                         ),
                         modifier = Modifier
                             .size(24.dp)
@@ -177,7 +170,7 @@ fun DownloadTaskCard(
                     Text(
                         text = task.animeTitle,
                         fontSize = 11.sp,
-                        color = SoftLavender,
+                        color = colors.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -186,12 +179,12 @@ fun DownloadTaskCard(
 
                 Box {
                     IconButton(onClick = { showOverflowMenu = true }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "More Actions", tint = TextMuted)
+                        Icon(Icons.Default.MoreVert, contentDescription = "More Actions", tint = colors.textMuted)
                     }
                     DropdownMenu(
                         expanded = showOverflowMenu,
                         onDismissRequest = { showOverflowMenu = false },
-                        modifier = Modifier.background(DarkSurface)
+                        modifier = Modifier.background(colors.surfaceElevated)
                     ) {
                         DropdownMenuItem(
                             text = { Text("Inspect Details") },
@@ -241,7 +234,7 @@ fun DownloadTaskCard(
             Text(
                 text = task.title,
                 style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                color = TextPrimary,
+                color = colors.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -261,7 +254,7 @@ fun DownloadTaskCard(
             ) {
                 if (primaryLink != null) {
                     Surface(
-                        color = DarkSurfaceVariant,
+                        color = colors.surfaceVariant,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.clickable {
                             TorrentClientBridge.copyToClipboard(context, primaryLink, "Copied link")
@@ -271,16 +264,16 @@ fun DownloadTaskCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = TextPrimary, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = colors.textPrimary, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Copy", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                            Text("Copy", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                         }
                     }
                 }
 
                 if (torrentUrl != null) {
                     Surface(
-                        color = DarkSurfaceVariant,
+                        color = colors.primarySubtle,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.clickable {
                             TorrentClientBridge.downloadTorrentFileDirectly(context, torrentUrl, task.title)
@@ -290,9 +283,9 @@ fun DownloadTaskCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = "Save .torrent", tint = SoftLavender, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Default.Download, contentDescription = "Save .torrent", tint = colors.primary, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(".torrent", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = SoftLavender)
+                            Text(".torrent", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
                         }
                     }
                 }
@@ -303,11 +296,11 @@ fun DownloadTaskCard(
                     onClick = { if (isRelayed) onRemoveHistory() else onCancel() },
                     modifier = Modifier.size(30.dp)
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = "Remove", tint = TextMuted, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Delete, contentDescription = "Remove", tint = colors.textMuted, modifier = Modifier.size(16.dp))
                 }
 
                 Surface(
-                    color = AcidLime,
+                    color = colors.primary,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.clickable {
                         if (primaryLink != null) {
@@ -321,13 +314,13 @@ fun DownloadTaskCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Icon(Icons.Default.Launch, contentDescription = "Relay", tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (isRelayed) "Re-send" else "Relay",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = InkOnAccent
+                            color = colors.onPrimary
                         )
                     }
                 }

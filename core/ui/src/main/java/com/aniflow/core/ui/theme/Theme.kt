@@ -22,49 +22,14 @@ val LocalBottomBarPadding = compositionLocalOf { 0.dp }
 
 private val LocalAniFlowColorScheme = staticCompositionLocalOf { DarkAniFlowColorScheme }
 
-private val MaterialDarkColorScheme = darkColorScheme(
-    primary = AcidLime,
-    onPrimary = InkOnAccent,
-    primaryContainer = VibrantLavender,
-    onPrimaryContainer = InkOnAccent,
-    secondary = SoftLavender,
-    onSecondary = InkOnAccent,
-    background = DarkBackground,
-    onBackground = TextPrimary,
-    surface = DarkSurface,
-    onSurface = TextPrimary,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = TextSecondary,
-    outline = DarkCardBorder,
-    error = ErrorRose,
-    onError = Color.White
-)
-
-private val MaterialLightColorScheme = lightColorScheme(
-    primary = AccentBlueVioletLight,
-    onPrimary = Color.White,
-    primaryContainer = SoftLavender,
-    onPrimaryContainer = InkOnAccent,
-    secondary = VibrantLavender,
-    onSecondary = InkOnAccent,
-    background = LightBackground,
-    onBackground = TextPrimaryLight,
-    surface = LightSurface,
-    onSurface = TextPrimaryLight,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = TextSecondaryLight,
-    outline = LightCardBorder,
-    error = ErrorRose,
-    onError = Color.White
-)
-
 /**
- * Central theme provider for AniFlow.
- * Supports System, Light, and Dark modes with custom AniFlowTokens & Material 3 color mapping.
+ * Central theme provider for AniFlow / NyaaFlow.
+ * Supports System, Light (Daylight), and Dark modes paired with 5 curated ThemeAccent palettes.
  */
 @Composable
 fun AniFlowTheme(
     themeMode: ThemeMode = ThemeMode.System,
+    themeAccent: ThemeAccent = ThemeAccent.ObsidianLime,
     content: @Composable () -> Unit
 ) {
     val isDark = when (themeMode) {
@@ -73,8 +38,44 @@ fun AniFlowTheme(
         ThemeMode.Light -> false
     }
 
-    val aniColors = if (isDark) DarkAniFlowColorScheme else LightAniFlowColorScheme
-    val materialColors = if (isDark) MaterialDarkColorScheme else MaterialLightColorScheme
+    val aniColors = createAniFlowColorScheme(isDark = isDark, accent = themeAccent)
+    val materialColors = if (isDark) {
+        darkColorScheme(
+            primary = aniColors.primary,
+            onPrimary = aniColors.onPrimary,
+            primaryContainer = aniColors.primarySubtle,
+            onPrimaryContainer = aniColors.primary,
+            secondary = aniColors.secondary,
+            onSecondary = aniColors.onSecondary,
+            background = aniColors.background,
+            onBackground = aniColors.textPrimary,
+            surface = aniColors.surface,
+            onSurface = aniColors.textPrimary,
+            surfaceVariant = aniColors.surfaceVariant,
+            onSurfaceVariant = aniColors.textSecondary,
+            outline = aniColors.border,
+            error = aniColors.error,
+            onError = Color.White
+        )
+    } else {
+        lightColorScheme(
+            primary = aniColors.primary,
+            onPrimary = aniColors.onPrimary,
+            primaryContainer = aniColors.primarySubtle,
+            onPrimaryContainer = aniColors.textPrimary,
+            secondary = aniColors.secondary,
+            onSecondary = aniColors.onSecondary,
+            background = aniColors.background,
+            onBackground = aniColors.textPrimary,
+            surface = aniColors.surface,
+            onSurface = aniColors.textPrimary,
+            surfaceVariant = aniColors.surfaceVariant,
+            onSurfaceVariant = aniColors.textSecondary,
+            outline = aniColors.border,
+            error = aniColors.error,
+            onError = Color.White
+        )
+    }
 
     CompositionLocalProvider(
         LocalAniFlowColorScheme provides aniColors
@@ -93,6 +94,7 @@ fun AniFlowTheme(
 ) {
     AniFlowTheme(
         themeMode = if (darkTheme) ThemeMode.Dark else ThemeMode.Light,
+        themeAccent = ThemeAccent.ObsidianLime,
         content = content
     )
 }

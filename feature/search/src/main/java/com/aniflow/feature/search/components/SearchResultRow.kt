@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,28 +41,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.NyaaTrustBadge
 import com.aniflow.core.ui.components.SwarmMetricPill
-import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
-import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PillActiveWhite
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.SoftLavender
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
-import com.aniflow.core.ui.theme.VibrantLavender
 import com.aniflow.domain.search.model.SearchResultItem
 import com.aniflow.domain.search.model.SearchSource
 
@@ -80,6 +72,7 @@ fun SearchResultRow(
     onToggleBatch: (Boolean) -> Unit = onToggleCompare,
     onQuickRelay: ((SearchResultItem.ReleaseResult) -> Unit)? = null,
     onQuickStage: ((SearchResultItem.ReleaseResult) -> Unit)? = null,
+    compactMode: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -92,76 +85,97 @@ fun SearchResultRow(
         return
     }
 
+    val colors = AniFlowTheme.colors
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelectedForBatch) AcidLime.copy(alpha = 0.08f) else DarkSurface
+            containerColor = if (isSelectedForBatch) colors.primary.copy(alpha = 0.08f) else colors.surface
         ),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(if (compactMode) 16.dp else 20.dp),
         border = androidx.compose.foundation.BorderStroke(
             if (isSelectedForBatch) 1.5.dp else 1.dp,
-            if (isSelectedForBatch) AcidLime else DarkCardBorder
+            if (isSelectedForBatch) colors.primary else colors.border
         )
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(if (compactMode) 10.dp else 13.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    if ((showBatchCheckbox || showCompareCheckbox) && item is SearchResultItem.ReleaseResult) {
-                        Checkbox(
-                            checked = isSelectedForBatch,
-                            onCheckedChange = onToggleBatch,
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = AcidLime,
-                                checkmarkColor = InkOnAccent
-                            ),
-                            modifier = Modifier.padding(end = 6.dp)
-                        )
-                    }
+                if ((showBatchCheckbox || showCompareCheckbox) && item is SearchResultItem.ReleaseResult) {
+                    Checkbox(
+                        checked = isSelectedForBatch,
+                        onCheckedChange = onToggleBatch,
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = colors.primary,
+                            checkmarkColor = colors.onPrimary
+                        ),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
 
-                    // Entity Icon
+                if (item is SearchResultItem.ReleaseResult || item is SearchResultItem.AnimeResult) {
+                    val artworkTitle = when (item) {
+                        is SearchResultItem.ReleaseResult -> item.animeTitle.ifBlank { item.title }
+                        else -> item.title
+                    }
+                    AnimePosterImage(
+                        rawTitle = artworkTitle,
+                        cornerRadius = if (compactMode) 10.dp else 12.dp,
+                        showScoreBadge = !compactMode,
+                        modifier = if (compactMode) {
+                            Modifier.width(42.dp).height(58.dp)
+                        } else {
+                            Modifier.width(58.dp).height(84.dp)
+                        }
+                    )
+                } else {
                     val icon = when (item) {
-                        is SearchResultItem.AnimeResult -> Icons.Default.Movie
                         is SearchResultItem.EpisodeResult -> Icons.Default.PlayCircle
-                        is SearchResultItem.ReleaseResult -> Icons.Default.Launch
                         is SearchResultItem.LibraryResult -> Icons.Default.Folder
                         is SearchResultItem.DownloadResult -> Icons.Default.Speed
                         else -> Icons.Default.Movie
                     }
-                    Icon(icon, contentDescription = null, tint = AcidLime, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(AppSpacing.sm))
+                    Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
+                }
 
-                    Column {
-                        if (item is SearchResultItem.ReleaseResult) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (item is SearchResultItem.ReleaseResult && !compactMode) {
                             NyaaTrustBadge(
                                 isTrusted = item.isTrusted,
                                 isRemake = item.isRemake,
                                 isBatch = item.isBatch,
-                                modifier = Modifier.padding(bottom = 4.dp)
+                                modifier = Modifier.padding(bottom = 3.dp)
                             )
+                        } else {
+                            Spacer(Modifier.width(1.dp))
                         }
-                        Text(
-                            text = item.title,
-                            style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                            color = TextPrimary,
-                            maxLines = 2
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        ItemSubtitle(item)
+                        SearchSourceBadge(item.source)
                     }
+                    Text(
+                        text = item.title,
+                        style = AppTypography.body.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (compactMode) 12.5.sp else 13.5.sp
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    ItemSubtitle(item)
                 }
-
-                Spacer(Modifier.width(6.dp))
-                SearchSourceBadge(item.source)
             }
 
-            // Explainability reasons snippet (Section 21)
-            if (item.matchedReasons.isNotEmpty()) {
+            if (!compactMode && item.matchedReasons.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     item.matchedReasons.take(2).forEach { reason ->
@@ -170,8 +184,7 @@ fun SearchResultRow(
                 }
             }
 
-            // Instant 1-Tap Relay & Stage Actions for Direct Nyaa Release Cards
-            if (item is SearchResultItem.ReleaseResult && (onQuickRelay != null || onQuickStage != null)) {
+            if (!compactMode && item is SearchResultItem.ReleaseResult && (onQuickRelay != null || onQuickStage != null)) {
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -182,8 +195,8 @@ fun SearchResultRow(
                         Button(
                             onClick = { onQuickRelay(item) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AcidLime,
-                                contentColor = InkOnAccent
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
                             ),
                             shape = RoundedCornerShape(50),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
@@ -191,24 +204,24 @@ fun SearchResultRow(
                                 .weight(1f)
                                 .height(34.dp)
                         ) {
-                            Icon(Icons.Default.Launch, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                         }
                     }
                     if (onQuickStage != null) {
                         OutlinedButton(
                             onClick = { onQuickStage(item) },
                             shape = RoundedCornerShape(50),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier
                                 .weight(0.9f)
                                 .height(34.dp)
                         ) {
-                            Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = SoftLavender, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                         }
                     }
                 }
@@ -217,8 +230,105 @@ fun SearchResultRow(
     }
 }
 
+@Composable
+fun SearchPosterGridItem(
+    item: SearchResultItem.ReleaseResult,
+    isSelectedForBatch: Boolean,
+    onToggleBatch: (Boolean) -> Unit,
+    onQuickRelay: (SearchResultItem.ReleaseResult) -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = AniFlowTheme.colors
+    Surface(
+        color = colors.surface,
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            if (isSelectedForBatch) 2.dp else 1.dp,
+            if (isSelectedForBatch) colors.primary else colors.border
+        ),
+        modifier = modifier.clickable(onClick = onClick)
+    ) {
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 2.55f)
+            ) {
+                AnimePosterImage(
+                    rawTitle = item.animeTitle.ifBlank { item.title },
+                    cornerRadius = 0.dp,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))
+                        )
+                )
+                Checkbox(
+                    checked = isSelectedForBatch,
+                    onCheckedChange = onToggleBatch,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.primary,
+                        checkmarkColor = colors.onPrimary
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(20.dp)
+                )
+                Text(
+                    text = "▲${item.seeders} • ${item.sizeFormatted}",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+            }
+
+            Column(modifier = Modifier.padding(10.dp)) {
+                Text(
+                    text = item.title,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(34.dp)
+                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onQuickRelay(item) }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
- * Bento Obsidian Anime & Season group card with Pastel/White EP pill and Acid-Lime CTA.
+ * Bento Anime & Season group card with MAL poster art, Season/EP pills and primary CTA.
  */
 @Composable
 fun GroupedAnimeCard(
@@ -226,131 +336,129 @@ fun GroupedAnimeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(24.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(13.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        color = VibrantLavender,
-                        shape = RoundedCornerShape(50)
+                AnimePosterImage(
+                    rawTitle = item.title,
+                    cornerRadius = 14.dp,
+                    modifier = Modifier
+                        .width(68.dp)
+                        .height(98.dp)
+                )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "S${item.seasonNumber}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InkOnAccent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                        Surface(
+                            color = colors.primarySubtle,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "S${item.seasonNumber}",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Surface(
+                            color = colors.surfaceVariant,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "${item.totalEpisodes} EP",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
-                    Surface(
-                        color = PillActiveWhite,
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = "${item.totalEpisodes} EP",
-                            fontSize = 11.sp,
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Text(
+                        text = item.title,
+                        style = AppTypography.body.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            color = InkOnAccent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
+                            fontSize = 14.5.sp,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(Modifier.height(4.dp))
+
+                    Text(
+                        text = "${item.releases.size} releases • ${item.formattedSize}",
+                        style = AppTypography.caption.copy(fontSize = 11.sp),
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (item.availableUploaders.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            item.availableUploaders.take(2).forEach { uploader ->
+                                Surface(
+                                    color = colors.surfaceVariant,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = uploader,
+                                        style = AppTypography.caption.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold),
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-
-                Text(
-                    text = item.formattedSize,
-                    style = AppTypography.numericSize.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
-                    color = TextSecondary
-                )
             }
 
             Spacer(Modifier.height(10.dp))
 
-            Text(
-                text = item.title,
-                style = AppTypography.body.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.sp,
-                    letterSpacing = (-0.2).sp
-                ),
-                color = TextPrimary,
-                maxLines = 2,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "${item.releases.size} releases",
-                    style = AppTypography.caption.copy(fontSize = 11.sp),
-                    color = TextMuted
-                )
-
-                Spacer(Modifier.weight(1f))
-
-                if (item.availableUploaders.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        item.availableUploaders.take(2).forEach { uploader ->
-                            Surface(
-                                color = DarkSurfaceVariant,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = uploader,
-                                    style = AppTypography.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
-                                    color = SoftLavender,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                        if (item.availableUploaders.size > 2) {
-                            Text(
-                                text = "+${item.availableUploaders.size - 2}",
-                                style = AppTypography.caption.copy(fontSize = 10.sp),
-                                color = TextMuted
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            androidx.compose.material3.Button(
+            Button(
                 onClick = onClick,
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                    containerColor = AcidLime,
-                    contentColor = InkOnAccent
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = 10.dp)
+                contentPadding = PaddingValues(vertical = 9.dp)
             ) {
                 Icon(
                     Icons.Default.Launch,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
-                    tint = InkOnAccent
+                    tint = colors.onPrimary
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = "Batch Select & Relay (${item.totalEpisodes})",
                     fontWeight = FontWeight.ExtraBold,
-                    color = InkOnAccent,
+                    color = colors.onPrimary,
                     fontSize = 12.sp
                 )
             }
@@ -360,19 +468,20 @@ fun GroupedAnimeCard(
 
 @Composable
 private fun ItemSubtitle(item: SearchResultItem) {
+    val colors = AniFlowTheme.colors
     when (item) {
         is SearchResultItem.AnimeResult -> {
             Text(
                 text = "${item.coveredEpisodes}/${item.totalEpisodes} episodes available",
                 style = AppTypography.caption,
-                color = TextSecondary
+                color = colors.textSecondary
             )
         }
         is SearchResultItem.EpisodeResult -> {
             Text(
                 text = "Episode ${item.episodeNumber} • ${if (item.isInLibrary) "In Library" else "Missing"}",
                 style = AppTypography.caption,
-                color = if (item.isInLibrary) AppSemanticColors.Success else TextMuted
+                color = if (item.isInLibrary) colors.success else colors.textMuted
             )
         }
         is SearchResultItem.ReleaseResult -> {
@@ -385,7 +494,9 @@ private fun ItemSubtitle(item: SearchResultItem) {
                 Text(
                     text = "${item.resolution} • ${item.codec} • By ${item.uploader}",
                     style = AppTypography.caption,
-                    color = TextMuted
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -393,7 +504,7 @@ private fun ItemSubtitle(item: SearchResultItem) {
             Text(
                 text = "File: ${item.filePath}",
                 style = AppTypography.caption,
-                color = AppSemanticColors.Success,
+                color = colors.success,
                 maxLines = 1
             )
         }
@@ -401,7 +512,7 @@ private fun ItemSubtitle(item: SearchResultItem) {
             Text(
                 text = "${item.taskState} (${item.progressPercent}%)",
                 style = AppTypography.caption,
-                color = AppSemanticColors.Info
+                color = colors.info
             )
         }
         else -> Unit
@@ -410,10 +521,11 @@ private fun ItemSubtitle(item: SearchResultItem) {
 
 @Composable
 private fun SearchSourceBadge(source: SearchSource) {
+    val colors = AniFlowTheme.colors
     val (label, color) = when (source) {
-        SearchSource.Local -> "Local" to AppSemanticColors.Success
-        SearchSource.Provider -> "Nyaa" to PrimaryIndigo
-        SearchSource.Hybrid -> "Synced" to AppSemanticColors.Info
+        SearchSource.Local -> "Local" to colors.success
+        SearchSource.Provider -> "Nyaa" to colors.primary
+        SearchSource.Hybrid -> "Synced" to colors.info
     }
     Box(
         modifier = Modifier
@@ -428,12 +540,13 @@ private fun SearchSourceBadge(source: SearchSource) {
 
 @Composable
 private fun ReasonChip(reason: String) {
+    val colors = AniFlowTheme.colors
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(2.dp))
-            .background(DarkCardBorder)
-            .padding(horizontal = 4.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(colors.surfaceVariant)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
     ) {
-        Text(reason, style = AppTypography.caption.copy(fontSize = 9.sp), color = TextMuted)
+        Text(reason, style = AppTypography.caption.copy(fontSize = 9.sp), color = colors.textMuted)
     }
 }

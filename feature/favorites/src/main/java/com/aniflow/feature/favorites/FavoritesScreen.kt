@@ -43,17 +43,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -121,6 +115,7 @@ fun FavoritesScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
+    val colors = AniFlowTheme.colors
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf(
         "Anime (${state.favoriteAnime.size})",
@@ -136,7 +131,7 @@ fun FavoritesScreen(
                 onBack = onBack
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { paddingValues ->
         Column(
@@ -146,12 +141,12 @@ fun FavoritesScreen(
         ) {
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = DarkSurface,
-                contentColor = PrimaryIndigo,
+                containerColor = colors.surface,
+                contentColor = colors.primary,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        color = PrimaryIndigo
+                        color = colors.primary
                     )
                 }
             ) {
@@ -163,7 +158,7 @@ fun FavoritesScreen(
                             Text(
                                 text = title,
                                 style = AppTypography.body,
-                                color = if (selectedTab == index) PrimaryIndigo else TextMuted
+                                color = if (selectedTab == index) colors.primary else colors.textMuted
                             )
                         }
                     )
@@ -186,9 +181,9 @@ fun FavoritesScreen(
                         ) {
                             items(state.favoriteAnime, key = { it.id }) { anime ->
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                    colors = CardDefaults.cardColors(containerColor = colors.surface),
                                     shape = AppShapes.medium,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { onItemClick(anime.id) }
@@ -199,17 +194,17 @@ fun FavoritesScreen(
                                         modifier = Modifier.padding(AppSpacing.md)
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(anime.title, style = AppTypography.title, color = TextPrimary)
+                                            Text(anime.title, style = AppTypography.title, color = colors.textPrimary)
                                             if (anime.totalEpisodes > 0) {
                                                 Text(
                                                     "${anime.downloadedEpisodes}/${anime.totalEpisodes} episodes downloaded",
                                                     style = AppTypography.caption,
-                                                    color = TextSecondary
+                                                    color = colors.textSecondary
                                                 )
                                             }
                                         }
                                         IconButton(onClick = { viewModel.removeFavoriteAnime(anime.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = TextMuted)
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = colors.textMuted)
                                         }
                                     }
                                 }
@@ -232,9 +227,9 @@ fun FavoritesScreen(
                         ) {
                             items(state.preferredUploaders, key = { it.id }) { uploader ->
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                    colors = CardDefaults.cardColors(containerColor = colors.surface),
                                     shape = AppShapes.medium,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -243,15 +238,15 @@ fun FavoritesScreen(
                                         modifier = Modifier.padding(AppSpacing.md)
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Person, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(20.dp))
+                                            Icon(Icons.Default.Person, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
                                             Spacer(modifier = Modifier.width(AppSpacing.sm))
                                             Column {
-                                                Text(uploader.name, style = AppTypography.title, color = TextPrimary)
+                                                Text(uploader.name, style = AppTypography.title, color = colors.textPrimary)
                                                 Text("Selection bonus +${uploader.scoreBonus}", style = AppTypography.caption, color = AppSemanticColors.Success)
                                             }
                                         }
                                         IconButton(onClick = { viewModel.removePreferredUploader(uploader.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = TextMuted)
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = colors.textMuted)
                                         }
                                     }
                                 }
@@ -274,9 +269,9 @@ fun FavoritesScreen(
                         ) {
                             items(state.preferredGroups, key = { it.id }) { group ->
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                    colors = CardDefaults.cardColors(containerColor = colors.surface),
                                     shape = AppShapes.medium,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -285,15 +280,15 @@ fun FavoritesScreen(
                                         modifier = Modifier.padding(AppSpacing.md)
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Group, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(20.dp))
+                                            Icon(Icons.Default.Group, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
                                             Spacer(modifier = Modifier.width(AppSpacing.sm))
                                             Column {
-                                                Text(group.name, style = AppTypography.title, color = TextPrimary)
+                                                Text(group.name, style = AppTypography.title, color = colors.textPrimary)
                                                 Text("Selection bonus +${group.scoreBonus}", style = AppTypography.caption, color = AppSemanticColors.Success)
                                             }
                                         }
                                         IconButton(onClick = { viewModel.removePreferredGroup(group.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = TextMuted)
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = colors.textMuted)
                                         }
                                     }
                                 }

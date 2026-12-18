@@ -63,7 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.TorrentClientBridge
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -109,6 +111,7 @@ fun EpisodeBatchSelectionSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+    val colors = AniFlowTheme.colors
 
     // Distinct uploaders present in this group
     val availableUploaders = remember(groupedAnime) {
@@ -192,7 +195,7 @@ fun EpisodeBatchSelectionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -200,7 +203,7 @@ fun EpisodeBatchSelectionSheet(
                     .width(36.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(DarkCardBorder)
+                    .background(colors.border)
             )
         },
         modifier = modifier.fillMaxHeight(0.92f)
@@ -210,7 +213,7 @@ fun EpisodeBatchSelectionSheet(
                 .fillMaxWidth()
                 .fillMaxHeight()
         ) {
-            // Header: Title + Close
+            // Header: Poster + Title + Close
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -218,39 +221,53 @@ fun EpisodeBatchSelectionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = groupedAnime.title,
-                        style = AppTypography.Title.copy(fontSize = 16.sp),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    AnimePosterImage(
+                        rawTitle = groupedAnime.title,
+                        cornerRadius = 10.dp,
+                        showScoreBadge = false,
+                        modifier = Modifier
+                            .width(42.dp)
+                            .height(58.dp)
                     )
-                    Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(PrimaryIndigo.copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = groupedAnime.title,
+                            style = AppTypography.Title.copy(fontSize = 16.sp),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(colors.primarySubtle)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Season ${groupedAnime.seasonNumber}",
+                                    style = AppTypography.Caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.primary
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Season ${groupedAnime.seasonNumber}",
-                                style = AppTypography.Caption.copy(fontWeight = FontWeight.SemiBold),
-                                color = PrimaryIndigo
+                                text = "${groupedAnime.releases.size} releases",
+                                style = AppTypography.Caption,
+                                color = colors.textMuted
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "${groupedAnime.releases.size} releases",
-                            style = AppTypography.Caption,
-                            color = TextMuted
-                        )
                     }
                 }
 
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted)
                 }
             }
 
@@ -260,16 +277,16 @@ fun EpisodeBatchSelectionSheet(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 2.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(DarkSurfaceVariant)
+                    .background(colors.surfaceVariant)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.Folder, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(14.dp))
+                Icon(Icons.Default.Folder, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = targetFolder,
                     style = AppTypography.Caption.copy(fontSize = 10.sp),
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -302,16 +319,16 @@ fun EpisodeBatchSelectionSheet(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = DarkSurface,
-                            labelColor = TextSecondary,
-                            selectedContainerColor = SoftLavender,
-                            selectedLabelColor = InkOnAccent
+                            containerColor = colors.surface,
+                            labelColor = colors.textSecondary,
+                            selectedContainerColor = colors.primarySubtle,
+                            selectedLabelColor = colors.primary
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = isSelected,
-                            borderColor = DarkCardBorder,
-                            selectedBorderColor = SoftLavender
+                            borderColor = colors.border,
+                            selectedBorderColor = colors.primary
                         ),
                         shape = RoundedCornerShape(50)
                     )
@@ -326,10 +343,10 @@ fun EpisodeBatchSelectionSheet(
                             },
                             label = { Text(res, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = DarkSurface,
-                                labelColor = TextSecondary,
-                                selectedContainerColor = AcidLime,
-                                selectedLabelColor = InkOnAccent
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary,
+                                selectedContainerColor = colors.primary,
+                                selectedLabelColor = colors.onPrimary
                             ),
                             shape = RoundedCornerShape(50)
                         )
@@ -379,7 +396,7 @@ fun EpisodeBatchSelectionSheet(
                         Icon(
                             Icons.Default.SwapVert,
                             contentDescription = "Sort",
-                            tint = PrimaryIndigo,
+                            tint = colors.primary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -388,7 +405,7 @@ fun EpisodeBatchSelectionSheet(
                 Text(
                     text = "$selectedCount sel",
                     style = AppTypography.Caption.copy(fontWeight = FontWeight.Bold),
-                    color = if (selectedCount > 0) AcidLime else TextMuted
+                    color = if (selectedCount > 0) colors.primary else colors.textMuted
                 )
             }
 
@@ -414,11 +431,10 @@ fun EpisodeBatchSelectionSheet(
             // Bottom Action Bar — multi-destination download
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = DarkSurface,
-                border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+                color = colors.surface,
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    // Status line
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -427,38 +443,36 @@ fun EpisodeBatchSelectionSheet(
                         Text(
                             text = if (selectedCount > 0) "$selectedCount episodes · ~$selectedEstimatedSize" else "No episodes selected",
                             style = AppTypography.BodySmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                     }
 
                     Spacer(Modifier.height(8.dp))
 
-                    // Action buttons row (Primary: Acid-Lime Relay to External App)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 1. Primary CTA: Relay to External App (1DM/Flud/ADM/Aria2/qBit)
                         Button(
                             onClick = { showClientDispatchModal = true },
                             enabled = selectedCount > 0,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AcidLime,
-                                contentColor = InkOnAccent,
-                                disabledContainerColor = DarkCardBorder
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                                disabledContainerColor = colors.surfaceVariant
                             ),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                             modifier = Modifier.weight(1.35f)
                         ) {
-                            Icon(Icons.Default.OpenInNew, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.OpenInNew, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 "Relay ($selectedCount)",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = InkOnAccent,
+                                color = colors.onPrimary,
                                 maxLines = 1
                             )
                         }
@@ -553,7 +567,7 @@ fun EpisodeBatchSelectionSheet(
         if (showRangeDialog) {
             AlertDialog(
                 onDismissRequest = { showRangeDialog = false },
-                title = { Text("Episode Range", style = AppTypography.Title, color = TextPrimary) },
+                title = { Text("Episode Range", style = AppTypography.Title, color = colors.textPrimary) },
                 text = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
@@ -562,7 +576,7 @@ fun EpisodeBatchSelectionSheet(
                             label = { Text("From") },
                             modifier = Modifier.weight(1f)
                         )
-                        Text("—", color = TextSecondary)
+                        Text("—", color = colors.textSecondary)
                         OutlinedTextField(
                             value = rangeEndText,
                             onValueChange = { rangeEndText = it },
@@ -584,11 +598,11 @@ fun EpisodeBatchSelectionSheet(
                             showRangeDialog = false
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AcidLime,
-                            contentColor = InkOnAccent
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
                         )
                     ) {
-                        Text("Apply", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                        Text("Apply", fontWeight = FontWeight.Bold, color = colors.onPrimary)
                     }
                 },
                 dismissButton = {
@@ -596,7 +610,7 @@ fun EpisodeBatchSelectionSheet(
                         Text("Cancel")
                     }
                 },
-                containerColor = DarkSurface
+                containerColor = colors.surfaceElevated
             )
         }
 
@@ -636,18 +650,19 @@ private fun SelectionActionChip(
     label: String,
     onClick: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick),
-        color = DarkSurfaceVariant,
+        color = colors.surfaceVariant,
         shape = RoundedCornerShape(6.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
     ) {
         Text(
             text = label,
             style = AppTypography.Caption.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
-            color = TextSecondary,
+            color = colors.textSecondary,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
         )
     }
@@ -659,17 +674,18 @@ private fun EpisodeItemRow(
     isChecked: Boolean,
     onToggle: (Boolean) -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle(!isChecked) },
         colors = CardDefaults.cardColors(
-            containerColor = if (isChecked) DarkSurfaceVariant else DarkSurface
+            containerColor = if (isChecked) colors.surfaceVariant else colors.surface
         ),
         shape = RoundedCornerShape(8.dp),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (isChecked) PrimaryIndigo.copy(alpha = 0.4f) else DarkCardBorder
+            if (isChecked) colors.primary.copy(alpha = 0.45f) else colors.border
         )
     ) {
         Row(
@@ -682,9 +698,9 @@ private fun EpisodeItemRow(
                 checked = isChecked,
                 onCheckedChange = onToggle,
                 colors = CheckboxDefaults.colors(
-                    checkedColor = AcidLime,
-                    checkmarkColor = InkOnAccent,
-                    uncheckedColor = TextMuted
+                    checkedColor = colors.primary,
+                    checkmarkColor = colors.onPrimary,
+                    uncheckedColor = colors.textMuted
                 ),
                 modifier = Modifier.size(22.dp)
             )
@@ -701,7 +717,7 @@ private fun EpisodeItemRow(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(PrimaryIndigo.copy(alpha = 0.15f))
+                                .background(colors.primarySubtle)
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
@@ -710,7 +726,7 @@ private fun EpisodeItemRow(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = PrimaryIndigo
+                                color = colors.primary
                             )
                         }
                         Spacer(Modifier.width(6.dp))
@@ -718,7 +734,7 @@ private fun EpisodeItemRow(
                     Text(
                         text = release.title,
                         style = AppTypography.BodySmall.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -728,34 +744,30 @@ private fun EpisodeItemRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Uploader
                     Text(
                         text = release.uploader.ifBlank { "Nyaa" },
                         style = AppTypography.Caption.copy(fontSize = 9.sp, fontWeight = FontWeight.Medium),
-                        color = TextMuted
+                        color = colors.textMuted
                     )
 
-                    Text("·", style = AppTypography.Caption, color = TextMuted)
+                    Text("·", style = AppTypography.Caption, color = colors.textMuted)
 
-                    // Resolution
                     Text(
                         text = release.resolution,
                         style = AppTypography.Caption.copy(fontSize = 9.sp),
-                        color = AccentCyan
+                        color = colors.primary
                     )
 
-                    Text("·", style = AppTypography.Caption, color = TextMuted)
+                    Text("·", style = AppTypography.Caption, color = colors.textMuted)
 
-                    // Size
                     Text(
                         text = release.sizeFormatted,
                         style = AppTypography.Caption.copy(fontSize = 9.sp),
-                        color = TextMuted
+                        color = colors.textMuted
                     )
 
-                    Text("·", style = AppTypography.Caption, color = TextMuted)
+                    Text("·", style = AppTypography.Caption, color = colors.textMuted)
 
-                    // Seeders
                     Text(
                         text = "${release.seeders}S",
                         style = AppTypography.Caption.copy(fontSize = 9.sp),

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.model.DownloadUiModel
 import com.aniflow.core.ui.model.ReleaseUiModel
 import com.aniflow.core.ui.model.toUiModel
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.Badge1080p
 import com.aniflow.core.ui.theme.DarkCardBorder
 import com.aniflow.core.ui.theme.DarkSurface
@@ -194,12 +195,16 @@ fun EmptyState(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         if (actionLabel != null && onActionClick != null) {
+            val colors = AniFlowTheme.colors
             Spacer(modifier = Modifier.height(20.dp))
             Button(
                 onClick = onActionClick,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
+                )
             ) {
-                Text(text = actionLabel, color = Color.White)
+                Text(text = actionLabel, color = colors.onPrimary)
             }
         }
     }

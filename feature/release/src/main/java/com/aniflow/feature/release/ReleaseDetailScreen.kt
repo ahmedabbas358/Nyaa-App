@@ -68,9 +68,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aniflow.core.common.result.AniFlowResult
 import com.aniflow.core.ui.components.AniErrorState
+import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.NyaaTrustBadge
 import com.aniflow.core.ui.components.QualityBadge
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.util.AnimeArtworkMetadata
+import com.aniflow.core.ui.util.GitHubUpdateChecker
 import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.Badge1080p
@@ -245,6 +248,7 @@ fun ReleaseDetailScreen(
     var showClientDispatchModal by remember { mutableStateOf(false) }
     var isInspectingTorrent by remember { mutableStateOf(false) }
     var inspectError by remember { mutableStateOf<String?>(null) }
+    var malMetadata by remember(release?.id?.value) { mutableStateOf<AnimeArtworkMetadata?>(null) }
 
     val cleanNumericId = remember(release, snapshot) {
         val raw = release?.providerReleaseId
@@ -281,7 +285,7 @@ fun ReleaseDetailScreen(
                 },
                 actions = {
                     IconButton(onClick = { onOpenPortal(detailsWebUrl) }) {
-                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = SoftLavender)
+                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = colors.primary)
                     }
                     IconButton(onClick = { viewModel.refreshDetails() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textPrimary)
@@ -308,7 +312,7 @@ fun ReleaseDetailScreen(
             when {
                 state.isLoading && release == null -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = AcidLime)
+                        CircularProgressIndicator(color = colors.primary)
                     }
                 }
                 state.error != null && release == null -> {
@@ -355,57 +359,141 @@ fun ReleaseDetailScreen(
                     ) {
                         Spacer(Modifier.height(2.dp))
 
-                        // 1. Trust / Category Badges + Release Title + Clickable Uploader
-                        NyaaTrustBadge(
-                            isTrusted = isTrusted,
-                            isRemake = isRemake,
-                            isBatch = release.isBatch
-                        )
-
-                        Text(
-                            text = release.title,
-                            fontSize = 18.sp,
-                            lineHeight = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.textPrimary
-                        )
-
+                        // 1. Anime Poster + Title + Badges + Clickable Uploader
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.Top,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            release.categoryName?.let { cat ->
-                                QualityBadge(text = cat, color = VibrantLavender)
-                            }
-                            release.technical.resolution?.let { QualityBadge(text = it.displayName, color = Badge1080p) }
-                            release.technical.videoCodec?.let { QualityBadge(text = it.displayName, color = BadgeHevc) }
-                            release.uploader?.let { uploader ->
-                                Surface(
-                                    color = SoftOrchid,
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.clickable { onUploaderClick(uploader.name) }
+                            AnimePosterImage(
+                                rawTitle = release.title,
+                                descriptionHint = description ?: infoUrl,
+                                cornerRadius = 18.dp,
+                                onMetadataLoaded = { malMetadata = it },
+                                modifier = Modifier
+                                    .width(96.dp)
+                                    .height(138.dp)
+                            )
+
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                NyaaTrustBadge(
+                                    isTrusted = isTrusted,
+                                    isRemake = isRemake,
+                                    isBatch = release.isBatch
+                                )
+
+                                Text(
+                                    text = release.title,
+                                    fontSize = 16.sp,
+                                    lineHeight = 22.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    release.categoryName?.let { cat ->
+                                        QualityBadge(text = cat, color = colors.primary)
+                                    }
+                                    release.technical.resolution?.let { QualityBadge(text = it.displayName, color = colors.success) }
+                                }
+
+                                release.uploader?.let { uploader ->
+                                    Surface(
+                                        color = colors.primarySubtle,
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.clickable { onUploaderClick(uploader.name) }
                                     ) {
-                                        Icon(Icons.Default.Person, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(13.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = "${uploader.name} →",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = InkOnAccent
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Icon(Icons.Default.Person, contentDescription = null, tint = colors.primary, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = "${uploader.name} →",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.primary
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        // 2. Electric Acid-Lime Swarm Bento Card
+                        // Optional MAL Metadata Strip when resolved
+                        malMetadata?.let { mal ->
+                            if (!mal.synopsis.isNullOrBlank() || mal.score != null || mal.genres.isNotEmpty()) {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = colors.surface),
+                                    border = BorderStroke(1.dp, colors.border),
+                                    shape = RoundedCornerShape(20.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = mal.title.ifBlank { "MyAnimeList Match" },
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (!mal.malUrl.isNullOrBlank()) {
+                                                Text(
+                                                    text = "MAL ↗",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.primary,
+                                                    modifier = Modifier.clickable {
+                                                        GitHubUpdateChecker.openExternalUrl(context, mal.malUrl)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        val facts = listOfNotNull(
+                                            mal.score?.let { "★ %.1f".format(it) },
+                                            mal.episodes?.let { "$it eps" },
+                                            mal.year?.toString(),
+                                            mal.status
+                                        ).joinToString(" • ")
+                                        if (facts.isNotBlank()) {
+                                            Text(text = facts, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
+                                        }
+                                        if (!mal.synopsis.isNullOrBlank()) {
+                                            Text(
+                                                text = mal.synopsis,
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 16.sp,
+                                                color = colors.textSecondary,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 2. Theme-Adaptive Swarm Bento Card
                         Surface(
-                            color = AcidLime,
+                            color = colors.heroSurface,
                             shape = RoundedCornerShape(26.dp),
+                            border = if (colors.isDark) null else BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
@@ -434,7 +522,7 @@ fun ReleaseDetailScreen(
                                 if (!infoHashHex.isNullOrBlank()) {
                                     Spacer(Modifier.height(10.dp))
                                     Surface(
-                                        color = InkOnAccent.copy(alpha = 0.1f),
+                                        color = colors.heroOnSurface.copy(alpha = 0.1f),
                                         shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -451,12 +539,12 @@ fun ReleaseDetailScreen(
                                                 text = "HASH: $infoHashHex",
                                                 fontFamily = FontFamily.Monospace,
                                                 fontSize = 10.sp,
-                                                color = InkOnAccent,
+                                                color = colors.heroOnSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy hash", tint = InkOnAccent, modifier = Modifier.size(13.dp))
+                                            Icon(Icons.Default.ContentCopy, contentDescription = "Copy hash", tint = colors.heroOnSurface, modifier = Modifier.size(13.dp))
                                         }
                                     }
                                 }
@@ -470,28 +558,28 @@ fun ReleaseDetailScreen(
                         ) {
                             Button(
                                 onClick = { showClientDispatchModal = true },
-                                colors = ButtonDefaults.buttonColors(containerColor = AcidLime, contentColor = InkOnAccent),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .weight(1.25f)
                                     .height(48.dp)
                             ) {
-                                Icon(Icons.Default.Launch, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Send to App", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                                Text("Send to App", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                             }
 
                             Button(
                                 onClick = { viewModel.downloadRelease() },
-                                colors = ButtonDefaults.buttonColors(containerColor = SoftLavender, contentColor = InkOnAccent),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primarySubtle, contentColor = colors.primary),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                             ) {
-                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(17.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Stage Queue", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                                Text("Stage Queue", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary)
                             }
                         }
 
@@ -558,20 +646,20 @@ fun ReleaseDetailScreen(
                         // 4. Information Link & Description Card
                         if (!description.isNullOrBlank() || !infoUrl.isNullOrBlank()) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                                border = BorderStroke(1.dp, DarkCardBorder),
+                                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                                border = BorderStroke(1.dp, colors.border),
                                 shape = RoundedCornerShape(22.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Description, contentDescription = null, tint = SoftLavender, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Description, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Description & Links", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                        Text("Description & Links", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                     }
                                     if (!infoUrl.isNullOrBlank()) {
                                         Surface(
-                                            color = DarkSurfaceVariant,
+                                            color = colors.surfaceVariant,
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier.fillMaxWidth().clickable {
                                                 TorrentClientBridge.openWebPage(context, infoUrl)
@@ -579,7 +667,7 @@ fun ReleaseDetailScreen(
                                         ) {
                                             Text(
                                                 text = "Information: $infoUrl",
-                                                color = AcidLime,
+                                                color = colors.primary,
                                                 fontSize = 12.sp,
                                                 modifier = Modifier.padding(10.dp),
                                                 maxLines = 1,
@@ -592,7 +680,7 @@ fun ReleaseDetailScreen(
                                             text = description.take(2000),
                                             fontSize = 12.sp,
                                             lineHeight = 18.sp,
-                                            color = TextSecondary
+                                            color = colors.textSecondary
                                         )
                                     }
                                 }
@@ -601,8 +689,8 @@ fun ReleaseDetailScreen(
 
                         // 5. Torrent File List Card (+ on-demand .torrent bencode inspect)
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                            border = BorderStroke(1.dp, DarkCardBorder),
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
+                            border = BorderStroke(1.dp, colors.border),
                             shape = RoundedCornerShape(22.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -613,18 +701,18 @@ fun ReleaseDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = AcidLime, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.FolderOpen, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = "Files (${fileItems.size})",
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = TextPrimary
+                                            color = colors.textPrimary
                                         )
                                     }
                                     if (!torrentUrl.isNullOrBlank() && fileItems.isEmpty()) {
                                         Surface(
-                                            color = SoftLavender,
+                                            color = colors.primarySubtle,
                                             shape = RoundedCornerShape(50),
                                             modifier = Modifier.clickable(enabled = !isInspectingTorrent) {
                                                 isInspectingTorrent = true
@@ -652,7 +740,7 @@ fun ReleaseDetailScreen(
                                         ) {
                                             Text(
                                                 text = if (isInspectingTorrent) "Inspecting…" else "Inspect .torrent",
-                                                color = InkOnAccent,
+                                                color = colors.primary,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -662,21 +750,21 @@ fun ReleaseDetailScreen(
                                 }
 
                                 inspectError?.let { err ->
-                                    Text(err, color = ErrorRose, fontSize = 11.sp)
+                                    Text(err, color = colors.error, fontSize = 11.sp)
                                 }
 
                                 if (fileItems.isEmpty() && !isInspectingTorrent) {
                                     Text(
                                         text = "Tap Refresh or Inspect .torrent to list payload files before relaying.",
                                         fontSize = 12.sp,
-                                        color = TextMuted
+                                        color = colors.textMuted
                                     )
                                 } else {
                                     fileItems.take(60).forEach { file ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .background(DarkSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                                .background(colors.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
                                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
@@ -684,7 +772,7 @@ fun ReleaseDetailScreen(
                                             Text(
                                                 text = file.path,
                                                 fontSize = 11.sp,
-                                                color = TextPrimary,
+                                                color = colors.textPrimary,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
@@ -697,14 +785,14 @@ fun ReleaseDetailScreen(
                                                     text = sizeLabel,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontSize = 10.sp,
-                                                    color = AcidLime,
+                                                    color = colors.primary,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
                                         }
                                     }
                                     if (fileItems.size > 60) {
-                                        Text("+${fileItems.size - 60} more files", fontSize = 11.sp, color = TextMuted)
+                                        Text("+${fileItems.size - 60} more files", fontSize = 11.sp, color = colors.textMuted)
                                     }
                                 }
                             }
@@ -713,40 +801,40 @@ fun ReleaseDetailScreen(
                         // 6. Community Comments Card
                         if (comments.isNotEmpty() || release.commentsCount > 0) {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                                border = BorderStroke(1.dp, DarkCardBorder),
+                                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                                border = BorderStroke(1.dp, colors.border),
                                 shape = RoundedCornerShape(22.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Forum, contentDescription = null, tint = SoftOrchid, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Default.Forum, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = "Comments (${maxOf(comments.size, release.commentsCount)})",
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = TextPrimary
+                                            color = colors.textPrimary
                                         )
                                     }
                                     comments.take(25).forEach { c ->
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .background(DarkSurfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                                .background(colors.surfaceVariant.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                                                 .padding(10.dp)
                                         ) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
                                             ) {
-                                                Text(c.author, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = SoftLavender)
+                                                Text(c.author, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                                 c.dateText?.let {
-                                                    Text(it, fontSize = 10.sp, color = TextMuted)
+                                                    Text(it, fontSize = 10.sp, color = colors.textMuted)
                                                 }
                                             }
                                             Spacer(Modifier.height(4.dp))
-                                            Text(c.text, fontSize = 12.sp, color = TextPrimary)
+                                            Text(c.text, fontSize = 12.sp, color = colors.textPrimary)
                                         }
                                     }
                                 }
@@ -775,13 +863,14 @@ fun ReleaseDetailScreen(
 
 @Composable
 private fun SwarmStatCell(label: String, value: String) {
+    val colors = AniFlowTheme.colors
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(color = PillActiveWhite, shape = RoundedCornerShape(50)) {
+        Surface(color = colors.heroPillSurface, shape = RoundedCornerShape(50)) {
             Text(
                 text = label,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = InkOnAccent,
+                color = if (colors.isDark) androidx.compose.ui.graphics.Color.White else colors.heroOnSurface,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
             )
         }
@@ -791,7 +880,7 @@ private fun SwarmStatCell(label: String, value: String) {
             fontFamily = FontFamily.Monospace,
             fontSize = 15.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = InkOnAccent
+            color = colors.heroOnSurface
         )
     }
 }

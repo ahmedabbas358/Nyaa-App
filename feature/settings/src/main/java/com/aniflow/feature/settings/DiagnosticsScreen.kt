@@ -44,17 +44,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
 /**
@@ -74,14 +68,15 @@ fun DiagnosticsScreen(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val colors = AniFlowTheme.colors
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("System Diagnostics", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("System Diagnostics", style = AppTypography.headline, color = colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                     }
                 },
                 actions = {
@@ -92,14 +87,14 @@ fun DiagnosticsScreen(
                             }
                         }
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "Export Diagnostics", tint = PrimaryIndigo)
+                        Icon(Icons.Default.Share, contentDescription = "Export Diagnostics", tint = colors.primary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { padding ->
         LazyColumn(
@@ -113,7 +108,7 @@ fun DiagnosticsScreen(
                 Text(
                     text = "Live telemetry and subsystem health metrics. Sensitive secrets are always redacted from diagnostic outputs.",
                     style = AppTypography.caption,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
 
@@ -124,7 +119,7 @@ fun DiagnosticsScreen(
                     statusText = "Healthy (Schema v1)",
                     isHealthy = true,
                     details = listOf(
-                        "App Version" to "1.0.0 (Release Build)",
+                        "App Version" to "2.3.0 (Release Build)",
                         "Room Database" to "Version 1.0 (SQLite FTS Enabled)",
                         "Active Default Profile" to "Balanced (1080p HEVC)",
                         "Automation Rules Count" to "3 active rules"
@@ -188,10 +183,11 @@ private fun DiagnosticCard(
     isHealthy: Boolean,
     details: List<Pair<String, String>>
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -201,9 +197,9 @@ private fun DiagnosticCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(AppSpacing.xs))
-                    Text(title, style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text(title, style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -230,8 +226,8 @@ private fun DiagnosticCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(key, style = AppTypography.caption, color = TextMuted)
-                        Text(value, style = AppTypography.caption, color = TextSecondary, fontWeight = FontWeight.Medium)
+                        Text(key, style = AppTypography.caption, color = colors.textMuted)
+                        Text(value, style = AppTypography.caption, color = colors.textSecondary, fontWeight = FontWeight.Medium)
                     }
                 }
             }

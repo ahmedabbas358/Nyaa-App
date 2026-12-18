@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.model.ReleaseUiModel
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -64,16 +65,17 @@ fun ReleaseCard(
     onMoreClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     val borderColor = when {
-        isSelected -> PrimaryIndigo
-        release.isPreferred -> AppSemanticColors.Accent.copy(alpha = 0.8f)
-        else -> DarkCardBorder
+        isSelected -> colors.primary
+        release.isPreferred -> colors.primary.copy(alpha = 0.7f)
+        else -> colors.border
     }
 
     val containerColor = if (isSelected) {
-        PrimaryIndigo.copy(alpha = 0.12f)
+        colors.primary.copy(alpha = 0.12f)
     } else {
-        DarkSurface
+        colors.surface
     }
 
     Card(
@@ -116,6 +118,7 @@ private fun ComfortableReleaseContent(
     onDownloadClick: () -> Unit,
     onMoreClick: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Column(modifier = Modifier.padding(AppSpacing.md)) {
         Row(
             verticalAlignment = Alignment.Top,
@@ -130,7 +133,7 @@ private fun ComfortableReleaseContent(
                     Icon(
                         imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircleOutline,
                         contentDescription = "Select",
-                        tint = if (isSelected) PrimaryIndigo else TextSecondary
+                        tint = if (isSelected) colors.primary else colors.textSecondary
                     )
                 }
             }
@@ -160,7 +163,7 @@ private fun ComfortableReleaseContent(
                 Text(
                     text = release.title,
                     style = AppTypography.title,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -170,7 +173,7 @@ private fun ComfortableReleaseContent(
                 Icon(
                     imageVector = Icons.Default.MoreVert,
                     contentDescription = "Options",
-                    tint = TextSecondary
+                    tint = colors.textSecondary
                 )
             }
         }
@@ -183,7 +186,7 @@ private fun ComfortableReleaseContent(
             horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
             modifier = Modifier.fillMaxWidth()
         ) {
-            QualityBadge(text = release.resolution)
+            QualityBadge(text = release.resolution, color = colors.primary)
             QualityBadge(text = release.codec, color = AppSemanticColors.Success)
             if (release.isTrusted) {
                 QualityBadge(text = "Trusted", color = AppSemanticColors.Success)
@@ -191,7 +194,7 @@ private fun ComfortableReleaseContent(
             Text(
                 text = "• ${release.uploader}",
                 style = AppTypography.caption,
-                color = TextSecondary,
+                color = colors.textSecondary,
                 maxLines = 1
             )
         }
@@ -211,7 +214,7 @@ private fun ComfortableReleaseContent(
                 Text(
                     text = release.sizeFormatted,
                     style = AppTypography.numericSize,
-                    color = TextPrimary
+                    color = colors.textPrimary
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -230,7 +233,7 @@ private fun ComfortableReleaseContent(
                 Text(
                     text = release.publishedDateFormatted,
                     style = AppTypography.caption,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
 
@@ -241,7 +244,7 @@ private fun ComfortableReleaseContent(
                 Icon(
                     imageVector = Icons.Default.Download,
                     contentDescription = "Download Release",
-                    tint = PrimaryIndigo
+                    tint = colors.primary
                 )
             }
         }
@@ -256,6 +259,7 @@ private fun CompactReleaseContent(
     onSelectToggle: () -> Unit,
     onDownloadClick: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -271,7 +275,7 @@ private fun CompactReleaseContent(
                 Icon(
                     imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircleOutline,
                     contentDescription = "Select",
-                    tint = if (isSelected) PrimaryIndigo else TextSecondary
+                    tint = if (isSelected) colors.primary else colors.textSecondary
                 )
             }
         }
@@ -280,7 +284,7 @@ private fun CompactReleaseContent(
             Text(
                 text = release.title,
                 style = AppTypography.body,
-                color = TextPrimary,
+                color = colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -291,7 +295,7 @@ private fun CompactReleaseContent(
                 Text(
                     text = "${release.resolution} • ${release.sizeFormatted} • ${release.uploader}",
                     style = AppTypography.caption,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
                 Text(
                     text = "▲ ${release.seeders}",
@@ -305,7 +309,7 @@ private fun CompactReleaseContent(
             Icon(
                 imageVector = Icons.Default.Download,
                 contentDescription = "Download",
-                tint = PrimaryIndigo,
+                tint = colors.primary,
                 modifier = Modifier.size(20.dp)
             )
         }

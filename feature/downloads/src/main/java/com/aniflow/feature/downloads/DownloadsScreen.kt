@@ -67,17 +67,10 @@ import com.aniflow.core.ui.components.BentoPastelCard
 import com.aniflow.core.ui.components.BentoPillChip
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
 import com.aniflow.core.ui.settings.AppBrokerPreferences
-import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
-import com.aniflow.core.ui.theme.SoftLavender
-import com.aniflow.core.ui.theme.SoftOrchid
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.domain.identity.DownloadTaskId
 import com.aniflow.feature.downloads.model.DownloadFilterCategory
@@ -104,6 +97,7 @@ fun DownloadsScreen(
     val uiState by viewModel?.uiState?.collectAsState() ?: remember { mutableStateOf(DownloadsUiState()) }
     val context = LocalContext.current
     val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val colors = AniFlowTheme.colors
 
     var isSearchVisible by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<DownloadTaskUiModel?>(null) }
@@ -178,26 +172,28 @@ fun DownloadsScreen(
                                             viewModel?.setSearchQuery("")
                                             isSearchVisible = false
                                         }) {
-                                            Icon(Icons.Default.Close, contentDescription = "Close search", tint = TextMuted)
+                                            Icon(Icons.Default.Close, contentDescription = "Close search", tint = colors.textMuted)
                                         }
                                     },
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = AcidLime,
-                                        unfocusedBorderColor = DarkCardBorder
+                                        focusedBorderColor = colors.primary,
+                                        unfocusedBorderColor = colors.border,
+                                        focusedTextColor = colors.textPrimary,
+                                        unfocusedTextColor = colors.textPrimary
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             } else {
                                 Column {
-                                    Text("Relay Hub", style = AppTypography.headline, color = TextPrimary)
-                                    Text("${stagedTasks.size} staged • ${relayedTasks.size} relayed", style = AppTypography.caption, color = TextMuted)
+                                    Text("Relay Hub", style = AppTypography.headline, color = colors.textPrimary)
+                                    Text("${stagedTasks.size} staged • ${relayedTasks.size} relayed", style = AppTypography.caption, color = colors.textMuted)
                                 }
                             }
                         },
                         actions = {
                             if (!isSearchVisible) {
                                 IconButton(onClick = { isSearchVisible = true }) {
-                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = TextPrimary)
+                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.textPrimary)
                                 }
                             }
                             if (displayedTasks.isNotEmpty()) {
@@ -209,25 +205,25 @@ fun DownloadsScreen(
                                         selectedBulkTasks.addAll(displayedTasks.map { it.id })
                                     }
                                 }) {
-                                    Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = AcidLime)
+                                    Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = colors.primary)
                                 }
                             }
                             if (relayedTasks.isNotEmpty()) {
                                 IconButton(onClick = { viewModel?.clearCompleted() }) {
-                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear Relayed", tint = TextMuted)
+                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear Relayed", tint = colors.textMuted)
                                 }
                             }
                             IconButton(onClick = onOpenStatistics) {
-                                Icon(Icons.Default.BarChart, contentDescription = "Statistics", tint = TextPrimary)
+                                Icon(Icons.Default.BarChart, contentDescription = "Statistics", tint = colors.textPrimary)
                             }
                             IconButton(onClick = onOpenHistory) {
-                                Icon(Icons.Default.History, contentDescription = "History", tint = TextPrimary)
+                                Icon(Icons.Default.History, contentDescription = "History", tint = colors.textPrimary)
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
                     )
                 },
-                containerColor = DarkBackground
+                containerColor = colors.background
             ) { padding ->
                 LazyColumn(
                     contentPadding = PaddingValues(
@@ -260,8 +256,7 @@ fun DownloadsScreen(
                                 } else {
                                     onNavigateToImport()
                                 }
-                            },
-                            accentColor = AcidLime
+                            }
                         )
                     }
 
@@ -275,7 +270,7 @@ fun DownloadsScreen(
                                 title = "Multi-Link Import",
                                 subtitle = "Magnets, Nyaa URLs, hashes",
                                 metricBadge = "PASTE",
-                                containerColor = SoftLavender,
+                                containerColor = colors.softLavender,
                                 icon = Icons.Default.PlaylistAdd,
                                 onClick = onNavigateToImport,
                                 modifier = Modifier.weight(1f)
@@ -284,7 +279,7 @@ fun DownloadsScreen(
                                 title = "Save .torrents",
                                 subtitle = "Batch verify to Downloads",
                                 metricBadge = "${stagedTasks.count { !it.torrentUrl.isNullOrBlank() }} READY",
-                                containerColor = SoftOrchid,
+                                containerColor = colors.softOrchid,
                                 icon = Icons.Default.Download,
                                 onClick = {
                                     val pool = if (selectedBulkTasks.isNotEmpty()) {
@@ -316,8 +311,9 @@ fun DownloadsScreen(
                     item(key = "relay_bulk_bar") {
                         AnimatedVisibility(visible = isSelectionMode, enter = fadeIn(), exit = fadeOut()) {
                             Surface(
-                                color = AcidLime,
+                                color = colors.heroSurface,
                                 shape = RoundedCornerShape(18.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -331,7 +327,7 @@ fun DownloadsScreen(
                                         text = "${selectedBulkTasks.size} selected",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = InkOnAccent
+                                        color = colors.heroOnSurface
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Button(
@@ -340,14 +336,14 @@ fun DownloadsScreen(
                                                 modalTitle = "Relay Selected (${chosen.size})"
                                                 modalTasks = chosen
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = InkOnAccent, contentColor = AcidLime),
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.heroOnSurface, contentColor = colors.heroSurface),
                                             shape = RoundedCornerShape(12.dp),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                             modifier = Modifier.height(34.dp)
                                         ) {
-                                            Icon(Icons.Default.Launch, contentDescription = null, tint = AcidLime, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.Default.Launch, contentDescription = null, tint = colors.heroSurface, modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AcidLime)
+                                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.heroSurface)
                                         }
                                         IconButton(
                                             onClick = {
@@ -356,13 +352,13 @@ fun DownloadsScreen(
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = InkOnAccent)
+                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = colors.heroOnSurface)
                                         }
                                         IconButton(
                                             onClick = { selectedBulkTasks.clear() },
                                             modifier = Modifier.size(32.dp)
                                         ) {
-                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = InkOnAccent)
+                                            Icon(Icons.Default.Close, contentDescription = "Clear", tint = colors.heroOnSurface)
                                         }
                                     }
                                 }
@@ -396,21 +392,21 @@ fun DownloadsScreen(
                     if (displayedTasks.isEmpty()) {
                         item(key = "relay_empty") {
                             Surface(
-                                color = DarkBackground,
+                                color = colors.surface,
                                 shape = RoundedCornerShape(22.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
                                     modifier = Modifier.padding(24.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text("Relay Queue is Clear", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                    Text("Relay Queue is Clear", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                     Spacer(Modifier.height(6.dp))
                                     Text(
                                         text = "Stage torrents from Search, Live Nyaa Web, or Paste Links to batch-send them to 1DM, Flud, ADM, Aria2, or qBittorrent.",
                                         style = AppTypography.caption,
-                                        color = TextMuted
+                                        color = colors.textMuted
                                     )
                                 }
                             }
@@ -452,15 +448,15 @@ fun DownloadsScreen(
                     modifier = Modifier
                         .weight(1.6f)
                         .fillMaxHeight()
-                        .background(DarkBackground)
-                        .border(1.dp, DarkCardBorder)
+                        .background(colors.background)
+                        .border(1.dp, colors.border)
                 ) {
                     val detailTask = selectedTaskForDetail ?: displayedTasks.firstOrNull()
                     if (detailTask != null) {
                         DownloadDetailsScreen(task = detailTask)
                     } else {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("Select a staged release to inspect", style = AppTypography.body, color = TextMuted)
+                            Text("Select a staged release to inspect", style = AppTypography.body, color = colors.textMuted)
                         }
                     }
                 }

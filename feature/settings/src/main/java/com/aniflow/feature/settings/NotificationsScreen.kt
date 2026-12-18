@@ -53,17 +53,10 @@ import androidx.compose.ui.unit.dp
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.AniStatusBadge
-import com.aniflow.core.ui.theme.AppSemanticColors
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 enum class NotificationCategory(val label: String) {
     All("All"),
@@ -107,6 +100,7 @@ fun NotificationsScreen(
     } else {
         notifications.filter { it.category == activeCategory }
     }
+    val colors = AniFlowTheme.colors
 
     Scaffold(
         topBar = {
@@ -122,21 +116,21 @@ fun NotificationsScreen(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Mark all as read",
-                                tint = PrimaryIndigo
+                                tint = colors.primary
                             )
                         }
                         IconButton(onClick = { notifications = emptyList() }) {
                             Icon(
                                 imageVector = Icons.Default.ClearAll,
                                 contentDescription = "Clear all notifications",
-                                tint = TextMuted
+                                tint = colors.textMuted
                             )
                         }
                     }
                 }
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { padding ->
         Column(
@@ -146,13 +140,13 @@ fun NotificationsScreen(
         ) {
             ScrollableTabRow(
                 selectedTabIndex = selectedCategoryIndex,
-                containerColor = DarkSurface,
-                contentColor = TextPrimary,
+                containerColor = colors.surface,
+                contentColor = colors.textPrimary,
                 edgePadding = AppSpacing.md,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedCategoryIndex]),
-                        color = PrimaryIndigo
+                        color = colors.primary
                     )
                 }
             ) {
@@ -165,7 +159,8 @@ fun NotificationsScreen(
                                 text = cat.label,
                                 style = AppTypography.Subtitle.copy(
                                     fontWeight = if (selectedCategoryIndex == index) FontWeight.Bold else FontWeight.Normal
-                                )
+                                ),
+                                color = if (selectedCategoryIndex == index) colors.primary else colors.textSecondary
                             )
                         }
                     )
@@ -212,6 +207,7 @@ private fun NotificationCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     val categoryIcon = when (item.category) {
         NotificationCategory.Downloads -> Icons.Default.Download
         NotificationCategory.Anime -> Icons.Default.Movie
@@ -222,12 +218,12 @@ private fun NotificationCard(
 
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (item.isRead) DarkSurface else DarkSurface.copy(alpha = 0.95f)
+            containerColor = if (item.isRead) colors.surface else colors.surfaceElevated
         ),
         shape = AppShapes.medium,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (!item.isRead) PrimaryIndigo.copy(alpha = 0.5f) else DarkCardBorder
+            if (!item.isRead) colors.primary.copy(alpha = 0.5f) else colors.border
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -241,13 +237,13 @@ private fun NotificationCard(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(CircleShape)
-                    .background(PrimaryIndigo.copy(alpha = 0.15f)),
+                    .background(colors.primarySubtle),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = categoryIcon,
                     contentDescription = null,
-                    tint = PrimaryIndigo,
+                    tint = colors.primary,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -265,12 +261,12 @@ private fun NotificationCard(
                         style = AppTypography.Subtitle.copy(
                             fontWeight = if (!item.isRead) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Text(
                         text = item.timestampFormatted,
                         style = AppTypography.Caption,
-                        color = TextMuted
+                        color = colors.textMuted
                     )
                 }
 
@@ -279,7 +275,7 @@ private fun NotificationCard(
                 Text(
                     text = item.message,
                     style = AppTypography.BodySmall,
-                    color = if (item.isRead) TextMuted else TextSecondary
+                    color = if (item.isRead) colors.textMuted else colors.textSecondary
                 )
             }
 
@@ -289,7 +285,7 @@ private fun NotificationCard(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(PrimaryIndigo)
+                        .background(colors.primary)
                         .align(Alignment.CenterVertically)
                 )
             }

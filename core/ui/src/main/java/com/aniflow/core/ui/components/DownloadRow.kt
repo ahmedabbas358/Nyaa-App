@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aniflow.core.ui.model.DownloadStatusUi
 import com.aniflow.core.ui.model.DownloadUiModel
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -54,10 +55,11 @@ fun DownloadRow(
     onMoreClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     val progressFraction = (download.progressPercent.toFloat() / 100f).coerceIn(0f, 1f)
 
     val progressColor = when (download.status) {
-        DownloadStatusUi.Active -> PrimaryIndigo
+        DownloadStatusUi.Active -> colors.primary
         DownloadStatusUi.Completed -> AppSemanticColors.Success
         DownloadStatusUi.Paused -> AppSemanticColors.Neutral
         DownloadStatusUi.Failed -> AppSemanticColors.Error
@@ -65,9 +67,9 @@ fun DownloadRow(
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = BorderStroke(1.dp, DarkCardBorder),
+        border = BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable { onClick() }
@@ -83,14 +85,14 @@ fun DownloadRow(
                     Text(
                         text = download.title,
                         style = AppTypography.title,
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${download.engineType} • ${download.status.name}",
                         style = AppTypography.caption,
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
                 }
 
@@ -98,12 +100,12 @@ fun DownloadRow(
                     when (download.status) {
                         DownloadStatusUi.Active -> {
                             IconButton(onClick = onPauseResumeToggle, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.Pause, contentDescription = "Pause", tint = TextPrimary)
+                                Icon(Icons.Default.Pause, contentDescription = "Pause", tint = colors.textPrimary)
                             }
                         }
                         DownloadStatusUi.Paused, DownloadStatusUi.Queued -> {
                             IconButton(onClick = onPauseResumeToggle, modifier = Modifier.size(28.dp)) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = PrimaryIndigo)
+                                Icon(Icons.Default.PlayArrow, contentDescription = "Resume", tint = colors.primary)
                             }
                         }
                         DownloadStatusUi.Failed -> {
@@ -116,7 +118,7 @@ fun DownloadRow(
 
                     Spacer(modifier = Modifier.width(4.dp))
                     IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = TextSecondary)
+                        Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = colors.textSecondary)
                     }
                 }
             }
@@ -127,7 +129,7 @@ fun DownloadRow(
             LinearProgressIndicator(
                 progress = { progressFraction },
                 color = progressColor,
-                trackColor = DarkCardBorder,
+                trackColor = colors.border,
                 strokeCap = StrokeCap.Round,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -145,7 +147,7 @@ fun DownloadRow(
                 Text(
                     text = "${download.progressPercent}% • ${download.downloadedBytesFormatted} / ${download.totalBytesFormatted}",
                     style = AppTypography.numericSize,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
 
                 if (download.status == DownloadStatusUi.Active) {
@@ -159,7 +161,7 @@ fun DownloadRow(
                         Text(
                             text = "ETA ${download.etaFormatted}",
                             style = AppTypography.numericEta,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
                 }

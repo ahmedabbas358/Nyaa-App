@@ -61,21 +61,11 @@ import com.aniflow.core.common.torrent.MagnetBuilder
 import com.aniflow.core.ui.components.BentoHeroCard
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
 import com.aniflow.core.ui.settings.AppBrokerPreferences
-import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.SoftLavender
 import com.aniflow.core.ui.theme.SuccessGreen
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.core.ui.util.TorrentClientBridge
 
 private data class ParsedImportEntry(
@@ -147,6 +137,7 @@ fun ImportLinkScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val colors = AniFlowTheme.colors
     var linkInput by remember(initialLink) { mutableStateOf(initialLink) }
     var showDispatchModal by remember { mutableStateOf(false) }
 
@@ -159,16 +150,16 @@ fun ImportLinkScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text("Multi-Link Batch Import", style = AppTypography.Title, color = TextPrimary) },
+                title = { Text("Multi-Link Batch Import", style = AppTypography.Title, color = colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { paddingValues ->
         Column(
@@ -184,8 +175,7 @@ fun ImportLinkScreen(
                 eyebrow = "BATCH PASTE RELAY",
                 title = if (parsedEntries.isEmpty()) "Paste 1 or 100 links at once" else "${parsedEntries.size} link${if (parsedEntries.size == 1) "" else "s"} ready",
                 subtitle = "Supports magnet:? URIs, .torrent URLs, nyaa.si/view/... links, and 40-char hex hashes.",
-                badgeText = "${parsedEntries.size} PARSED",
-                accentColor = SoftLavender
+                badgeText = "${parsedEntries.size} PARSED"
             )
 
             Row(
@@ -196,11 +186,11 @@ fun ImportLinkScreen(
                 Text(
                     text = "Links & InfoHashes",
                     style = AppTypography.Caption,
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Surface(
-                    color = AcidLime,
+                    color = colors.primary,
                     shape = AppShapes.pill,
                     modifier = Modifier.clickable {
                         val clipText = clipboardManager.getText()?.text
@@ -216,9 +206,9 @@ fun ImportLinkScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Paste Clipboard", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = InkOnAccent)
+                        Text("Paste Clipboard", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                     }
                 }
             }
@@ -227,12 +217,12 @@ fun ImportLinkScreen(
                 value = linkInput,
                 onValueChange = { linkInput = it },
                 label = { Text("Paste one or multiple lines below") },
-                leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = AcidLime) },
+                leadingIcon = { Icon(Icons.Default.Link, contentDescription = null, tint = colors.primary) },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (linkInput.isNotBlank()) {
                             IconButton(onClick = { linkInput = "" }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = TextMuted)
+                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textMuted)
                             }
                         }
                         IconButton(onClick = {
@@ -244,20 +234,20 @@ fun ImportLinkScreen(
                                 Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
                             }
                         }) {
-                            Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = AcidLime)
+                            Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = colors.primary)
                         }
                     }
                 },
-                placeholder = { Text("magnet:?xt=urn:btih:...\nhttps://nyaa.si/view/...\n40-char-infohash", color = TextMuted) },
+                placeholder = { Text("magnet:?xt=urn:btih:...\nhttps://nyaa.si/view/...\n40-char-infohash", color = colors.textMuted) },
                 minLines = 4,
                 maxLines = 8,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AcidLime,
-                    unfocusedBorderColor = DarkCardBorder,
-                    focusedContainerColor = DarkSurface,
-                    unfocusedContainerColor = DarkSurface,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
+                    focusedBorderColor = colors.primary,
+                    unfocusedBorderColor = colors.border,
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface,
+                    focusedTextColor = colors.textPrimary,
+                    unfocusedTextColor = colors.textPrimary
                 ),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -265,9 +255,9 @@ fun ImportLinkScreen(
 
             if (parsedEntries.isNotEmpty()) {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = colors.surface),
                     shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(1.dp, DarkCardBorder),
+                    border = BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -281,13 +271,13 @@ fun ImportLinkScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(entry.title, fontSize = 12.sp, color = TextPrimary, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(entry.title, fontSize = 12.sp, color = colors.textPrimary, maxLines = 1, modifier = Modifier.weight(1f))
                                 Spacer(Modifier.width(8.dp))
-                                Text(entry.kindLabel, fontSize = 10.sp, color = SoftLavender)
+                                Text(entry.kindLabel, fontSize = 10.sp, color = colors.primary)
                             }
                         }
                         if (parsedEntries.size > 8) {
-                            Text("+${parsedEntries.size - 8} more items", fontSize = 11.sp, color = TextMuted)
+                            Text("+${parsedEntries.size - 8} more items", fontSize = 11.sp, color = colors.textMuted)
                         }
                     }
                 }
@@ -356,10 +346,10 @@ fun ImportLinkScreen(
                     onClick = { showDispatchModal = true },
                     enabled = parsedEntries.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AcidLime,
-                        contentColor = InkOnAccent,
-                        disabledContainerColor = DarkSurfaceVariant,
-                        disabledContentColor = TextSecondary
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.surfaceVariant,
+                        disabledContentColor = colors.textSecondary
                     ),
                     shape = AppShapes.pill,
                     modifier = Modifier.weight(1.25f).height(52.dp)
@@ -382,10 +372,10 @@ fun ImportLinkScreen(
                     },
                     enabled = parsedEntries.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = SoftLavender,
-                        contentColor = InkOnAccent,
-                        disabledContainerColor = DarkSurfaceVariant,
-                        disabledContentColor = TextSecondary
+                        containerColor = colors.primarySubtle,
+                        contentColor = colors.primary,
+                        disabledContainerColor = colors.surfaceVariant,
+                        disabledContentColor = colors.textSecondary
                     ),
                     shape = AppShapes.pill,
                     modifier = Modifier.weight(1f).height(52.dp)

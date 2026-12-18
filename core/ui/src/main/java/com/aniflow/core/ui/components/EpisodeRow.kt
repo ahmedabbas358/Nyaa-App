@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.model.EpisodeUiModel
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -58,14 +59,15 @@ fun EpisodeRow(
     onDownloadClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     val epFormatted = UiFormatters.formatEpisodeNumber(episode.episodeNumber)
 
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) PrimaryIndigo.copy(alpha = 0.12f) else DarkSurface
+            containerColor = if (isSelected) colors.primary.copy(alpha = 0.12f) else colors.surface
         ),
         shape = AppShapes.medium,
-        border = BorderStroke(1.dp, if (isSelected) PrimaryIndigo else DarkCardBorder),
+        border = BorderStroke(1.dp, if (isSelected) colors.primary else colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable {
@@ -90,7 +92,7 @@ fun EpisodeRow(
                             Icon(
                                 imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircleOutline,
                                 contentDescription = "Select Episode",
-                                tint = if (isSelected) PrimaryIndigo else TextSecondary
+                                tint = if (isSelected) colors.primary else colors.textSecondary
                             )
                         }
                     }
@@ -100,7 +102,7 @@ fun EpisodeRow(
                             Text(
                                 text = "Episode $epFormatted",
                                 style = AppTypography.title,
-                                color = TextPrimary
+                                color = colors.textPrimary
                             )
                             Spacer(modifier = Modifier.width(AppSpacing.xs))
                             Surface(
@@ -121,7 +123,7 @@ fun EpisodeRow(
                             Text(
                                 text = episode.title,
                                 style = AppTypography.caption,
-                                color = TextSecondary,
+                                color = colors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -133,7 +135,7 @@ fun EpisodeRow(
                     Icon(
                         imageVector = Icons.Default.Download,
                         contentDescription = "Download Episode",
-                        tint = PrimaryIndigo
+                        tint = colors.primary
                     )
                 }
             }
@@ -153,7 +155,7 @@ fun EpisodeRow(
                         Text(
                             text = "Preferred: ${episode.preferredRelease.uploader} • ${episode.preferredRelease.resolution} • ${episode.preferredRelease.sizeFormatted}",
                             style = AppTypography.caption,
-                            color = TextMuted,
+                            color = colors.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -169,13 +171,13 @@ fun EpisodeRow(
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = "Why selected?",
-                                tint = AppSemanticColors.Accent,
+                                tint = colors.primary,
                                 modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = "Why?",
-                                color = AppSemanticColors.Accent,
+                                color = colors.primary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )

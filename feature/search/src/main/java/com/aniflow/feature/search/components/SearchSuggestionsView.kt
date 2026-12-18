@@ -34,16 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aniflow.core.ui.theme.AppSemanticColors
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.domain.search.model.SearchHistoryEntry
 import com.aniflow.domain.search.model.SearchSuggestion
 import com.aniflow.domain.search.model.SearchSuggestionType
@@ -62,19 +56,19 @@ fun SearchSuggestionsView(
     onConvertToSavedSearch: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
     ) {
-        // 1. Live Suggestions if typing (Section 8, 9)
         if (suggestions.isNotEmpty()) {
             item {
                 Text(
                     text = "Suggestions",
                     style = AppTypography.caption.copy(fontWeight = FontWeight.Bold),
-                    color = PrimaryIndigo
+                    color = colors.primary
                 )
             }
             items(suggestions, key = { it.id }) { suggestion ->
@@ -85,7 +79,6 @@ fun SearchSuggestionsView(
             }
         }
 
-        // 2. Recent Search History (Section 10)
         if (recentHistory.isNotEmpty()) {
             item {
                 Row(
@@ -96,10 +89,10 @@ fun SearchSuggestionsView(
                     Text(
                         text = "Recent Searches",
                         style = AppTypography.caption.copy(fontWeight = FontWeight.Bold),
-                        color = PrimaryIndigo
+                        color = colors.primary
                     )
                     TextButton(onClick = onClearAllHistory) {
-                        Text("Clear All", style = AppTypography.caption, color = TextMuted)
+                        Text("Clear All", style = AppTypography.caption, color = colors.textMuted)
                     }
                 }
             }
@@ -121,10 +114,11 @@ private fun SuggestionRow(
     suggestion: SearchSuggestion,
     onClick: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -146,17 +140,17 @@ private fun SuggestionRow(
                     SearchSuggestionType.SavedSearch -> Icons.Default.BookmarkBorder
                     SearchSuggestionType.FilterSuggestion -> Icons.Default.Search
                 }
-                Icon(icon, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(AppSpacing.sm))
                 Column {
-                    Text(suggestion.text, style = AppTypography.body.copy(fontSize = 13.sp), color = TextPrimary)
+                    Text(suggestion.text, style = AppTypography.body.copy(fontSize = 13.sp), color = colors.textPrimary)
                     suggestion.subtitle?.let {
-                        Text(it, style = AppTypography.caption.copy(fontSize = 11.sp), color = TextMuted)
+                        Text(it, style = AppTypography.caption.copy(fontSize = 11.sp), color = colors.textMuted)
                     }
                 }
             }
             if (suggestion.isPinned) {
-                Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = PrimaryIndigo, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.PushPin, contentDescription = "Pinned", tint = colors.primary, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -169,10 +163,11 @@ private fun HistoryRow(
     onDelete: () -> Unit,
     onSaveSearch: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -185,22 +180,22 @@ private fun HistoryRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.History, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.History, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(AppSpacing.sm))
                 Column {
-                    Text(entry.query, style = AppTypography.body.copy(fontSize = 13.sp), color = TextPrimary, maxLines = 1)
+                    Text(entry.query, style = AppTypography.body.copy(fontSize = 13.sp), color = colors.textPrimary, maxLines = 1)
                     entry.filtersSummary?.let {
-                        Text(it, style = AppTypography.caption.copy(fontSize = 11.sp), color = TextMuted)
+                        Text(it, style = AppTypography.caption.copy(fontSize = 11.sp), color = colors.textMuted)
                     }
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 IconButton(onClick = onSaveSearch, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.BookmarkBorder, contentDescription = "Save as search", tint = PrimaryIndigo, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.BookmarkBorder, contentDescription = "Save as search", tint = colors.primary, modifier = Modifier.size(16.dp))
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Remove", tint = TextMuted, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Close, contentDescription = "Remove", tint = colors.textMuted, modifier = Modifier.size(16.dp))
                 }
             }
         }

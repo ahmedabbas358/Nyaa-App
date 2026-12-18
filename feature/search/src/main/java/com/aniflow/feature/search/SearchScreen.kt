@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.settings.FeedDisplayMode
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -39,12 +41,15 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -101,6 +106,7 @@ import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.feature.search.components.AdvancedFilterBuilderSheet
 import com.aniflow.feature.search.components.EpisodeBatchSelectionSheet
 import com.aniflow.feature.search.components.ReleaseComparisonSheet
+import com.aniflow.feature.search.components.SearchPosterGridItem
 import com.aniflow.feature.search.components.SearchResultRow
 import com.aniflow.feature.search.components.SearchSuggestionsView
 
@@ -125,7 +131,9 @@ fun SearchScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val brokerPrefs = remember { AppBrokerPreferences.getInstance(context) }
+    val brokerSettings by brokerPrefs.state.collectAsState()
+    val colors = AniFlowTheme.colors
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val bottomDockPadding = LocalBottomBarPadding.current
     val hasActiveAdvancedFilters = remember(uiState.filterSelection) {
@@ -158,7 +166,7 @@ fun SearchScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(DarkBackground)
+                        .background(colors.background)
                         .statusBarsPadding()
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -171,35 +179,58 @@ fun SearchScreen(
                             Text(
                                 "Search Nyaa, anime, uploader…",
                                 style = AppTypography.Caption,
-                                color = TextMuted,
+                                color = colors.textMuted,
                                 maxLines = 1
                             )
                         },
                         leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = AcidLime, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary, modifier = Modifier.size(18.dp))
                         },
                         trailingIcon = {
                             if (uiState.query.isNotEmpty()) {
                                 IconButton(onClick = { viewModel.onEvent(SearchUiEvent.ClearQuery) }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = TextMuted)
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textMuted)
                                 }
                             }
                         },
                         singleLine = true,
-                        textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = TextPrimary),
+                        textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = colors.textPrimary),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
                         shape = RoundedCornerShape(50),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AcidLime,
-                            unfocusedBorderColor = DarkCardBorder,
-                            focusedContainerColor = DarkSurface,
-                            unfocusedContainerColor = DarkSurface
+                            focusedBorderColor = colors.primary,
+                            unfocusedBorderColor = colors.border,
+                            focusedContainerColor = colors.surface,
+                            unfocusedContainerColor = colors.surface
                         ),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                     )
+
+                    IconButton(
+                        onClick = {
+                            val nextMode = when (brokerSettings.feedDisplayMode) {
+                                FeedDisplayMode.PosterCards -> FeedDisplayMode.PosterGrid
+                                FeedDisplayMode.PosterGrid -> FeedDisplayMode.CompactList
+                                FeedDisplayMode.CompactList -> FeedDisplayMode.PosterCards
+                            }
+                            brokerPrefs.setFeedDisplayMode(nextMode)
+                        },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, CircleShape)
+                    ) {
+                        val viewIcon = when (brokerSettings.feedDisplayMode) {
+                            FeedDisplayMode.PosterCards -> Icons.Default.ViewAgenda
+                            FeedDisplayMode.PosterGrid -> Icons.Default.GridView
+                            FeedDisplayMode.CompactList -> Icons.Default.ViewList
+                        }
+                        Icon(viewIcon, contentDescription = "Cycle View Mode", tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                    }
 
                     IconButton(
                         onClick = {
@@ -213,24 +244,24 @@ fun SearchScreen(
                             onOpenPortal(portalUrl)
                         },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
-                            .background(DarkSurface)
-                            .border(1.dp, DarkCardBorder, CircleShape)
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, CircleShape)
                     ) {
-                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = SoftLavender, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = colors.primary, modifier = Modifier.size(19.dp))
                     }
 
                     Box(contentAlignment = Alignment.TopEnd) {
                         IconButton(
                             onClick = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(true)) },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(42.dp)
                                 .clip(CircleShape)
-                                .background(DarkSurface)
-                                .border(1.dp, if (hasActiveAdvancedFilters) AcidLime else DarkCardBorder, CircleShape)
+                                .background(colors.surface)
+                                .border(1.dp, if (hasActiveAdvancedFilters) colors.primary else colors.border, CircleShape)
                         ) {
-                            Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = if (hasActiveAdvancedFilters) AcidLime else TextSecondary, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = if (hasActiveAdvancedFilters) colors.primary else colors.textSecondary, modifier = Modifier.size(19.dp))
                         }
                         if (hasActiveAdvancedFilters) {
                             Box(
@@ -238,13 +269,13 @@ fun SearchScreen(
                                     .padding(3.dp)
                                     .size(9.dp)
                                     .clip(CircleShape)
-                                    .background(AcidLime)
+                                    .background(colors.primary)
                             )
                         }
                     }
                 }
             },
-            containerColor = DarkBackground
+            containerColor = colors.background
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -282,10 +313,10 @@ fun SearchScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SoftLavender,
-                                selectedLabelColor = InkOnAccent,
-                                containerColor = DarkSurface,
-                                labelColor = TextSecondary
+                                selectedContainerColor = colors.primarySubtle,
+                                selectedLabelColor = colors.primary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary
                             ),
                             shape = RoundedCornerShape(50)
                         )
@@ -305,8 +336,8 @@ fun SearchScreen(
                                     Text("User: $activeCustomUploader ✕", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = AcidLime,
-                                    selectedLabelColor = InkOnAccent
+                                    selectedContainerColor = colors.primary,
+                                    selectedLabelColor = colors.onPrimary
                                 ),
                                 shape = RoundedCornerShape(50)
                             )
@@ -321,10 +352,10 @@ fun SearchScreen(
                             onClick = { viewModel.onEvent(SearchUiEvent.SetNyaaFilterMode(code)) },
                             label = { Text(label, fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AcidLime,
-                                selectedLabelColor = InkOnAccent,
-                                containerColor = DarkSurface,
-                                labelColor = TextSecondary
+                                selectedContainerColor = colors.primary,
+                                selectedLabelColor = colors.onPrimary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary
                             ),
                             shape = RoundedCornerShape(50)
                         )
@@ -356,10 +387,10 @@ fun SearchScreen(
                                 Text("$label$dirArrow", fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal)
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = SoftLavender,
-                                selectedLabelColor = InkOnAccent,
-                                containerColor = DarkSurface,
-                                labelColor = TextSecondary
+                                selectedContainerColor = colors.primarySubtle,
+                                selectedLabelColor = colors.primary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary
                             ),
                             shape = RoundedCornerShape(50)
                         )
@@ -377,10 +408,10 @@ fun SearchScreen(
                             },
                             label = { Text(uploaderName, fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AcidLime,
-                                selectedLabelColor = InkOnAccent,
-                                containerColor = DarkSurface,
-                                labelColor = TextSecondary
+                                selectedContainerColor = colors.primary,
+                                selectedLabelColor = colors.onPrimary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary
                             ),
                             shape = RoundedCornerShape(50)
                         )
@@ -403,7 +434,7 @@ fun SearchScreen(
                         ) {
                             Icon(Icons.Default.WifiOff, contentDescription = null, tint = AppSemanticColors.Warning, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Offline — showing cached results", style = AppTypography.Caption, color = TextSecondary)
+                            Text("Offline — showing cached results", style = AppTypography.Caption, color = colors.textSecondary)
                         }
                     }
                 }
@@ -424,12 +455,12 @@ fun SearchScreen(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator(
-                                    color = AcidLime,
+                                    color = colors.primary,
                                     modifier = Modifier.size(34.dp),
                                     strokeWidth = 3.dp
                                 )
                                 Spacer(Modifier.height(12.dp))
-                                Text("Fetching live Nyaa index…", style = AppTypography.Caption, color = TextMuted)
+                                Text("Fetching live Nyaa index…", style = AppTypography.Caption, color = colors.textMuted)
                             }
                         }
                     }
@@ -446,18 +477,18 @@ fun SearchScreen(
                     uiState.status is SearchStatus.Empty || uiState.results.isEmpty() -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(24.dp)) {
-                                Text("No results found", style = AppTypography.Title, color = TextPrimary)
+                                Text("No results found", style = AppTypography.Title, color = colors.textPrimary)
                                 Spacer(Modifier.height(4.dp))
-                                Text("Try different keywords, clear uploader filter, or browse Live Nyaa Web", style = AppTypography.Caption, color = TextMuted)
+                                Text("Try different keywords, clear uploader filter, or browse Live Nyaa Web", style = AppTypography.Caption, color = colors.textMuted)
                                 Spacer(Modifier.height(12.dp))
                                 Button(
                                     onClick = { onOpenPortal(null) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AcidLime, contentColor = InkOnAccent),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                     shape = RoundedCornerShape(50)
                                 ) {
-                                    Icon(Icons.Default.Public, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.Public, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Open Live Nyaa Portal", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                    Text("Open Live Nyaa Portal", fontWeight = FontWeight.Bold, color = colors.onPrimary)
                                 }
                             }
                         }
@@ -468,7 +499,7 @@ fun SearchScreen(
                                 .fillMaxSize()
                                 .weight(1f)
                         ) {
-                            // Results list + Select All header + Pagination
+                            // Results list + Select All header + Display Modes + Pagination
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
@@ -491,10 +522,10 @@ fun SearchScreen(
                                         Text(
                                             text = "${uiState.results.size} releases (Page ${uiState.currentPage})",
                                             style = AppTypography.Caption,
-                                            color = TextMuted
+                                            color = colors.textMuted
                                         )
                                         Surface(
-                                            color = DarkSurfaceVariant,
+                                            color = colors.surfaceVariant,
                                             shape = RoundedCornerShape(50),
                                             modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.SelectAllVisibleForBatch) }
                                         ) {
@@ -502,42 +533,87 @@ fun SearchScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                             ) {
-                                                Icon(Icons.Default.SelectAll, contentDescription = null, tint = AcidLime, modifier = Modifier.size(14.dp))
+                                                Icon(Icons.Default.SelectAll, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Select All", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                                Text("Select All", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                             }
                                         }
                                     }
                                 }
                             }
 
-                            items(uiState.results, key = { it.id }) { item ->
-                                val isBatchSelected = uiState.selectedBatchIds.contains(item.id)
-                                val isCompareSelected = uiState.selectedForCompareIds.contains(item.id)
-                                SearchResultRow(
-                                    item = item,
-                                    isSelectedForCompare = isCompareSelected,
-                                    showCompareCheckbox = false,
-                                    onToggleCompare = { viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id)) },
-                                    isSelectedForBatch = isBatchSelected,
-                                    showBatchCheckbox = true,
-                                    onToggleBatch = {
-                                        viewModel.onEvent(SearchUiEvent.ToggleBatchSelection(item.id))
-                                        viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id))
-                                    },
-                                    onQuickRelay = { rel -> directRelayRelease = rel },
-                                    onQuickStage = { rel ->
-                                        viewModel.onEvent(SearchUiEvent.BatchQueueDownloads(listOf(rel)))
-                                    },
-                                    onClick = {
-                                        when (item) {
-                                            is SearchResultItem.GroupedAnimeResult -> viewModel.onEvent(SearchUiEvent.OpenBatchSelectionSheet(item))
-                                            is SearchResultItem.AnimeResult -> onAnimeClick(item.id)
-                                            is SearchResultItem.ReleaseResult -> onReleaseClick(item.id)
-                                            else -> Unit
+                            if (!uiState.isGroupedView && brokerSettings.feedDisplayMode == FeedDisplayMode.PosterGrid) {
+                                val releaseItems = uiState.results.filterIsInstance<SearchResultItem.ReleaseResult>()
+                                val otherItems = uiState.results.filter { it !is SearchResultItem.ReleaseResult }
+                                items(otherItems, key = { it.id }) { item ->
+                                    SearchResultRow(
+                                        item = item,
+                                        compactMode = false,
+                                        onClick = {
+                                            when (item) {
+                                                is SearchResultItem.GroupedAnimeResult -> viewModel.onEvent(SearchUiEvent.OpenBatchSelectionSheet(item))
+                                                is SearchResultItem.AnimeResult -> onAnimeClick(item.id)
+                                                else -> Unit
+                                            }
+                                        }
+                                    )
+                                }
+                                items(
+                                    items = releaseItems.chunked(2),
+                                    key = { pair -> "grid_${pair.joinToString("_") { it.id }}" }
+                                ) { rowPair ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        rowPair.forEach { rel ->
+                                            SearchPosterGridItem(
+                                                item = rel,
+                                                isSelectedForBatch = uiState.selectedBatchIds.contains(rel.id),
+                                                onToggleBatch = {
+                                                    viewModel.onEvent(SearchUiEvent.ToggleBatchSelection(rel.id))
+                                                    viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(rel.id))
+                                                },
+                                                onQuickRelay = { directRelayRelease = it },
+                                                onClick = { onReleaseClick(rel.id) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (rowPair.size == 1) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
-                                )
+                                }
+                            } else {
+                                items(uiState.results, key = { it.id }) { item ->
+                                    val isBatchSelected = uiState.selectedBatchIds.contains(item.id)
+                                    val isCompareSelected = uiState.selectedForCompareIds.contains(item.id)
+                                    SearchResultRow(
+                                        item = item,
+                                        isSelectedForCompare = isCompareSelected,
+                                        showCompareCheckbox = false,
+                                        onToggleCompare = { viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id)) },
+                                        isSelectedForBatch = isBatchSelected,
+                                        showBatchCheckbox = true,
+                                        onToggleBatch = {
+                                            viewModel.onEvent(SearchUiEvent.ToggleBatchSelection(item.id))
+                                            viewModel.onEvent(SearchUiEvent.ToggleCompareSelection(item.id))
+                                        },
+                                        onQuickRelay = { rel -> directRelayRelease = rel },
+                                        onQuickStage = { rel ->
+                                            viewModel.onEvent(SearchUiEvent.BatchQueueDownloads(listOf(rel)))
+                                        },
+                                        compactMode = brokerSettings.feedDisplayMode == FeedDisplayMode.CompactList,
+                                        onClick = {
+                                            when (item) {
+                                                is SearchResultItem.GroupedAnimeResult -> viewModel.onEvent(SearchUiEvent.OpenBatchSelectionSheet(item))
+                                                is SearchResultItem.AnimeResult -> onAnimeClick(item.id)
+                                                is SearchResultItem.ReleaseResult -> onReleaseClick(item.id)
+                                                else -> Unit
+                                            }
+                                        }
+                                    )
+                                }
                             }
 
                             if (uiState.hasNextPage) {
@@ -551,10 +627,10 @@ fun SearchScreen(
                                             .padding(vertical = 8.dp)
                                     ) {
                                         if (uiState.status is SearchStatus.SearchingProvider) {
-                                            CircularProgressIndicator(color = AcidLime, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                             Spacer(Modifier.width(8.dp))
                                         }
-                                        Text("Load Page ${uiState.currentPage + 1}", fontWeight = FontWeight.Bold)
+                                        Text("Load Page ${uiState.currentPage + 1}", fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                     }
                                 }
                             }
@@ -567,8 +643,9 @@ fun SearchScreen(
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
                                     .padding(start = 12.dp, end = 12.dp, bottom = bottomDockPadding + 10.dp),
-                                color = AcidLime,
+                                color = colors.heroSurface,
                                 shape = RoundedCornerShape(20.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
                                 shadowElevation = 12.dp
                             ) {
                                 Row(
@@ -583,12 +660,12 @@ fun SearchScreen(
                                             text = "${uiState.selectedBatchIds.size} selected",
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = InkOnAccent
+                                            color = colors.heroOnSurface
                                         )
                                         Text(
                                             text = "Tap Clear to deselect",
                                             fontSize = 10.sp,
-                                            color = InkOnAccent.copy(alpha = 0.7f),
+                                            color = colors.heroOnSurface.copy(alpha = 0.72f),
                                             modifier = Modifier.clickable {
                                                 viewModel.onEvent(SearchUiEvent.ClearBatchSelection)
                                                 viewModel.onEvent(SearchUiEvent.ClearCompareSelection)
@@ -599,7 +676,7 @@ fun SearchScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         if (uiState.selectedForCompareIds.size >= 2) {
                                             Surface(
-                                                color = Color.White,
+                                                color = colors.surfaceElevated,
                                                 shape = RoundedCornerShape(12.dp),
                                                 modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.OpenCompareSheet) }
                                             ) {
@@ -607,13 +684,13 @@ fun SearchScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                                 ) {
-                                                    Icon(Icons.Default.CompareArrows, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                                                    Icon(Icons.Default.CompareArrows, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
                                                 }
                                             }
                                         }
 
                                         Surface(
-                                            color = SoftLavender,
+                                            color = colors.surfaceElevated,
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.StageSelectedReleases) }
                                         ) {
@@ -621,22 +698,22 @@ fun SearchScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                             ) {
-                                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(14.dp))
+                                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                                Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                             }
                                         }
 
                                         Button(
                                             onClick = { showMultiRelayModal = true },
-                                            colors = ButtonDefaults.buttonColors(containerColor = InkOnAccent, contentColor = AcidLime),
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.heroOnSurface, contentColor = colors.heroSurface),
                                             shape = RoundedCornerShape(12.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                             modifier = Modifier.height(34.dp)
                                         ) {
-                                            Icon(Icons.Default.Launch, contentDescription = null, tint = AcidLime, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.Default.Launch, contentDescription = null, tint = colors.heroSurface, modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = AcidLime)
+                                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.heroSurface)
                                         }
                                     }
                                 }

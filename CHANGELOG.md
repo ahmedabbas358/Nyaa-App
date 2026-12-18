@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.0] - 2026-12-18
+
+### Multi-Palette Theme Studio, MAL Poster Artwork, Adaptive Mobile Portal & GitHub Updater
+- **Multi-Palette Theme Studio & True Daylight Mode**: Added 5 curated accent palettes (`ObsidianLime`, `MidnightIndigo`, `SakuraRose`, `EmeraldMint`, `CrimsonCyber`) with `System / Light / Dark` mode reactive across every screen, card, sheet, and modal, plus a quick Day/Night toggle in the Home top bar.
+- **Redesigned Animated Floating Capsule Dock**: Spring-animated active pill capsule with subtle hairline border, soft elevation, and full Light/Dark harmony inside `AppShell`.
+- **MyAnimeList (Jikan API v4) + Nyaa Poster Artwork & 3 Display Modes**: Added `AnimeTitleCleaner` release-title sanitizer and 2-tier cached `AnimeArtworkRepository` fetching MAL posters & synopses (with Nyaa description fallback), switchable `PosterCards`, `PosterGrid` (2-column gallery), and `CompactList` modes in Home & Search, plus an editorial poster hero and MAL synopsis card on Release Detail.
+- **Adaptive Mobile Live Portal (`NyaaWebPortalScreen`)**: Live theme-matched Light/Dark + accent CSS skin, quick filter chips (`All Anime`, `Eng-Sub`, `Raw`, `Trusted`, `Top Seeded`), responsive `/view/` detail layout, and touch-friendly pagination.
+- **GitHub Releases Update Checker**: Added automatic startup check and manual check in Settings & About against `ahmedabbas358/Nyaa-App` backed by `SemVerComparator`, an in-app update banner, and a release-notes dialog with direct APK download.
+- **Developer Profile Section**: Added Ahmed Abbas developer profile card in About & More with GitHub avatar and direct GitHub Profile, Repository, and LinkedIn links.
+
+---
+
 ## [2.2.0] - 2026-12-18
 
 ### Full Edge-to-Edge, Live Portal Mobile Cards & External Relay Architecture

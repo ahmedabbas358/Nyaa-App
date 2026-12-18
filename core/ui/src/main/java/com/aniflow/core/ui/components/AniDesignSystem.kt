@@ -105,13 +105,14 @@ fun AniAppBar(
     actions: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     TopAppBar(
         title = {
             Column {
                 Text(
                     text = title,
                     style = AppTypography.headline,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -119,7 +120,7 @@ fun AniAppBar(
                     Text(
                         text = it,
                         style = AppTypography.caption,
-                        color = TextMuted,
+                        color = colors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -132,15 +133,15 @@ fun AniAppBar(
                     Icon(
                         imageVector = Icons.Default.ArrowBack,
                         contentDescription = "Navigate back",
-                        tint = TextPrimary
+                        tint = colors.textPrimary
                     )
                 }
             }
         },
         actions = { actions() },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = DarkBackground,
-            titleContentColor = TextPrimary
+            containerColor = colors.background,
+            titleContentColor = colors.textPrimary
         ),
         modifier = modifier
     )
@@ -159,18 +160,19 @@ fun AniSearchBar(
     activeFilterCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text(placeholder, style = AppTypography.body, color = TextMuted) },
+        placeholder = { Text(placeholder, style = AppTypography.body, color = colors.textMuted) },
         leadingIcon = {
-            Icon(Icons.Default.Search, contentDescription = "Search", tint = TextSecondary)
+            Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.textSecondary)
         },
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = TextSecondary)
+                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = colors.textSecondary)
                     }
                 }
                 if (onFilterClick != null) {
@@ -179,7 +181,7 @@ fun AniSearchBar(
                             Icon(
                                 Icons.Default.FilterList,
                                 contentDescription = "Filter options",
-                                tint = if (activeFilterCount > 0) PrimaryIndigo else TextSecondary
+                                tint = if (activeFilterCount > 0) colors.primary else colors.textSecondary
                             )
                             if (activeFilterCount > 0) {
                                 Box(
@@ -187,12 +189,12 @@ fun AniSearchBar(
                                     modifier = Modifier
                                         .size(14.dp)
                                         .align(Alignment.TopEnd)
-                                        .background(PrimaryIndigo, shape = CircleShape)
+                                        .background(colors.primary, shape = CircleShape)
                                 ) {
                                     Text(
                                         text = "$activeFilterCount",
                                         style = AppTypography.caption.copy(fontSize = 9.sp),
-                                        color = InkOnAccent,
+                                        color = colors.onPrimary,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -206,13 +208,13 @@ fun AniSearchBar(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = DarkSurface,
-            unfocusedContainerColor = DarkSurface,
-            focusedBorderColor = PrimaryIndigo,
-            unfocusedBorderColor = DarkCardBorder,
-            focusedTextColor = TextPrimary,
-            unfocusedTextColor = TextPrimary,
-            cursorColor = PrimaryIndigo
+            focusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surface,
+            focusedBorderColor = colors.primary,
+            unfocusedBorderColor = colors.border,
+            focusedTextColor = colors.textPrimary,
+            unfocusedTextColor = colors.textPrimary,
+            cursorColor = colors.primary
         ),
         shape = AppShapes.medium,
         modifier = modifier.fillMaxWidth()
@@ -231,30 +233,22 @@ fun AniPoster(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
             .aspectRatio(2f / 3f)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Stylized placeholder artwork when image loading is deferred
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(DarkSurface)
-                    .padding(AppSpacing.sm)
-            ) {
-                Text(
-                    text = title.take(2).uppercase(),
-                    style = AppTypography.displayLarge.copy(fontSize = 32.sp),
-                    color = PrimaryIndigo.copy(alpha = 0.35f),
-                    fontWeight = FontWeight.Black
-                )
-            }
+            AnimePosterImage(
+                rawTitle = title,
+                showScoreBadge = false,
+                cornerRadius = 10.dp,
+                modifier = Modifier.fillMaxSize()
+            )
 
             // Top Badge
             if (badgeText != null) {
@@ -277,7 +271,7 @@ fun AniPoster(
             if (progressFraction != null && progressFraction > 0f) {
                 LinearProgressIndicator(
                     progress = { progressFraction },
-                    color = PrimaryIndigo,
+                    color = colors.primary,
                     trackColor = Color.Black.copy(alpha = 0.6f),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -301,10 +295,11 @@ fun AniLandscapeMediaCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -314,7 +309,7 @@ fun AniLandscapeMediaCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .background(Color.Black.copy(alpha = 0.4f))
+                    .background(colors.surfaceVariant)
             ) {
                 // Duration overlay badge
                 if (durationText != null) {
@@ -338,8 +333,8 @@ fun AniLandscapeMediaCard(
                 if (progressFraction != null && progressFraction > 0f) {
                     LinearProgressIndicator(
                         progress = { progressFraction },
-                        color = PrimaryIndigo,
-                        trackColor = Color.Black.copy(alpha = 0.5f),
+                        color = colors.primary,
+                        trackColor = colors.border,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(3.dp)
@@ -352,7 +347,7 @@ fun AniLandscapeMediaCard(
                 Text(
                     text = title,
                     style = AppTypography.subheadline,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -360,7 +355,7 @@ fun AniLandscapeMediaCard(
                     Text(
                         text = it,
                         style = AppTypography.caption,
-                        color = TextMuted,
+                        color = colors.textMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -404,6 +399,7 @@ fun AniMetadataRow(
     value: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -414,12 +410,12 @@ fun AniMetadataRow(
         Text(
             text = property,
             style = AppTypography.caption,
-            color = TextMuted
+            color = colors.textMuted
         )
         Text(
             text = value,
             style = AppTypography.bodySmall,
-            color = TextPrimary,
+            color = colors.textPrimary,
             fontWeight = FontWeight.Medium
         )
     }
@@ -436,6 +432,7 @@ fun AniSectionHeader(
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -448,13 +445,13 @@ fun AniSectionHeader(
                 text = title,
                 style = AppTypography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = TextPrimary
+                color = colors.textPrimary
             )
             subtitle?.let {
                 Text(
                     text = it,
                     style = AppTypography.caption,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
         }
@@ -466,7 +463,7 @@ fun AniSectionHeader(
                 Text(
                     text = actionText,
                     style = AppTypography.bodySmall,
-                    color = PrimaryIndigo,
+                    color = colors.primary,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -489,6 +486,7 @@ fun AniEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    val colors = AniFlowTheme.colors
     val actualMessage = if (message.isNotBlank()) message else description.orEmpty()
     val actualActionText = actionText ?: actionLabel
     val actualOnAction = onActionClick ?: onAction
@@ -504,13 +502,13 @@ fun AniEmptyState(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(56.dp)
-                .background(DarkSurface, shape = CircleShape)
-                .border(1.dp, DarkCardBorder, shape = CircleShape)
+                .background(colors.surface, shape = CircleShape)
+                .border(1.dp, colors.border, shape = CircleShape)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = TextSecondary,
+                tint = colors.textSecondary,
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -519,14 +517,14 @@ fun AniEmptyState(
             text = title,
             style = AppTypography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = TextPrimary,
+            color = colors.textPrimary,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(AppSpacing.xs))
         Text(
             text = actualMessage,
             style = AppTypography.bodySmall,
-            color = TextMuted,
+            color = colors.textMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = AppSpacing.md)
         )
@@ -535,12 +533,12 @@ fun AniEmptyState(
             Button(
                 onClick = actualOnAction,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryIndigo,
-                    contentColor = InkOnAccent
+                    containerColor = colors.primary,
+                    contentColor = colors.onPrimary
                 ),
                 shape = AppShapes.pill
             ) {
-                Text(text = actualActionText, fontWeight = FontWeight.Bold, color = InkOnAccent)
+                Text(text = actualActionText, fontWeight = FontWeight.Bold, color = colors.onPrimary)
             }
         }
     }
@@ -561,6 +559,7 @@ fun AniErrorState(
     modifier: Modifier = Modifier,
     message: String? = null
 ) {
+    val colors = AniFlowTheme.colors
     val actualReason = if (reason.isNotBlank()) reason else message.orEmpty()
 
     Card(
@@ -591,7 +590,7 @@ fun AniErrorState(
             Text(
                 text = actualReason,
                 style = AppTypography.bodySmall,
-                color = TextSecondary
+                color = colors.textSecondary
             )
             Spacer(modifier = Modifier.height(AppSpacing.md))
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
@@ -609,7 +608,7 @@ fun AniErrorState(
                         onClick = onSecondaryAction,
                         shape = AppShapes.pill
                     ) {
-                        Text(secondaryActionText, color = TextPrimary)
+                        Text(secondaryActionText, color = colors.textPrimary)
                     }
                 }
             }
@@ -630,6 +629,7 @@ fun AniSettingRow(
     trailingContent: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -643,26 +643,34 @@ fun AniSettingRow(
             modifier = Modifier.weight(1f)
         ) {
             if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = TextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(AppSpacing.md))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.primarySubtle)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(AppSpacing.sm))
             }
             Column {
                 Text(
                     text = title,
                     style = AppTypography.body,
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     fontWeight = FontWeight.Medium
                 )
                 if (description != null) {
                     Text(
                         text = description,
                         style = AppTypography.caption,
-                        color = TextMuted
+                        color = colors.textMuted
                     )
                 }
             }
@@ -673,7 +681,7 @@ fun AniSettingRow(
                 Text(
                     text = currentValue,
                     style = AppTypography.bodySmall,
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     modifier = Modifier.padding(end = AppSpacing.xs)
                 )
             }
@@ -683,7 +691,7 @@ fun AniSettingRow(
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = TextMuted,
+                    tint = colors.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -702,23 +710,24 @@ fun AniPrimaryButton(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Button(
         onClick = onClick,
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
-            containerColor = PrimaryIndigo,
-            contentColor = InkOnAccent,
-            disabledContainerColor = DarkSurface,
-            disabledContentColor = TextMuted
+            containerColor = colors.primary,
+            contentColor = colors.onPrimary,
+            disabledContainerColor = colors.surfaceVariant,
+            disabledContentColor = colors.textMuted
         ),
         shape = AppShapes.pill,
         modifier = modifier.height(44.dp)
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = InkOnAccent, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(AppSpacing.xs))
         }
-        Text(text = text, fontWeight = FontWeight.Bold, color = InkOnAccent)
+        Text(text = text, fontWeight = FontWeight.Bold, color = colors.onPrimary)
     }
 }
 
@@ -733,18 +742,19 @@ fun AniSecondaryButton(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
         shape = AppShapes.pill,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier.height(44.dp)
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(AppSpacing.xs))
         }
-        Text(text = text, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+        Text(text = text, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
     }
 }
 
@@ -756,9 +766,10 @@ fun AniIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    tint: Color = TextSecondary,
+    tint: Color = Color.Unspecified,
     modifier: Modifier = Modifier
 ) {
+    val resolvedTint = if (tint == Color.Unspecified) AniFlowTheme.colors.textSecondary else tint
     IconButton(
         onClick = onClick,
         modifier = modifier.size(40.dp)
@@ -766,7 +777,7 @@ fun AniIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint,
+            tint = resolvedTint,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -785,6 +796,7 @@ fun AniFilterChip(
     count: Int? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -800,7 +812,7 @@ fun AniFilterChip(
                     Text(
                         text = "($count)",
                         style = AppTypography.caption.copy(fontSize = 11.sp),
-                        color = if (selected) InkOnAccent else TextMuted
+                        color = if (selected) colors.onPrimary else colors.textMuted
                     )
                 }
             }
@@ -818,14 +830,14 @@ fun AniFilterChip(
         } else null,
         shape = AppShapes.pill,
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = DarkSurface,
-            labelColor = TextSecondary,
-            selectedContainerColor = PrimaryIndigo,
-            selectedLabelColor = InkOnAccent
+            containerColor = colors.surface,
+            labelColor = colors.textSecondary,
+            selectedContainerColor = colors.primary,
+            selectedLabelColor = colors.onPrimary
         ),
         border = FilterChipDefaults.filterChipBorder(
-            borderColor = DarkCardBorder,
-            selectedBorderColor = PrimaryIndigo,
+            borderColor = colors.border,
+            selectedBorderColor = colors.primary,
             enabled = true,
             selected = selected
         ),
@@ -835,7 +847,6 @@ fun AniFilterChip(
 
 /**
  * Centralized Download & Playback Progress Bar (Section 126, 127).
- * Supports linear percentage, speed, ETA, and state indicators.
  */
 @Composable
 fun AniProgressBar(
@@ -843,14 +854,16 @@ fun AniProgressBar(
     speedFormatted: String? = null,
     etaFormatted: String? = null,
     statusText: String? = null,
-    statusColor: Color = PrimaryIndigo,
+    statusColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
+    val resolvedStatusColor = if (statusColor == Color.Unspecified) colors.primary else statusColor
     Column(modifier = modifier.fillMaxWidth()) {
         LinearProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },
-            color = statusColor,
-            trackColor = DarkSurfaceVariant,
+            color = resolvedStatusColor,
+            trackColor = colors.surfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -868,7 +881,7 @@ fun AniProgressBar(
                         Text(
                             text = statusText,
                             style = AppTypography.caption,
-                            color = statusColor,
+                            color = resolvedStatusColor,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
@@ -876,7 +889,7 @@ fun AniProgressBar(
                     Text(
                         text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
                         style = AppTypography.numericSpeed.copy(fontSize = 11.sp),
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                 }
 
@@ -885,7 +898,7 @@ fun AniProgressBar(
                         Text(
                             text = speedFormatted,
                             style = AppTypography.numericSpeed.copy(fontSize = 11.sp),
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                     }
                     if (etaFormatted != null) {
@@ -893,7 +906,7 @@ fun AniProgressBar(
                         Text(
                             text = "ETA: $etaFormatted",
                             style = AppTypography.numericEta.copy(fontSize = 11.sp),
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
                 }
@@ -916,6 +929,7 @@ fun AniConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -923,7 +937,7 @@ fun AniConfirmationDialog(
                 text = title,
                 style = AppTypography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (isDestructive) AppSemanticColors.Error else TextPrimary
+                color = if (isDestructive) AppSemanticColors.Error else colors.textPrimary
             )
         },
         text = {
@@ -931,7 +945,7 @@ fun AniConfirmationDialog(
                 Text(
                     text = message,
                     style = AppTypography.body,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
                 if (impactWarning != null) {
                     Spacer(modifier = Modifier.height(AppSpacing.sm))
@@ -957,24 +971,24 @@ fun AniConfirmationDialog(
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDestructive) AppSemanticColors.Error else PrimaryIndigo,
-                    contentColor = if (isDestructive) Color.White else InkOnAccent
+                    containerColor = if (isDestructive) AppSemanticColors.Error else colors.primary,
+                    contentColor = if (isDestructive) Color.White else colors.onPrimary
                 ),
                 shape = AppShapes.pill
             ) {
                 Text(
                     text = confirmText,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDestructive) Color.White else InkOnAccent
+                    color = if (isDestructive) Color.White else colors.onPrimary
                 )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = dismissText, color = TextSecondary)
+                Text(text = dismissText, color = colors.textSecondary)
             }
         },
-        containerColor = DarkSurface,
+        containerColor = colors.surfaceElevated,
         shape = AppShapes.large
     )
 }
@@ -989,6 +1003,7 @@ fun AniDataRow(
     isHighlighted: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -999,12 +1014,12 @@ fun AniDataRow(
         Text(
             text = property,
             style = AppTypography.caption,
-            color = TextMuted
+            color = colors.textMuted
         )
         Text(
             text = value,
             style = AppTypography.Metadata,
-            color = if (isHighlighted) PrimaryIndigo else TextPrimary,
+            color = if (isHighlighted) colors.primary else colors.textPrimary,
             fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Normal
         )
     }
@@ -1029,6 +1044,7 @@ fun AniReleaseRow(
     modifier: Modifier = Modifier,
     release: ReleaseUiModel? = null
 ) {
+    val colors = AniFlowTheme.colors
     val actualTitle = release?.title ?: title
     val actualResolution = release?.resolution ?: resolution
     val actualCodec = release?.codec ?: codec
@@ -1041,12 +1057,12 @@ fun AniReleaseRow(
 
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (actualIsPreferred) PrimaryIndigo.copy(alpha = 0.08f) else DarkSurface
+            containerColor = if (actualIsPreferred) colors.primary.copy(alpha = 0.08f) else colors.surface
         ),
         shape = AppShapes.medium,
         border = androidx.compose.foundation.BorderStroke(
             if (actualIsPreferred) 1.5.dp else 1.dp,
-            if (actualIsPreferred) PrimaryIndigo else DarkCardBorder
+            if (actualIsPreferred) colors.primary else colors.border
         ),
         modifier = modifier
             .fillMaxWidth()
@@ -1069,7 +1085,7 @@ fun AniReleaseRow(
                     Text(
                         text = actualTitle,
                         style = AppTypography.Title.copy(fontSize = 15.sp),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1078,7 +1094,7 @@ fun AniReleaseRow(
                     Icon(
                         imageVector = Icons.Default.Download,
                         contentDescription = "Download release",
-                        tint = PrimaryIndigo
+                        tint = colors.primary
                     )
                 }
             }
@@ -1089,13 +1105,13 @@ fun AniReleaseRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)
             ) {
-                AniStatusBadge(label = actualResolution, color = PrimaryIndigo)
+                AniStatusBadge(label = actualResolution, color = colors.primary)
                 AniStatusBadge(label = actualCodec, color = AppSemanticColors.Success)
                 AniStatusBadge(label = actualSource, color = AppSemanticColors.Info)
                 Text(
                     text = "• $actualUploader",
                     style = AppTypography.caption,
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1111,7 +1127,7 @@ fun AniReleaseRow(
                 Text(
                     text = actualSizeFormatted,
                     style = AppTypography.numericSize,
-                    color = TextPrimary
+                    color = colors.textPrimary
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1167,10 +1183,11 @@ fun AniEpisodeRow(
     actionIcon: ImageVector = Icons.Default.PlayArrow,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -1187,12 +1204,12 @@ fun AniEpisodeRow(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(36.dp)
-                        .background(PrimaryIndigo.copy(alpha = 0.15f), shape = CircleShape)
+                        .background(colors.primarySubtle, shape = CircleShape)
                 ) {
                     Text(
                         text = "$episodeNumber",
                         style = AppTypography.numericSpeed.copy(fontSize = 14.sp),
-                        color = PrimaryIndigo,
+                        color = colors.primary,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1203,7 +1220,7 @@ fun AniEpisodeRow(
                     Text(
                         text = title,
                         style = AppTypography.Title.copy(fontSize = 15.sp),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1216,7 +1233,7 @@ fun AniEpisodeRow(
                             Text(
                                 text = durationFormatted,
                                 style = AppTypography.caption,
-                                color = TextMuted
+                                color = colors.textMuted
                             )
                         }
                         if (statusBadge != null) {
@@ -1230,7 +1247,7 @@ fun AniEpisodeRow(
                         Icon(
                             imageVector = actionIcon,
                             contentDescription = "Episode action",
-                            tint = PrimaryIndigo
+                            tint = colors.primary
                         )
                     }
                 }
@@ -1239,8 +1256,8 @@ fun AniEpisodeRow(
             if (progressFraction != null && progressFraction > 0f) {
                 LinearProgressIndicator(
                     progress = { progressFraction.coerceIn(0f, 1f) },
-                    color = PrimaryIndigo,
-                    trackColor = DarkSurfaceVariant,
+                    color = colors.primary,
+                    trackColor = colors.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(3.dp)
@@ -1267,10 +1284,11 @@ fun AniDownloadCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -1285,7 +1303,7 @@ fun AniDownloadCard(
                     Text(
                         text = title,
                         style = AppTypography.Title.copy(fontSize = 15.sp),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1301,14 +1319,14 @@ fun AniDownloadCard(
                         Icon(
                             imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                             contentDescription = if (isPaused) "Resume download" else "Pause download",
-                            tint = PrimaryIndigo
+                            tint = colors.primary
                         )
                     }
                     IconButton(onClick = onCancel) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Cancel download",
-                            tint = TextMuted
+                            tint = colors.textMuted
                         )
                     }
                 }
@@ -1328,7 +1346,6 @@ fun AniDownloadCard(
 
 /**
  * Standard AniLoadingState (Section 103, 122).
- * Contextual loading presentation with calm indicator and descriptive text.
  */
 @Composable
 fun AniLoadingState(
@@ -1336,6 +1353,7 @@ fun AniLoadingState(
     subtext: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -1347,7 +1365,7 @@ fun AniLoadingState(
             verticalArrangement = Arrangement.Center
         ) {
             CircularProgressIndicator(
-                color = PrimaryIndigo,
+                color = colors.primary,
                 strokeWidth = 2.5.dp,
                 modifier = Modifier.size(36.dp)
             )
@@ -1355,7 +1373,7 @@ fun AniLoadingState(
             Text(
                 text = message,
                 style = AppTypography.Subtitle,
-                color = TextPrimary,
+                color = colors.textPrimary,
                 textAlign = TextAlign.Center
             )
             if (subtext != null) {
@@ -1363,7 +1381,7 @@ fun AniLoadingState(
                 Text(
                     text = subtext,
                     style = AppTypography.Caption,
-                    color = TextMuted,
+                    color = colors.textMuted,
                     textAlign = TextAlign.Center
                 )
             }
@@ -1373,7 +1391,6 @@ fun AniLoadingState(
 
 /**
  * Standard AniChip (Section 122).
- * Compact chip for tags, categories, or filters.
  */
 @Composable
 fun AniChip(
@@ -1383,9 +1400,10 @@ fun AniChip(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val backgroundColor = if (isSelected) PrimaryIndigo.copy(alpha = 0.2f) else DarkSurface
-    val borderColor = if (isSelected) PrimaryIndigo else DarkCardBorder
-    val contentColor = if (isSelected) PrimaryIndigo else TextSecondary
+    val colors = AniFlowTheme.colors
+    val backgroundColor = if (isSelected) colors.primarySubtle else colors.surface
+    val borderColor = if (isSelected) colors.primary else colors.border
+    val contentColor = if (isSelected) colors.primary else colors.textSecondary
 
     Surface(
         color = backgroundColor,
@@ -1419,7 +1437,6 @@ fun AniChip(
 
 /**
  * Standard AniStat (Section 122).
- * Compact technical metric card for statistics, dashboards, and diagnostics.
  */
 @Composable
 fun AniStat(
@@ -1427,13 +1444,15 @@ fun AniStat(
     value: String,
     subtitle: String? = null,
     icon: ImageVector? = null,
-    accentColor: Color = PrimaryIndigo,
+    accentColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
+    val resolvedAccent = if (accentColor == Color.Unspecified) colors.primary else accentColor
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -1445,13 +1464,13 @@ fun AniStat(
                 Text(
                     text = label,
                     style = AppTypography.Overline,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
                 if (icon != null) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = accentColor,
+                        tint = resolvedAccent,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1460,14 +1479,14 @@ fun AniStat(
             Text(
                 text = value,
                 style = AppTypography.Title.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
+                color = colors.textPrimary
             )
             if (subtitle != null) {
                 Spacer(modifier = Modifier.height(AppSpacing.xxs))
                 Text(
                     text = subtitle,
                     style = AppTypography.Caption,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
             }
         }
@@ -1476,7 +1495,6 @@ fun AniStat(
 
 /**
  * Standard AniMediaCard (Section 122, 123).
- * Dual-ratio media card supporting poster (2:3) or landscape (16:9) formats.
  */
 @Composable
 fun AniMediaCard(
@@ -1489,12 +1507,13 @@ fun AniMediaCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     val aspectRatio = if (isLandscape) 16f / 9f else 2f / 3f
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -1504,8 +1523,14 @@ fun AniMediaCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(aspectRatio)
-                    .background(DarkBackground)
+                    .background(colors.surfaceVariant)
             ) {
+                AnimePosterImage(
+                    rawTitle = title,
+                    showScoreBadge = false,
+                    cornerRadius = 0.dp,
+                    modifier = Modifier.fillMaxSize()
+                )
                 if (badgeText != null) {
                     AniStatusBadge(
                         label = badgeText,
@@ -1518,7 +1543,7 @@ fun AniMediaCard(
                 if (progressFraction != null && progressFraction > 0f) {
                     LinearProgressIndicator(
                         progress = { progressFraction.coerceIn(0f, 1f) },
-                        color = PrimaryIndigo,
+                        color = colors.primary,
                         trackColor = Color.Black.copy(alpha = 0.5f),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1531,7 +1556,7 @@ fun AniMediaCard(
                 Text(
                     text = title,
                     style = AppTypography.Subtitle.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1540,7 +1565,7 @@ fun AniMediaCard(
                     Text(
                         text = subtitle,
                         style = AppTypography.Caption,
-                        color = TextSecondary,
+                        color = colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1552,7 +1577,6 @@ fun AniMediaCard(
 
 /**
  * Standard AniFilterSection (Section 27, 122).
- * Grouped filter section with collapsible content and optional reset button.
  */
 @Composable
 fun AniFilterSection(
@@ -1561,6 +1585,7 @@ fun AniFilterSection(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1570,7 +1595,7 @@ fun AniFilterSection(
             Text(
                 text = title,
                 style = AppTypography.SectionTitle,
-                color = TextPrimary
+                color = colors.textPrimary
             )
             if (onReset != null) {
                 TextButton(
@@ -1580,7 +1605,7 @@ fun AniFilterSection(
                     Text(
                         text = "Reset",
                         style = AppTypography.Caption,
-                        color = PrimaryIndigo
+                        color = colors.primary
                     )
                 }
             }
@@ -1599,10 +1624,12 @@ fun AniTimelineItem(
     title: String,
     timestampFormatted: String,
     description: String? = null,
-    statusColor: Color = PrimaryIndigo,
+    statusColor: Color = Color.Unspecified,
     isLast: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
+    val resolvedStatus = if (statusColor == Color.Unspecified) colors.primary else statusColor
     Row(modifier = modifier.fillMaxWidth()) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1612,14 +1639,14 @@ fun AniTimelineItem(
                 modifier = Modifier
                     .size(10.dp)
                     .clip(CircleShape)
-                    .background(statusColor)
+                    .background(resolvedStatus)
             )
             if (!isLast) {
                 Box(
                     modifier = Modifier
                         .width(2.dp)
                         .weight(1f)
-                        .background(DarkCardBorder)
+                        .background(colors.border)
                 )
             }
         }
@@ -1637,12 +1664,12 @@ fun AniTimelineItem(
                 Text(
                     text = title,
                     style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Medium),
-                    color = TextPrimary
+                    color = colors.textPrimary
                 )
                 Text(
                     text = timestampFormatted,
                     style = AppTypography.Caption,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
             if (description != null) {
@@ -1650,7 +1677,7 @@ fun AniTimelineItem(
                 Text(
                     text = description,
                     style = AppTypography.BodySmall,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
             }
         }
@@ -1659,7 +1686,6 @@ fun AniTimelineItem(
 
 /**
  * Standard AniDialog (Section 98, 99, 122).
- * High-clarity confirmation or informational dialog.
  */
 @Composable
 fun AniDialog(
@@ -1671,35 +1697,36 @@ fun AniDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
                 text = title,
                 style = AppTypography.LargeTitle.copy(fontSize = 18.sp),
-                color = TextPrimary
+                color = colors.textPrimary
             )
         },
         text = {
             Text(
                 text = message,
                 style = AppTypography.Body,
-                color = TextSecondary
+                color = colors.textSecondary
             )
         },
         confirmButton = {
             Button(
                 onClick = onConfirm,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isDestructive) AppSemanticColors.Error else PrimaryIndigo,
-                    contentColor = if (isDestructive) Color.White else InkOnAccent
+                    containerColor = if (isDestructive) AppSemanticColors.Error else colors.primary,
+                    contentColor = if (isDestructive) Color.White else colors.onPrimary
                 ),
                 shape = AppShapes.small
             ) {
                 Text(
                     text = confirmText,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDestructive) Color.White else InkOnAccent
+                    color = if (isDestructive) Color.White else colors.onPrimary
                 )
             }
         },
@@ -1708,16 +1735,16 @@ fun AniDialog(
                 onClick = onDismiss,
                 shape = AppShapes.small
             ) {
-                Text(text = dismissText, color = TextMuted)
+                Text(text = dismissText, color = colors.textMuted)
             }
         },
-        containerColor = DarkSurface,
+        containerColor = colors.surfaceElevated,
         shape = AppShapes.large
     )
 }
 
 // =============================================================================
-// Bento Design System Components (Obsidian + Acid Lime + Soft Lavender)
+// Bento Design System Components (Multi-Palette Obsidian + Daylight)
 // =============================================================================
 
 @Composable
@@ -1728,13 +1755,17 @@ fun BentoHeroCard(
     badgeText: String? = null,
     actionText: String? = null,
     onActionClick: (() -> Unit)? = null,
-    accentColor: Color = AcidLime,
+    accentColor: Color = Color.Unspecified,
     modifier: Modifier = Modifier,
     extraContent: @Composable (() -> Unit)? = null
 ) {
+    val colors = AniFlowTheme.colors
+    val resolvedBg = if (accentColor == Color.Unspecified) colors.heroSurface else accentColor
+    val resolvedInk = if (accentColor == Color.Unspecified) colors.heroOnSurface else InkOnAccent
     Surface(
-        color = accentColor,
+        color = resolvedBg,
         shape = RoundedCornerShape(28.dp),
+        border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
@@ -1744,12 +1775,12 @@ fun BentoHeroCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = InkOnAccent.copy(alpha = 0.12f),
+                    color = resolvedInk.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
                         text = eyebrow,
-                        color = InkOnAccent,
+                        color = resolvedInk,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1757,12 +1788,12 @@ fun BentoHeroCard(
                 }
                 if (!badgeText.isNullOrBlank()) {
                     Surface(
-                        color = PillActiveWhite,
+                        color = colors.heroPillSurface,
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
                             text = badgeText,
-                            color = InkOnAccent,
+                            color = if (colors.isDark) Color.White else resolvedInk,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -1773,7 +1804,7 @@ fun BentoHeroCard(
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = title,
-                color = InkOnAccent,
+                color = resolvedInk,
                 fontSize = 20.sp,
                 lineHeight = 25.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -1782,7 +1813,7 @@ fun BentoHeroCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = subtitle,
-                    color = InkOnAccent.copy(alpha = 0.78f),
+                    color = resolvedInk.copy(alpha = 0.78f),
                     fontSize = 12.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -1795,7 +1826,7 @@ fun BentoHeroCard(
             if (!actionText.isNullOrBlank() && onActionClick != null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Surface(
-                    color = InkOnAccent,
+                    color = resolvedInk,
                     shape = RoundedCornerShape(50),
                     modifier = Modifier.clickable(onClick = onActionClick)
                 ) {
@@ -1805,7 +1836,7 @@ fun BentoHeroCard(
                     ) {
                         Text(
                             text = actionText,
-                            color = accentColor,
+                            color = resolvedBg,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1813,7 +1844,7 @@ fun BentoHeroCard(
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
-                            tint = accentColor,
+                            tint = resolvedBg,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1833,9 +1864,12 @@ fun BentoPastelCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
+    val cardInk = InkOnAccent
     Surface(
         color = containerColor,
         shape = RoundedCornerShape(24.dp),
+        border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
@@ -1853,7 +1887,7 @@ fun BentoPastelCard(
                 ) {
                     Text(
                         text = metricBadge,
-                        color = InkOnAccent,
+                        color = cardInk,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1864,13 +1898,13 @@ fun BentoPastelCard(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(InkOnAccent.copy(alpha = 0.10f)),
+                            .background(cardInk.copy(alpha = 0.10f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = InkOnAccent,
+                            tint = cardInk,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -1879,7 +1913,7 @@ fun BentoPastelCard(
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = title,
-                color = InkOnAccent,
+                color = cardInk,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
@@ -1887,7 +1921,7 @@ fun BentoPastelCard(
             )
             Text(
                 text = subtitle,
-                color = InkOnAccent.copy(alpha = 0.72f),
+                color = cardInk.copy(alpha = 0.72f),
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1905,14 +1939,14 @@ fun BentoPillChip(
 ) {
     val colors = AniFlowTheme.colors
     Surface(
-        color = if (selected) PillActiveWhite else colors.surface,
+        color = if (selected) colors.primary else colors.surface,
         shape = RoundedCornerShape(50),
         border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Text(
             text = label,
-            color = if (selected) InkOnAccent else colors.textSecondary,
+            color = if (selected) colors.onPrimary else colors.textSecondary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
@@ -1928,16 +1962,17 @@ fun NyaaTrustBadge(
     isBatch: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = modifier) {
         if (isTrusted) {
             Surface(
-                color = SuccessGreen.copy(alpha = 0.16f),
+                color = colors.success.copy(alpha = 0.16f),
                 shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.4f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.success.copy(alpha = 0.4f))
             ) {
                 Text(
                     text = "TRUSTED",
-                    color = SuccessGreen,
+                    color = colors.success,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1946,13 +1981,13 @@ fun NyaaTrustBadge(
         }
         if (isRemake) {
             Surface(
-                color = ErrorRose.copy(alpha = 0.16f),
+                color = colors.error.copy(alpha = 0.16f),
                 shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, ErrorRose.copy(alpha = 0.4f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.error.copy(alpha = 0.4f))
             ) {
                 Text(
                     text = "REMAKE",
-                    color = ErrorRose,
+                    color = colors.error,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1961,13 +1996,13 @@ fun NyaaTrustBadge(
         }
         if (isBatch) {
             Surface(
-                color = VibrantLavender.copy(alpha = 0.18f),
+                color = colors.primarySubtle,
                 shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, VibrantLavender.copy(alpha = 0.45f))
+                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f))
             ) {
                 Text(
                     text = "BATCH",
-                    color = SoftLavender,
+                    color = colors.primary,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

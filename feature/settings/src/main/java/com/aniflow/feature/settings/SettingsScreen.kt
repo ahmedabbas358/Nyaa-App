@@ -1,7 +1,12 @@
 package com.aniflow.feature.settings
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,33 +17,49 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Healing
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -53,6 +74,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,22 +85,22 @@ import androidx.lifecycle.viewModelScope
 import com.aniflow.core.ui.components.AniConfirmationDialog
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
+import com.aniflow.core.ui.components.UpdateAvailableDialog
 import com.aniflow.core.ui.settings.AppBrokerPreferences
-import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.settings.FeedDisplayMode
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
 import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.SoftLavender
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
+import com.aniflow.core.ui.theme.ThemeAccent
 import com.aniflow.core.ui.theme.ThemeMode
+import com.aniflow.core.ui.util.AnimeArtworkRepository
+import com.aniflow.core.ui.util.GitHubReleaseInfo
+import com.aniflow.core.ui.util.GitHubUpdateChecker
 import com.aniflow.core.ui.util.RemoteServerRelay
 import com.aniflow.core.ui.util.TorrentClientBridge
+import com.aniflow.core.ui.util.UpdateCheckResult
 import com.aniflow.domain.enums.NetworkType
 import com.aniflow.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,6 +207,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val prefs = remember { AppBrokerPreferences.getInstance(context) }
     val brokerState by prefs.state.collectAsState()
+    val colors = AniFlowTheme.colors
     val installedClients = remember { TorrentClientBridge.getInstalledTorrentClients(context) }
     val scope = rememberCoroutineScope()
 
@@ -194,6 +218,9 @@ fun SettingsScreen(
     var qbitPass by remember(brokerState.qbittorrentPassword) { mutableStateOf(brokerState.qbittorrentPassword) }
     var serverVerifyResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateStatusText by remember { mutableStateOf<String?>(null) }
+    var pendingReleaseDialog by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
 
     val pinnedClientName = remember(brokerState.preferredClientPackage, installedClients) {
         if (brokerState.preferredClientPackage.isBlank()) {
@@ -208,18 +235,18 @@ fun SettingsScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
-                title = { Text("Settings", style = AppTypography.Title, color = TextPrimary) },
+                title = { Text("Settings & Theme Studio", style = AppTypography.Title, color = colors.textPrimary) },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Navigate back", tint = TextPrimary)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Navigate back", tint = colors.textPrimary)
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { paddingValues ->
         LazyColumn(
@@ -235,43 +262,291 @@ fun SettingsScreen(
                 .padding(paddingValues)
                 .navigationBarsPadding()
         ) {
-            // 1. Appearance & Web Portal
+            // 1. Theme Studio, Daylight Mode & Feed Style
             item {
                 Column {
-                    AniSectionHeader(title = "Appearance & Live Portal", subtitle = "Obsidian Bento palette and embedded WebView")
+                    AniSectionHeader(
+                        title = "Theme Studio & Display",
+                        subtitle = "Customize Daylight/Obsidian mode, accent palette, and anime posters"
+                    )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(22.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column {
-                            AniSettingRow(
-                                title = "Theme Mode",
-                                description = "Switch Dark Obsidian, Clean Light, or System",
-                                currentValue = brokerState.themeMode.name,
-                                icon = Icons.Default.Palette,
-                                onClick = {
-                                    val next = when (brokerState.themeMode) {
-                                        ThemeMode.Dark -> ThemeMode.Light
-                                        ThemeMode.Light -> ThemeMode.System
-                                        ThemeMode.System -> ThemeMode.Dark
+                        Column(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Light / Dark / System Segmented Pills
+                            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                                Text(
+                                    text = "Appearance Mode",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textSecondary
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    listOf(
+                                        Triple(ThemeMode.System, "System", Icons.Default.SettingsBrightness),
+                                        Triple(ThemeMode.Light, "Daylight", Icons.Default.LightMode),
+                                        Triple(ThemeMode.Dark, "Obsidian", Icons.Default.DarkMode)
+                                    ).forEach { (mode, label, icon) ->
+                                        val isSel = brokerState.themeMode == mode
+                                        Surface(
+                                            color = if (isSel) colors.primary else colors.surfaceVariant,
+                                            shape = RoundedCornerShape(50),
+                                            border = if (isSel) null else BorderStroke(1.dp, colors.border),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable {
+                                                    prefs.setThemeMode(mode)
+                                                    viewModel.setThemeMode(mode.name)
+                                                }
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = null,
+                                                    tint = if (isSel) colors.onPrimary else colors.textSecondary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSel) colors.onPrimary else colors.textPrimary
+                                                )
+                                            }
+                                        }
                                     }
-                                    prefs.setThemeMode(next)
-                                    viewModel.setThemeMode(next.name)
                                 }
-                            )
+                            }
+
+                            // Accent Palette Swatch Strip
+                            Column {
+                                Text(
+                                    text = "Color Palette",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                LazyRow(
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items(ThemeAccent.entries) { accent ->
+                                        val isSel = brokerState.themeAccent == accent
+                                        val swatch = if (colors.isDark) accent.darkSwatch else accent.lightSwatch
+                                        Surface(
+                                            color = if (isSel) colors.primarySubtle else colors.surfaceVariant,
+                                            shape = RoundedCornerShape(16.dp),
+                                            border = BorderStroke(
+                                                width = if (isSel) 1.5.dp else 1.dp,
+                                                color = if (isSel) colors.primary else colors.border
+                                            ),
+                                            modifier = Modifier.clickable { prefs.setThemeAccent(accent) }
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(20.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatch)
+                                                ) {
+                                                    if (isSel) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Check,
+                                                            contentDescription = null,
+                                                            tint = if (colors.isDark) InkOnAccent else Color.White,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.width(7.dp))
+                                                Text(
+                                                    text = accent.displayName,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.Medium,
+                                                    color = colors.textPrimary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Feed Layout Mode Selector
+                            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                                Text(
+                                    text = "Feed Display Layout",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textSecondary
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    listOf(
+                                        Triple(FeedDisplayMode.PosterCards, "Cards", Icons.Default.ViewAgenda),
+                                        Triple(FeedDisplayMode.PosterGrid, "Grid", Icons.Default.GridView),
+                                        Triple(FeedDisplayMode.CompactList, "Compact", Icons.Default.ViewList)
+                                    ).forEach { (mode, label, icon) ->
+                                        val isSel = brokerState.feedDisplayMode == mode
+                                        Surface(
+                                            color = if (isSel) colors.primary else colors.surfaceVariant,
+                                            shape = RoundedCornerShape(50),
+                                            border = if (isSel) null else BorderStroke(1.dp, colors.border),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { prefs.setFeedDisplayMode(mode) }
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = icon,
+                                                    contentDescription = null,
+                                                    tint = if (isSel) colors.onPrimary else colors.textSecondary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(Modifier.width(5.dp))
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isSel) colors.onPrimary else colors.textPrimary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             AniSettingRow(
-                                title = "Obsidian Skin on Live Nyaa Web",
-                                description = "Inject Matte Obsidian + Acid Lime CSS inside Nyaa Live Portal",
-                                icon = Icons.Default.DarkMode,
+                                title = "Adaptive Mobile Skin on Live Nyaa Web",
+                                description = "Sync Daylight/Obsidian & accent palette inside Nyaa WebView",
+                                icon = Icons.Default.Palette,
                                 trailingContent = {
                                     Switch(
                                         checked = brokerState.webPortalDarkCss,
                                         onCheckedChange = { prefs.setWebPortalDarkCss(it) },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = AcidLime)
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
                                     )
                                 }
+                            )
+
+                            AniSettingRow(
+                                title = "Fetch Anime Posters (MyAnimeList)",
+                                description = "Load cover artwork, ratings & synopsis via Jikan + Nyaa",
+                                icon = Icons.Default.Image,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.fetchAnimeArtwork,
+                                        onCheckedChange = { prefs.setFetchAnimeArtwork(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+
+                            AniSettingRow(
+                                title = "Clear Artwork Cache",
+                                description = "Reset cached MyAnimeList poster lookups",
+                                currentValue = "Reset",
+                                icon = Icons.Default.Palette,
+                                onClick = {
+                                    AnimeArtworkRepository.clearCache(context)
+                                    Toast.makeText(context, "Cleared poster artwork cache", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 1B. GitHub Releases Update Checker
+            item {
+                Column {
+                    AniSectionHeader(
+                        title = "App Updates (GitHub Releases)",
+                        subtitle = "Check ahmedabbas358/Nyaa-App for new APK releases"
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            AniSettingRow(
+                                title = "Auto-Check Updates on Launch",
+                                description = "Notify quietly when a newer GitHub Release is published",
+                                icon = Icons.Default.SystemUpdate,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.autoCheckUpdates,
+                                        onCheckedChange = { prefs.setAutoCheckUpdates(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                            AniSettingRow(
+                                title = "Check for Updates Now",
+                                description = updateStatusText ?: "Installed: v${GitHubUpdateChecker.getInstalledVersionName(context)}",
+                                icon = Icons.Default.SystemUpdate,
+                                trailingContent = if (isCheckingUpdate) {
+                                    {
+                                        CircularProgressIndicator(
+                                            color = colors.primary,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null,
+                                onClick = if (!isCheckingUpdate) {
+                                    {
+                                        isCheckingUpdate = true
+                                        updateStatusText = "Querying GitHub Releases…"
+                                        scope.launch {
+                                            when (val res = GitHubUpdateChecker.checkForUpdate(context)) {
+                                                is UpdateCheckResult.UpdateAvailable -> {
+                                                    updateStatusText = "New release ${res.release.tagName} available!"
+                                                    pendingReleaseDialog = res.release
+                                                }
+                                                is UpdateCheckResult.UpToDate -> {
+                                                    updateStatusText = "You are up to date (v${res.currentVersion})"
+                                                    Toast.makeText(context, "Up to date (v${res.currentVersion})", Toast.LENGTH_SHORT).show()
+                                                }
+                                                is UpdateCheckResult.Error -> {
+                                                    updateStatusText = res.message
+                                                    Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                            isCheckingUpdate = false
+                                        }
+                                    }
+                                } else null
                             )
                         }
                     }
@@ -283,9 +558,9 @@ fun SettingsScreen(
                 Column {
                     AniSectionHeader(title = "External Relay Target", subtitle = "Default downloader for single & batch dispatch")
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(22.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
@@ -307,8 +582,8 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("Parallel .torrent Verify Concurrency", style = AppTypography.BodySmall, color = TextPrimary)
-                                    Text("${brokerState.maxConcurrentRelays}", style = AppTypography.numericSpeed, color = AcidLime)
+                                    Text("Parallel .torrent Verify Concurrency", style = AppTypography.BodySmall, color = colors.textPrimary)
+                                    Text("${brokerState.maxConcurrentRelays}", style = AppTypography.numericSpeed, color = colors.primary)
                                 }
                                 Slider(
                                     value = brokerState.maxConcurrentRelays.toFloat(),
@@ -319,7 +594,7 @@ fun SettingsScreen(
                                     },
                                     valueRange = 1f..6f,
                                     steps = 4,
-                                    colors = SliderDefaults.colors(thumbColor = AcidLime, activeTrackColor = AcidLime)
+                                    colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary)
                                 )
                             }
                         }
@@ -335,9 +610,9 @@ fun SettingsScreen(
                         subtitle = "Active mirror & Anti-Censorship DNS-over-HTTPS"
                     )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(22.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
@@ -374,7 +649,7 @@ fun SettingsScreen(
                                             prefs.setWifiOnlySync(it)
                                             viewModel.setWifiOnly(it)
                                         },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = AcidLime)
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
                                     )
                                 }
                             )
@@ -397,25 +672,32 @@ fun SettingsScreen(
                         subtitle = "Push single or batch torrents directly to Aria2 or qBittorrent"
                     )
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(22.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            val fieldColors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.primary,
+                                unfocusedBorderColor = colors.border,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary
+                            )
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Dns, contentDescription = null, tint = SoftLavender)
+                                Icon(Icons.Default.Dns, contentDescription = null, tint = colors.primary)
                                 Spacer(Modifier.padding(horizontal = 4.dp))
-                                Text("Aria2 JSON-RPC", fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 14.sp)
+                                Text("Aria2 JSON-RPC", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
                             }
                             OutlinedTextField(
                                 value = aria2Url,
                                 onValueChange = { aria2Url = it },
                                 label = { Text("RPC Endpoint (e.g. http://192.168.1.50:6800/jsonrpc)") },
                                 singleLine = true,
+                                colors = fieldColors,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
@@ -423,16 +705,18 @@ fun SettingsScreen(
                                 onValueChange = { aria2Secret = it },
                                 label = { Text("RPC Secret Token (Optional)") },
                                 singleLine = true,
+                                colors = fieldColors,
                                 modifier = Modifier.fillMaxWidth()
                             )
 
                             Spacer(Modifier.height(6.dp))
-                            Text("qBittorrent WebUI v2", fontWeight = FontWeight.Bold, color = TextPrimary, fontSize = 14.sp)
+                            Text("qBittorrent WebUI v2", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
                             OutlinedTextField(
                                 value = qbitUrl,
                                 onValueChange = { qbitUrl = it },
                                 label = { Text("WebUI Base URL (e.g. http://192.168.1.50:8080)") },
                                 singleLine = true,
+                                colors = fieldColors,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -441,6 +725,7 @@ fun SettingsScreen(
                                     onValueChange = { qbitUser = it },
                                     label = { Text("Username") },
                                     singleLine = true,
+                                    colors = fieldColors,
                                     modifier = Modifier.weight(1f)
                                 )
                                 OutlinedTextField(
@@ -448,6 +733,7 @@ fun SettingsScreen(
                                     onValueChange = { qbitPass = it },
                                     label = { Text("Password") },
                                     singleLine = true,
+                                    colors = fieldColors,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -462,11 +748,11 @@ fun SettingsScreen(
                                         prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
                                         Toast.makeText(context, "Saved Aria2 & qBittorrent settings", Toast.LENGTH_SHORT).show()
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = AcidLime, contentColor = InkOnAccent),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                     shape = AppShapes.pill,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Save Servers", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                    Text("Save Servers", fontWeight = FontWeight.Bold, color = colors.onPrimary)
                                 }
 
                                 Button(
@@ -492,11 +778,11 @@ fun SettingsScreen(
                                             Toast.makeText(context, summary.second, Toast.LENGTH_LONG).show()
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = SoftLavender, contentColor = InkOnAccent),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySubtle, contentColor = colors.primary),
                                     shape = AppShapes.pill,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text("Verify URL", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                                    Text("Verify URL", fontWeight = FontWeight.Bold, color = colors.primary)
                                 }
                             }
 
@@ -518,9 +804,9 @@ fun SettingsScreen(
                 Column {
                     AniSectionHeader(title = "Subsystems & Diagnostics", subtitle = "Profiles, automation, and NyaaFlow info")
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(22.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column {
@@ -549,8 +835,8 @@ fun SettingsScreen(
                                 onClick = onNavigateToDiagnostics
                             )
                             AniSettingRow(
-                                title = "About NyaaFlow",
-                                description = "Version 2.2.0 — Multi-Download Relay Broker",
+                                title = "About & Developer (Ahmed Abbas)",
+                                description = "Version 2.3.0 • GitHub, LinkedIn & Updates",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )
@@ -559,6 +845,18 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    pendingReleaseDialog?.let { rel ->
+        UpdateAvailableDialog(
+            release = rel,
+            currentVersion = GitHubUpdateChecker.getInstalledVersionName(context),
+            onDismiss = { pendingReleaseDialog = null },
+            onIgnoreVersion = {
+                prefs.setDismissedUpdateTag(rel.tagName)
+                pendingReleaseDialog = null
+            }
+        )
     }
 
     if (showResetDialog) {
