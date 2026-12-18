@@ -93,7 +93,7 @@ data class NyaaWebSelectedTorrent(
     val torrentUrl: String?
 )
 
-private interface NyaaPortalCallbacks {
+internal interface NyaaPortalCallbacks {
     fun onSelectionChanged(items: List<NyaaWebSelectedTorrent>)
     fun onQuickRelay(item: NyaaWebSelectedTorrent)
     fun onProgress(progress: Int)
