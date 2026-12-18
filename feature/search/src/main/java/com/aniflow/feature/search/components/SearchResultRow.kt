@@ -119,7 +119,7 @@ fun SearchResultRow(
 
                 if (item is SearchResultItem.ReleaseResult || item is SearchResultItem.AnimeResult) {
                     val artworkTitle = when (item) {
-                        is SearchResultItem.ReleaseResult -> item.animeTitle.ifBlank { item.title }
+                        is SearchResultItem.ReleaseResult -> item.animeTitle?.takeIf { it.isNotBlank() } ?: item.title
                         else -> item.title
                     }
                     AnimePosterImage(
@@ -256,7 +256,7 @@ fun SearchPosterGridItem(
                     .aspectRatio(2f / 2.55f)
             ) {
                 AnimePosterImage(
-                    rawTitle = item.animeTitle.ifBlank { item.title },
+                    rawTitle = item.animeTitle?.takeIf { it.isNotBlank() } ?: item.title,
                     cornerRadius = 0.dp,
                     modifier = Modifier.fillMaxSize()
                 )

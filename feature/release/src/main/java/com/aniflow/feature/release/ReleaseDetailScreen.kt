@@ -453,14 +453,15 @@ fun ReleaseDetailScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            if (!mal.malUrl.isNullOrBlank()) {
+                                            val malUrl = mal.malUrl
+                                            if (!malUrl.isNullOrBlank()) {
                                                 Text(
                                                     text = "MAL ↗",
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = colors.primary,
                                                     modifier = Modifier.clickable {
-                                                        GitHubUpdateChecker.openExternalUrl(context, mal.malUrl)
+                                                        GitHubUpdateChecker.openExternalUrl(context, malUrl)
                                                     }
                                                 )
                                             }
@@ -474,9 +475,10 @@ fun ReleaseDetailScreen(
                                         if (facts.isNotBlank()) {
                                             Text(text = facts, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
                                         }
-                                        if (!mal.synopsis.isNullOrBlank()) {
+                                        val synopsis = mal.synopsis
+                                        if (!synopsis.isNullOrBlank()) {
                                             Text(
-                                                text = mal.synopsis,
+                                                text = synopsis,
                                                 fontSize = 11.5.sp,
                                                 lineHeight = 16.sp,
                                                 color = colors.textSecondary,
