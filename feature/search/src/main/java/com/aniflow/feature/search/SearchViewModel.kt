@@ -587,7 +587,7 @@ class SearchViewModel(
             categoryName = categoryName,
             commentsCount = commentsCount,
             downloadsCount = availability.completedDownloads ?: 0L,
-            publishedAtLabel = publishedAt?.toString()?.take(10),
+            publishedAtLabel = publishedAt?.toString()?.take(10) ?: "",
             isDownloaded = false,
             isDownloading = false
         )
