@@ -90,20 +90,20 @@ val SecondaryTeal = SoftLavender
 val AccentCyan = VibrantLavender
 
 // Dark Theme Surfaces — Deep Matte Obsidian Bento Canvas
-val DarkBackground = Color(0xFF0C0D12)          // Matte Obsidian canvas
-val DarkSurface = Color(0xFF15161E)             // Dark Bento card
-val DarkSurfaceElevated = Color(0xFF1D1F2A)     // Elevated bottom sheet & menus
-val DarkSurfaceVariant = Color(0xFF242736)      // Chips, inputs, nested tiles
-val DarkCardBorder = Color(0xFF2A2D3D)          // Crisp hairline card stroke
-val DarkCardBorderSubtle = Color(0xFF20222F)
+val DarkBackground = Color(0xFF090A0F)          // Deep Obsidian canvas
+val DarkSurface = Color(0xFF13151E)             // Dark Bento card
+val DarkSurfaceElevated = Color(0xFF1A1D29)     // Elevated bottom sheet & menus
+val DarkSurfaceVariant = Color(0xFF222636)      // Chips, inputs, nested tiles
+val DarkCardBorder = Color(0xFF2B3045)          // Crisp hairline card stroke
+val DarkCardBorderSubtle = Color(0xFF1E2233)
 
 // Light Theme Surfaces — Refined Alabaster-Platinum Bento Canvas
-val LightBackground = Color(0xFFF4F6FA)         // Clean alabaster-platinum canvas
-val LightSurface = Color(0xFFFFFFFF)            // Crisp white Bento card
+val LightBackground = Color(0xFFF3F6FB)         // Cool alabaster-platinum canvas
+val LightSurface = Color(0xFFFFFFFF)            // Crisp elevated white card
 val LightSurfaceElevated = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFEAEEF6)     // Light pill & input surface
-val LightCardBorder = Color(0xFFDCE2EE)         // Crisp light border
-val LightCardBorderSubtle = Color(0xFFE7ECF4)
+val LightSurfaceVariant = Color(0xFFE9EFF8)     // Tonal pill & input surface
+val LightCardBorder = Color(0xFFD6DFEC)         // Crisp light border
+val LightCardBorderSubtle = Color(0xFFE6ECF5)
 
 // Nyaa Semantic Status Colors
 val SuccessGreen = Color(0xFF10B981)            // Trusted Nyaa / Healthy seeds (high contrast on both dark & light)
@@ -121,14 +121,14 @@ val BadgeTrusted = Color(0xFF34D399)
 val BadgeRemake = Color(0xFFF97316)
 
 // Text Colors - Dark
-val TextPrimary = Color(0xFFF5F6FA)
-val TextSecondary = Color(0xFFA4A8BA)
-val TextMuted = Color(0xFF6E738A)
+val TextPrimary = Color(0xFFF5F7FC)
+val TextSecondary = Color(0xFFA7ADC0)
+val TextMuted = Color(0xFF727892)
 
 // Text Colors - Light
 val TextPrimaryLight = Color(0xFF0F172A)
 val TextSecondaryLight = Color(0xFF475569)
-val TextMutedLight = Color(0xFF7B8798)
+val TextMutedLight = Color(0xFF64748B)
 
 /**
  * Immutable Color Scheme for AniFlow's Bento Design System.
@@ -158,12 +158,13 @@ data class AniFlowColorScheme(
     val isDark: Boolean = true,
     val accentHex: String = "#D5EE64",
     val heroSurface: Color = AcidLime,
+    val heroGradientEnd: Color = Color(0xFFB5DC38),
     val heroOnSurface: Color = InkOnAccent,
-    val heroPillSurface: Color = Color(0xFF1A1B20),
+    val heroPillSurface: Color = Color(0xFF171923),
     val dockContainer: Color = DockContainerDark,
-    val dockBorder: Color = Color(0xFF2C3042),
-    val dockItemSurface: Color = Color(0xFF212432),
-    val dockInactiveIcon: Color = Color(0xFF9195AB),
+    val dockBorder: Color = Color(0xFF2D334A),
+    val dockItemSurface: Color = Color(0xFF202433),
+    val dockInactiveIcon: Color = Color(0xFF949AB2),
     val dockActiveContainer: Color = AcidLime,
     val dockActiveContent: Color = InkOnAccent,
     val acidLime: Color = AcidLime,
@@ -181,11 +182,18 @@ fun createAniFlowColorScheme(
     if (isDark) {
         val primary = accent.darkSwatch
         val subtle = when (accent) {
-            ThemeAccent.ObsidianLime -> Color(0xFF222813)
-            ThemeAccent.MidnightIndigo -> Color(0xFF1E2242)
-            ThemeAccent.SakuraRose -> Color(0xFF331823)
-            ThemeAccent.EmeraldMint -> Color(0xFF132A22)
-            ThemeAccent.CrimsonCyber -> Color(0xFF2F2411)
+            ThemeAccent.ObsidianLime -> Color(0xFF222912)
+            ThemeAccent.MidnightIndigo -> Color(0xFF1D2246)
+            ThemeAccent.SakuraRose -> Color(0xFF361824)
+            ThemeAccent.EmeraldMint -> Color(0xFF122C24)
+            ThemeAccent.CrimsonCyber -> Color(0xFF322510)
+        }
+        val heroEnd = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFFAAD834)
+            ThemeAccent.MidnightIndigo -> Color(0xFF6366F1)
+            ThemeAccent.SakuraRose -> Color(0xFFF43F5E)
+            ThemeAccent.EmeraldMint -> Color(0xFF10B981)
+            ThemeAccent.CrimsonCyber -> Color(0xFFF59E0B)
         }
         val secondary = accent.secondarySwatch
         val tertiary = when (accent) {
@@ -215,39 +223,47 @@ fun createAniFlowColorScheme(
             isDark = true,
             accentHex = accent.darkAccentHex,
             heroSurface = primary,
+            heroGradientEnd = heroEnd,
             heroOnSurface = InkOnAccent,
-            heroPillSurface = Color(0xFF16181F),
-            dockContainer = DockContainerDark,
-            dockBorder = Color(0xFF2C3042),
-            dockItemSurface = Color(0xFF212432),
-            dockInactiveIcon = Color(0xFF9398AE),
+            heroPillSurface = Color(0xFF141620),
+            dockContainer = Color(0xF2151824),
+            dockBorder = Color(0xFF2D334A),
+            dockItemSurface = Color(0x00000000),
+            dockInactiveIcon = Color(0xFF949AB2),
             dockActiveContainer = primary,
             dockActiveContent = InkOnAccent,
             acidLime = primary,
             inkOnAccent = InkOnAccent,
             softLavender = secondary,
-            vibrantLavender = primary,
+            vibrantLavender = secondary,
             softOrchid = tertiary,
             pillActiveWhite = primary
         )
     } else {
         val primary = accent.lightSwatch
         val subtle = when (accent) {
-            ThemeAccent.ObsidianLime -> Color(0xFFECF7CA)
-            ThemeAccent.MidnightIndigo -> Color(0xFFE6E8FF)
-            ThemeAccent.SakuraRose -> Color(0xFFFFE4E9)
-            ThemeAccent.EmeraldMint -> Color(0xFFD9F9EC)
-            ThemeAccent.CrimsonCyber -> Color(0xFFFEF0D1)
+            ThemeAccent.ObsidianLime -> Color(0xFFECF8CC)
+            ThemeAccent.MidnightIndigo -> Color(0xFFE4E7FF)
+            ThemeAccent.SakuraRose -> Color(0xFFFFE4EA)
+            ThemeAccent.EmeraldMint -> Color(0xFFD7FAED)
+            ThemeAccent.CrimsonCyber -> Color(0xFFFEF0CE)
         }
         val heroBg = when (accent) {
-            ThemeAccent.ObsidianLime -> Color(0xFFE4F79A)
-            ThemeAccent.MidnightIndigo -> Color(0xFFE0E7FF)
-            ThemeAccent.SakuraRose -> Color(0xFFFFE4E6)
-            ThemeAccent.EmeraldMint -> Color(0xFFD1FAE5)
-            ThemeAccent.CrimsonCyber -> Color(0xFFFEF3C7)
+            ThemeAccent.ObsidianLime -> Color(0xFFDDF592)
+            ThemeAccent.MidnightIndigo -> Color(0xFFDCE4FF)
+            ThemeAccent.SakuraRose -> Color(0xFFFFDCE5)
+            ThemeAccent.EmeraldMint -> Color(0xFFCBF8E5)
+            ThemeAccent.CrimsonCyber -> Color(0xFFFDEAB7)
+        }
+        val heroEnd = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFFC2EA62)
+            ThemeAccent.MidnightIndigo -> Color(0xFFC7D2FE)
+            ThemeAccent.SakuraRose -> Color(0xFFFECDD3)
+            ThemeAccent.EmeraldMint -> Color(0xFFA7F3D0)
+            ThemeAccent.CrimsonCyber -> Color(0xFFFDE68A)
         }
         val heroInk = when (accent) {
-            ThemeAccent.ObsidianLime -> Color(0xFF1A2E05)
+            ThemeAccent.ObsidianLime -> Color(0xFF182A04)
             ThemeAccent.MidnightIndigo -> Color(0xFF1E1B4B)
             ThemeAccent.SakuraRose -> Color(0xFF4C0519)
             ThemeAccent.EmeraldMint -> Color(0xFF064E3B)
@@ -287,18 +303,19 @@ fun createAniFlowColorScheme(
             isDark = false,
             accentHex = accent.lightAccentHex,
             heroSurface = heroBg,
+            heroGradientEnd = heroEnd,
             heroOnSurface = heroInk,
             heroPillSurface = Color.White,
-            dockContainer = Color(0xFFFFFFFF),
-            dockBorder = Color(0xFFDCE2EE),
-            dockItemSurface = Color(0xFFF1F4F9),
+            dockContainer = Color(0xF5FFFFFF),
+            dockBorder = Color(0xFFD5DFEC),
+            dockItemSurface = Color(0x00000000),
             dockInactiveIcon = Color(0xFF64748B),
             dockActiveContainer = primary,
             dockActiveContent = Color.White,
             acidLime = primary,
             inkOnAccent = Color.White,
             softLavender = secondaryBg,
-            vibrantLavender = primary,
+            vibrantLavender = accent.secondarySwatch,
             softOrchid = tertiaryBg,
             pillActiveWhite = primary
         )

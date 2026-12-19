@@ -344,7 +344,7 @@ fun MoreScreen(
                             )
                             AniSettingRow(
                                 title = "About & Developer",
-                                description = "Version 2.3.0 — Ahmed Abbas & GitHub Updates",
+                                description = "Version ${GitHubUpdateChecker.getInstalledVersionName(context)} — Ahmed Abbas & GitHub Updates",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )

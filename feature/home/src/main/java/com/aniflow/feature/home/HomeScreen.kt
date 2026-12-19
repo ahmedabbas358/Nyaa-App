@@ -615,56 +615,54 @@ fun HomeScreen(
                             style = AppTypography.LargeTitle,
                             color = colors.textPrimary
                         )
-                        Text(
-                            text = "Multi-Download Relay Broker",
-                            style = AppTypography.Caption,
-                            color = colors.textMuted
-                        )
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { mirrorMenuExpanded = true }
+                                    .padding(vertical = 1.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Public,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "$activeMirrorHost • Multi-Download Broker",
+                                    style = AppTypography.Caption,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Switch Nyaa Mirror",
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = mirrorMenuExpanded,
+                                onDismissRequest = { mirrorMenuExpanded = false }
+                            ) {
+                                listOf("https://nyaa.si/", "https://nyaa.land/", "https://nyaa.net/", "https://nyaa.iss.one/").forEach { mirror ->
+                                    DropdownMenuItem(
+                                        text = { Text(mirror.removePrefix("https://").trimEnd('/')) },
+                                        onClick = {
+                                            mirrorMenuExpanded = false
+                                            brokerPrefs.setNyaaMirror(mirror)
+                                            viewModel.onTriggerImmediateSync()
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
                 actions = {
-                    Box {
-                        Surface(
-                            color = colors.surfaceVariant,
-                            shape = RoundedCornerShape(50),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
-                            modifier = Modifier
-                                .padding(end = 2.dp)
-                                .clickable { mirrorMenuExpanded = true }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                            ) {
-                                Icon(Icons.Default.Public, contentDescription = null, tint = colors.primary, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = activeMirrorHost,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary,
-                                    maxLines = 1
-                                )
-                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                        DropdownMenu(
-                            expanded = mirrorMenuExpanded,
-                            onDismissRequest = { mirrorMenuExpanded = false }
-                        ) {
-                            listOf("https://nyaa.si/", "https://nyaa.land/", "https://nyaa.net/", "https://nyaa.iss.one/").forEach { mirror ->
-                                DropdownMenuItem(
-                                    text = { Text(mirror.removePrefix("https://").trimEnd('/')) },
-                                    onClick = {
-                                        mirrorMenuExpanded = false
-                                        brokerPrefs.setNyaaMirror(mirror)
-                                        viewModel.onTriggerImmediateSync()
-                                    }
-                                )
-                            }
-                        }
-                    }
-
                     IconButton(
                         onClick = {
                             val nextMode = when (brokerSettings.feedDisplayMode) {
@@ -1256,8 +1254,8 @@ private fun HomeBrokerReleaseCard(
                     rawTitle = release.animeTitle.ifBlank { release.title },
                     cornerRadius = 14.dp,
                     modifier = Modifier
-                        .width(66.dp)
-                        .height(96.dp)
+                        .width(70.dp)
+                        .aspectRatio(2f / 3f)
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -1393,7 +1391,7 @@ private fun HomePosterGridCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(2f / 2.55f)
+                    .aspectRatio(2f / 3f)
             ) {
                 AnimePosterImage(
                     rawTitle = release.animeTitle.ifBlank { release.title },
@@ -1508,8 +1506,8 @@ private fun HomeCompactReleaseRow(
                 cornerRadius = 10.dp,
                 showScoreBadge = false,
                 modifier = Modifier
-                    .width(42.dp)
-                    .height(58.dp)
+                    .width(44.dp)
+                    .aspectRatio(2f / 3f)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

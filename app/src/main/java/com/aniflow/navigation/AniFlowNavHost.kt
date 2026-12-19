@@ -100,10 +100,13 @@ fun AniFlowApp(
     val activeSpeed = activeTask?.speedFormatted ?: downloadsUiState.totalDownloadSpeedFormatted
     val activeProgress = (activeTask?.progressPercent ?: downloadsUiState.overallProgressPercent) / 100f
     val isDownloading = activeTask?.state == com.aniflow.feature.downloads.model.DownloadStateUi.Downloading
+    val isPortalDetailOpen = currentRoute?.startsWith("nyaa_portal") == true &&
+        !navBackStackEntry?.arguments?.getString("url").isNullOrBlank()
 
     AppShell(
         navController = navController,
         currentRoute = currentRoute,
+        forceHideBottomDock = isPortalDetailOpen,
         onQuickImportClick = { navController.navigate(ScreenRoute.ImportLink.route) },
         stagedCount = stagedTasks.size,
         activeDownloadTitle = activeTitle,

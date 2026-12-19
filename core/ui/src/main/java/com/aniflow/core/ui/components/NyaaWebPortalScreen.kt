@@ -254,8 +254,8 @@ object NyaaWebViewPool {
                 domStorageEnabled = true
                 builtInZoomControls = true
                 displayZoomControls = false
-                useWideViewPort = !mobileFitEnabled
-                loadWithOverviewMode = !mobileFitEnabled
+                useWideViewPort = true
+                loadWithOverviewMode = true
                 mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                 userAgentString =
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
@@ -327,6 +327,7 @@ object NyaaWebViewPool {
                     val accent = callbacks?.accentHex() ?: "#D5EE64"
                     val applySkin = callbacks?.shouldApplyDarkCss() != false
                     val applyMobile = callbacks?.shouldApplyMobileFit() != false
+                    applyViewportMode(view, applyMobile)
                     view.evaluateJavascript(TAG_TABLE_CELLS_JS, null)
                     applyThemeAndMobileCss(
                         view = view,
@@ -391,8 +392,26 @@ object NyaaWebViewPool {
     }
 
     fun applyViewportMode(webView: WebView, mobileFitEnabled: Boolean) {
-        webView.settings.useWideViewPort = !mobileFitEnabled
-        webView.settings.loadWithOverviewMode = !mobileFitEnabled
+        webView.settings.useWideViewPort = true
+        webView.settings.loadWithOverviewMode = true
+        val viewportContent = if (mobileFitEnabled) {
+            "width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes"
+        } else {
+            "width=1100, initial-scale=0.45, maximum-scale=3.0, user-scalable=yes"
+        }
+        val js = """
+            (function() {
+              var meta = document.getElementById('nyaaflow-viewport') || document.querySelector('meta[name="viewport"]');
+              if (!meta) {
+                meta = document.createElement('meta');
+                meta.name = 'viewport';
+                if (document.head) document.head.appendChild(meta);
+              }
+              meta.id = 'nyaaflow-viewport';
+              meta.setAttribute('content', '$viewportContent');
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
     }
 
     fun destroy() {
@@ -465,6 +484,7 @@ fun NyaaWebPortalScreen(
     var dispatchModalTitle by remember { mutableStateOf("Nyaa Web Selection") }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var lastAppliedInitialUrl by remember { mutableStateOf(initialUrl) }
 
     val callbackBridge = remember {
         object : NyaaPortalCallbacks {
@@ -574,7 +594,6 @@ fun NyaaWebPortalScreen(
         modifier = modifier
             .fillMaxSize()
             .background(colors.background)
-            .padding(bottom = bottomDockPadding)
     ) {
         // Unified Single-Inset Top Browser & Search Bar
         Surface(
@@ -595,36 +614,38 @@ fun NyaaWebPortalScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (onClose != null) {
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(colors.surfaceVariant)
-                        ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close Portal", tint = colors.textPrimary, modifier = Modifier.size(17.dp))
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(colors.primary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Public, contentDescription = "Live Nyaa Portal", tint = colors.onPrimary, modifier = Modifier.size(17.dp))
+                    if (!isEditingAddress) {
+                        if (onClose != null) {
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surfaceVariant)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Close Portal", tint = colors.textPrimary, modifier = Modifier.size(17.dp))
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Public, contentDescription = "Live Nyaa Portal", tint = colors.onPrimary, modifier = Modifier.size(17.dp))
+                            }
                         }
                     }
 
-                    // Interactive Search / URL Bar
+                    // Interactive Search / URL Bar (expands full width when editing)
                     Surface(
                         color = colors.surfaceVariant,
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(1.dp, if (isEditingAddress) colors.primary else colors.border),
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .height(if (isEditingAddress) 40.dp else 36.dp)
                             .clickable {
                                 if (!isEditingAddress) {
                                     addressInput = ""
@@ -639,19 +660,19 @@ fun NyaaWebPortalScreen(
                                     .fillMaxSize()
                                     .padding(horizontal = 12.dp)
                             ) {
-                                Icon(Icons.Default.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.Default.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
                                 BasicTextField(
                                     value = addressInput,
                                     onValueChange = { addressInput = it },
                                     singleLine = true,
                                     cursorBrush = SolidColor(colors.primary),
-                                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                                    textStyle = TextStyle(color = colors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium),
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                     keyboardActions = KeyboardActions(onSearch = { submitAddressOrSearch() }),
                                     decorationBox = { innerTextField ->
                                         if (addressInput.isEmpty()) {
-                                            Text("Search Nyaa or type URL…", fontSize = 11.sp, color = colors.textMuted, maxLines = 1)
+                                            Text("Search Nyaa or paste https://… URL", fontSize = 12.sp, color = colors.textMuted, maxLines = 1)
                                         }
                                         innerTextField()
                                     },
@@ -659,15 +680,15 @@ fun NyaaWebPortalScreen(
                                 )
                                 IconButton(
                                     onClick = submitAddressOrSearch,
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Default.Check, contentDescription = "Go", tint = colors.primary, modifier = Modifier.size(15.dp))
+                                    Icon(Icons.Default.Check, contentDescription = "Go", tint = colors.primary, modifier = Modifier.size(16.dp))
                                 }
                                 IconButton(
                                     onClick = { isEditingAddress = false; focusManager.clearFocus() },
-                                    modifier = Modifier.size(24.dp)
+                                    modifier = Modifier.size(28.dp)
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Cancel", tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.Close, contentDescription = "Cancel", tint = colors.textMuted, modifier = Modifier.size(15.dp))
                                 }
                             }
                         } else {
@@ -692,52 +713,54 @@ fun NyaaWebPortalScreen(
                         }
                     }
 
-                    // Compact paired `< >` Nav Pill
-                    Surface(
-                        color = colors.surfaceVariant,
-                        shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, colors.border),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 3.dp)
+                    if (!isEditingAddress) {
+                        // Compact paired `< >` Nav Pill
+                        Surface(
+                            color = colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.height(34.dp)
                         ) {
-                            IconButton(
-                                onClick = { webViewRef?.goBack() },
-                                enabled = canGoBack,
-                                modifier = Modifier.size(26.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 3.dp)
                             ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = if (canGoBack) colors.textPrimary else colors.textMuted.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            IconButton(
-                                onClick = { webViewRef?.goForward() },
-                                enabled = canGoForward,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "Forward",
-                                    tint = if (canGoForward) colors.textPrimary else colors.textMuted.copy(alpha = 0.35f),
-                                    modifier = Modifier.size(15.dp)
-                                )
+                                IconButton(
+                                    onClick = { webViewRef?.goBack() },
+                                    enabled = canGoBack,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = if (canGoBack) colors.textPrimary else colors.textMuted.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { webViewRef?.goForward() },
+                                    enabled = canGoForward,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = "Forward",
+                                        tint = if (canGoForward) colors.textPrimary else colors.textMuted.copy(alpha = 0.35f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    IconButton(
-                        onClick = { webViewRef?.reload() },
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(colors.surfaceVariant)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                        IconButton(
+                            onClick = { webViewRef?.reload() },
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceVariant)
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
 
@@ -948,6 +971,15 @@ fun NyaaWebPortalScreen(
                         webViewRef = obtained
                     }
                 },
+                update = { wv ->
+                    if (!initialUrl.isNullOrBlank() && initialUrl != lastAppliedInitialUrl) {
+                        lastAppliedInitialUrl = initialUrl
+                        if (!initialUrl.equals(NyaaWebViewPool.currentUrl, ignoreCase = true)) {
+                            currentUrl = initialUrl
+                            wv.loadUrl(initialUrl)
+                        }
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -955,7 +987,7 @@ fun NyaaWebPortalScreen(
                 visible = selectedWebItems.isNotEmpty(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(start = 12.dp, end = 12.dp, bottom = bottomDockPadding + 10.dp)
             ) {
                 Surface(
                     color = colors.heroSurface,
@@ -1240,9 +1272,24 @@ private fun buildMobileFitCssJs(isDark: Boolean, accentHex: String): String {
   var style = document.getElementById(id) || document.createElement('style');
   style.id = id;
   style.innerHTML = `
+    *, *::before, *::after { box-sizing: border-box !important; }
     nav.navbar { display: none !important; }
-    body { padding-top: 8px !important; overflow-x: hidden !important; }
+    html, body {
+      width: 100% !important; max-width: 100vw !important; overflow-x: hidden !important;
+      margin: 0 !important; padding-top: 8px !important; padding-bottom: 108px !important;
+    }
     .container { width: 100% !important; max-width: 100% !important; padding-left: 10px !important; padding-right: 10px !important; background: transparent !important; }
+    .row { margin-left: 0 !important; margin-right: 0 !important; }
+    .row > [class*="col-"] { width: 100% !important; float: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+    img, svg, video, iframe { max-width: 100% !important; height: auto !important; border-radius: 10px !important; }
+    pre, code { max-width: 100% !important; overflow-x: auto !important; white-space: pre-wrap !important; word-break: break-word !important; }
+    .panel-body table { display: block !important; width: 100% !important; overflow-x: auto !important; }
+    .panel-footer { display: flex !important; flex-wrap: wrap !important; gap: 8px !important; padding: 12px !important; }
+    .panel-footer a, .panel-footer button {
+      min-height: 38px !important; display: inline-flex !important; align-items: center !important;
+      justify-content: center !important; padding: 6px 14px !important; border-radius: 999px !important; font-weight: 700 !important;
+    }
+    footer { padding: 14px 12px 24px 12px !important; text-align: center !important; font-size: 11px !important; opacity: 0.72 !important; }
     .table-responsive { border: 0 !important; margin-bottom: 12px !important; overflow: visible !important; }
     table.torrent-list, table.torrent-list tbody { display: block !important; width: 100% !important; background: transparent !important; border: 0 !important; }
     table.torrent-list thead { display: none !important; }

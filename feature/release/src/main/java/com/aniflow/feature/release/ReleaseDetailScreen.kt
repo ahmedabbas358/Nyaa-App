@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -369,10 +370,11 @@ fun ReleaseDetailScreen(
                                 rawTitle = release.title,
                                 descriptionHint = description ?: infoUrl,
                                 cornerRadius = 18.dp,
+                                allowTapToZoom = true,
                                 onMetadataLoaded = { malMetadata = it },
                                 modifier = Modifier
-                                    .width(96.dp)
-                                    .height(138.dp)
+                                    .width(104.dp)
+                                    .aspectRatio(2f / 3f)
                             )
 
                             Column(

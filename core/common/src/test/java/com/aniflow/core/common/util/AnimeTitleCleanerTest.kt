@@ -20,15 +20,23 @@ class AnimeTitleCleanerTest {
             "Dandadan",
             AnimeTitleCleaner.extractCleanAnimeQuery("[Erai-raws] Dandadan S01E05 1080p WEB-DL Multi-Sub")
         )
+        assertEquals(
+            "One Piece",
+            AnimeTitleCleaner.extractCleanAnimeQuery("One.Piece.EP1122.1080p.WEB-DL.mkv")
+        )
     }
 
     @Test
-    fun `extractMalId parses myanimelist anime URLs`() {
+    fun `extractMalId and extractAnilistId parse anime URLs`() {
         assertEquals(
             52991,
             AnimeTitleCleaner.extractMalId("Info: https://myanimelist.net/anime/52991/Sousou_no_Frieren")
         )
         assertNull(AnimeTitleCleaner.extractMalId("https://anilist.co/anime/154587"))
+        assertEquals(
+            154587,
+            AnimeTitleCleaner.extractAnilistId("https://anilist.co/anime/154587/Sousou-no-Frieren")
+        )
     }
 
     @Test

@@ -127,9 +127,9 @@ fun SearchResultRow(
                         cornerRadius = if (compactMode) 10.dp else 12.dp,
                         showScoreBadge = !compactMode,
                         modifier = if (compactMode) {
-                            Modifier.width(42.dp).height(58.dp)
+                            Modifier.width(44.dp).aspectRatio(2f / 3f)
                         } else {
-                            Modifier.width(58.dp).height(84.dp)
+                            Modifier.width(64.dp).aspectRatio(2f / 3f)
                         }
                     )
                 } else {
@@ -253,7 +253,7 @@ fun SearchPosterGridItem(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(2f / 2.55f)
+                    .aspectRatio(2f / 3f)
             ) {
                 AnimePosterImage(
                     rawTitle = item.animeTitle?.takeIf { it.isNotBlank() } ?: item.title,
@@ -356,7 +356,7 @@ fun GroupedAnimeCard(
                     cornerRadius = 14.dp,
                     modifier = Modifier
                         .width(68.dp)
-                        .height(98.dp)
+                        .aspectRatio(2f / 3f)
                 )
 
                 Column(modifier = Modifier.weight(1f)) {

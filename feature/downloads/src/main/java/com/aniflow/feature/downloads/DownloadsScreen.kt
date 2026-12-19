@@ -34,11 +34,14 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -100,6 +103,7 @@ fun DownloadsScreen(
     val colors = AniFlowTheme.colors
 
     var isSearchVisible by remember { mutableStateOf(false) }
+    var topMenuExpanded by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<DownloadTaskUiModel?>(null) }
     var modalTasks by remember { mutableStateOf<List<DownloadTaskUiModel>?>(null) }
     var modalTitle by remember { mutableStateOf("NyaaFlow Relay Dispatch") }
@@ -208,16 +212,41 @@ fun DownloadsScreen(
                                     Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = colors.primary)
                                 }
                             }
-                            if (relayedTasks.isNotEmpty()) {
-                                IconButton(onClick = { viewModel?.clearCompleted() }) {
-                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear Relayed", tint = colors.textMuted)
+                            Box {
+                                IconButton(onClick = { topMenuExpanded = true }) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "More Relay Options", tint = colors.textPrimary)
                                 }
-                            }
-                            IconButton(onClick = onOpenStatistics) {
-                                Icon(Icons.Default.BarChart, contentDescription = "Statistics", tint = colors.textPrimary)
-                            }
-                            IconButton(onClick = onOpenHistory) {
-                                Icon(Icons.Default.History, contentDescription = "History", tint = colors.textPrimary)
+                                DropdownMenu(
+                                    expanded = topMenuExpanded,
+                                    onDismissRequest = { topMenuExpanded = false }
+                                ) {
+                                    if (relayedTasks.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Clear Relayed (${relayedTasks.size})") },
+                                            leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
+                                            onClick = {
+                                                topMenuExpanded = false
+                                                viewModel?.clearCompleted()
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Relay Statistics") },
+                                        leadingIcon = { Icon(Icons.Default.BarChart, contentDescription = null) },
+                                        onClick = {
+                                            topMenuExpanded = false
+                                            onOpenStatistics()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Relay History") },
+                                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                                        onClick = {
+                                            topMenuExpanded = false
+                                            onOpenHistory()
+                                        }
+                                    )
+                                }
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)

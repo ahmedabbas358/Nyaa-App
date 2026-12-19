@@ -62,6 +62,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -1761,12 +1762,16 @@ fun BentoHeroCard(
 ) {
     val colors = AniFlowTheme.colors
     val resolvedBg = if (accentColor == Color.Unspecified) colors.heroSurface else accentColor
+    val resolvedEnd = if (accentColor == Color.Unspecified) colors.heroGradientEnd else accentColor.copy(alpha = 0.85f)
     val resolvedInk = if (accentColor == Color.Unspecified) colors.heroOnSurface else InkOnAccent
     Surface(
-        color = resolvedBg,
+        color = Color.Transparent,
         shape = RoundedCornerShape(28.dp),
         border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(Brush.linearGradient(listOf(resolvedBg, resolvedEnd)))
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(

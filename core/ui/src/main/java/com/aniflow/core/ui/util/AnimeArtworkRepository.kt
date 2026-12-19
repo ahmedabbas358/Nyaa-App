@@ -10,8 +10,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -19,8 +21,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
- * Rich Anime Artwork & MyAnimeList metadata fetched on-demand via Jikan API v4
- * with fallback extraction from Nyaa release description images.
+ * Rich Anime Artwork & MyAnimeList/AniList metadata resolved on-demand:
+ * 1. Exact ID lookup (MAL ID via Jikan v4 / AniList `idMal`, or AniList ID)
+ * 2. Fast AniList GraphQL title search (high rate limit, HD extraLarge portrait posters)
+ * 3. Paced Jikan v4 title fallback (handling 429 rate limits cleanly)
+ * 4. Embedded image URL fallback parsed from Nyaa release descriptions
+ *
+ * Transient errors / 429 rate-limits are NEVER persisted to disk cache.
  */
 data class AnimeArtworkMetadata(
     val queryKey: String,
@@ -79,29 +86,35 @@ data class AnimeArtworkMetadata(
 
 object AnimeArtworkRepository {
 
-    private const val PREFS_NAME = "nyaaflow_artwork_cache"
-    private const val HIT_TTL_MS = 7L * 24 * 60 * 60 * 1000L
-    private const val MISS_TTL_MS = 6L * 60 * 60 * 1000L
-    private const val MAX_DISK_ENTRIES = 250
+    private const val PREFS_NAME = "nyaaflow_artwork_cache_v2"
+    private const val HIT_TTL_MS = 14L * 24 * 60 * 60 * 1000L
+    private const val EMPTY_MEMORY_TTL_MS = 8L * 60 * 1000L
+    private const val MAX_DISK_ENTRIES = 320
 
     private data class CacheEntry(
         val metadata: AnimeArtworkMetadata?,
         val fetchedAtMs: Long
     )
 
+    private sealed interface FetchOutcome {
+        data class Hit(val metadata: AnimeArtworkMetadata) : FetchOutcome
+        data object DefinitiveEmpty : FetchOutcome
+        data object TransientError : FetchOutcome
+    }
+
     private val client by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
+            .connectTimeout(7, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .build()
     }
 
     private val memoryCache = ConcurrentHashMap<String, CacheEntry>()
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<AnimeArtworkMetadata?>>()
-    private val semaphore = Semaphore(2)
-    private val rateLimitMutex = Mutex()
+    private val semaphore = Semaphore(4)
+    private val jikanMutex = Mutex()
     @Volatile
-    private var lastRequestAtMs = 0L
+    private var lastJikanRequestAtMs = 0L
 
     suspend fun resolve(
         context: Context,
@@ -109,11 +122,13 @@ object AnimeArtworkRepository {
         descriptionHint: String? = null
     ): AnimeArtworkMetadata? {
         val malIdFromDesc = AnimeTitleCleaner.extractMalId(descriptionHint)
+        val anilistIdFromDesc = AnimeTitleCleaner.extractAnilistId(descriptionHint)
         val cleanQuery = AnimeTitleCleaner.extractCleanAnimeQuery(rawTitle)
         val fallbackImage = AnimeTitleCleaner.extractFirstImageUrl(descriptionHint)
 
         val cacheKey = when {
             malIdFromDesc != null -> "mal:$malIdFromDesc"
+            anilistIdFromDesc != null -> "al:$anilistIdFromDesc"
             cleanQuery.isNotBlank() -> "q:${cleanQuery.lowercase()}"
             else -> null
         }
@@ -127,7 +142,7 @@ object AnimeArtworkRepository {
         val now = System.currentTimeMillis()
         val memHit = memoryCache[cacheKey]
         if (memHit != null) {
-            val ttl = if (memHit.metadata?.posterUrl != null) HIT_TTL_MS else MISS_TTL_MS
+            val ttl = if (memHit.metadata?.posterUrl != null) HIT_TTL_MS else EMPTY_MEMORY_TTL_MS
             if (now - memHit.fetchedAtMs < ttl) {
                 return memHit.metadata ?: fallbackImage?.let {
                     AnimeArtworkMetadata(queryKey = cacheKey, title = cleanQuery, posterUrl = it)
@@ -136,11 +151,9 @@ object AnimeArtworkRepository {
         }
 
         val diskHit = readDiskCache(context, cacheKey, now)
-        if (diskHit != null) {
+        if (diskHit != null && diskHit.metadata?.posterUrl != null) {
             memoryCache[cacheKey] = diskHit
-            return diskHit.metadata ?: fallbackImage?.let {
-                AnimeArtworkMetadata(queryKey = cacheKey, title = cleanQuery, posterUrl = it)
-            }
+            return diskHit.metadata
         }
 
         val existingFlight = inFlight[cacheKey]
@@ -161,30 +174,35 @@ object AnimeArtworkRepository {
         }
 
         return try {
-            val fetched = withContext(Dispatchers.IO) {
+            val outcome = withContext(Dispatchers.IO) {
                 semaphore.withPermit {
-                    paceJikanRequest()
-                    when {
-                        malIdFromDesc != null -> fetchJikanById(cacheKey, malIdFromDesc)
-                        cleanQuery.length >= 2 -> fetchJikanByQuery(cacheKey, cleanQuery)
-                        else -> null
-                    }
+                    resolveWithCascade(
+                        cacheKey = cacheKey,
+                        malId = malIdFromDesc,
+                        anilistId = anilistIdFromDesc,
+                        cleanQuery = cleanQuery
+                    )
                 }
             }
-            val resolved = if (fetched?.posterUrl != null) {
-                fetched
-            } else if (fallbackImage != null) {
-                (fetched ?: AnimeArtworkMetadata(queryKey = cacheKey, title = cleanQuery))
+            val fetched = (outcome as? FetchOutcome.Hit)?.metadata
+            val resolved = when {
+                fetched?.posterUrl != null -> fetched
+                fallbackImage != null -> (fetched ?: AnimeArtworkMetadata(queryKey = cacheKey, title = cleanQuery))
                     .copy(posterUrl = fallbackImage)
-            } else {
-                fetched
+                else -> fetched
             }
-            val entry = CacheEntry(resolved, System.currentTimeMillis())
-            memoryCache[cacheKey] = entry
-            writeDiskCache(context, cacheKey, entry)
+
+            if (resolved?.posterUrl != null) {
+                val entry = CacheEntry(resolved, System.currentTimeMillis())
+                memoryCache[cacheKey] = entry
+                writeDiskCache(context, cacheKey, entry)
+            } else if (outcome is FetchOutcome.DefinitiveEmpty) {
+                memoryCache[cacheKey] = CacheEntry(null, System.currentTimeMillis())
+            }
+
             deferred.complete(resolved)
             resolved
-        } catch (t: Throwable) {
+        } catch (_: Throwable) {
             deferred.complete(null)
             fallbackImage?.let {
                 AnimeArtworkMetadata(queryKey = cacheKey, title = cleanQuery, posterUrl = it)
@@ -203,44 +221,205 @@ object AnimeArtworkRepository {
             .apply()
     }
 
-    private suspend fun paceJikanRequest() {
-        rateLimitMutex.withLock {
-            val elapsed = System.currentTimeMillis() - lastRequestAtMs
-            if (elapsed < 380L) {
-                delay(380L - elapsed)
+    private suspend fun resolveWithCascade(
+        cacheKey: String,
+        malId: Int?,
+        anilistId: Int?,
+        cleanQuery: String
+    ): FetchOutcome {
+        if (malId != null) {
+            val alByMal = fetchAniList(cacheKey, malId = malId, anilistId = null, searchQuery = null)
+            if (alByMal is FetchOutcome.Hit) return alByMal
+            val jikanById = fetchJikanById(cacheKey, malId)
+            if (jikanById is FetchOutcome.Hit) return jikanById
+            return if (alByMal is FetchOutcome.DefinitiveEmpty && jikanById is FetchOutcome.DefinitiveEmpty) {
+                FetchOutcome.DefinitiveEmpty
+            } else {
+                FetchOutcome.TransientError
             }
-            lastRequestAtMs = System.currentTimeMillis()
+        }
+
+        if (anilistId != null) {
+            val alById = fetchAniList(cacheKey, malId = null, anilistId = anilistId, searchQuery = null)
+            if (alById is FetchOutcome.Hit) return alById
+        }
+
+        if (cleanQuery.length < 2) return FetchOutcome.DefinitiveEmpty
+
+        // 1. Primary fast lookup via AniList GraphQL (high throughput & crisp 2:3 extraLarge covers)
+        val anilistOutcome = fetchAniList(cacheKey, malId = null, anilistId = null, searchQuery = cleanQuery)
+        if (anilistOutcome is FetchOutcome.Hit) return anilistOutcome
+
+        // 2. Secondary fallback via paced Jikan v4 (MyAnimeList)
+        val jikanOutcome = fetchJikanByQuery(cacheKey, cleanQuery)
+        if (jikanOutcome is FetchOutcome.Hit) return jikanOutcome
+
+        return if (anilistOutcome is FetchOutcome.DefinitiveEmpty && jikanOutcome is FetchOutcome.DefinitiveEmpty) {
+            FetchOutcome.DefinitiveEmpty
+        } else {
+            FetchOutcome.TransientError
         }
     }
 
-    private fun fetchJikanById(cacheKey: String, malId: Int): AnimeArtworkMetadata? {
-        val url = "https://api.jikan.moe/v4/anime/$malId"
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "NyaaFlow/2.3.0 (Android)")
-            .build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val body = resp.body?.string() ?: return null
-            val dataObj = JSONObject(body).optJSONObject("data") ?: return null
-            return parseJikanAnimeObject(cacheKey, dataObj)
+    private fun fetchAniList(
+        cacheKey: String,
+        malId: Int?,
+        anilistId: Int?,
+        searchQuery: String?
+    ): FetchOutcome {
+        return try {
+            val gql = """
+                query (${'$'}search: String, ${'$'}id: Int, ${'$'}idMal: Int) {
+                  Media(search: ${'$'}search, id: ${'$'}id, idMal: ${'$'}idMal, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+                    id
+                    idMal
+                    siteUrl
+                    title { english romaji native }
+                    coverImage { extraLarge large }
+                    averageScore
+                    episodes
+                    status
+                    seasonYear
+                    genres
+                    description(asHtml: false)
+                  }
+                }
+            """.trimIndent()
+
+            val vars = JSONObject().apply {
+                if (!searchQuery.isNullOrBlank()) put("search", searchQuery)
+                if (anilistId != null) put("id", anilistId)
+                if (malId != null) put("idMal", malId)
+            }
+            val payload = JSONObject().apply {
+                put("query", gql)
+                put("variables", vars)
+            }
+
+            val req = Request.Builder()
+                .url("https://graphql.anilist.co")
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .header("User-Agent", "NyaaFlow/2.4.0 (Android)")
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            client.newCall(req).execute().use { resp ->
+                if (resp.code == 404) return FetchOutcome.DefinitiveEmpty
+                if (resp.code == 429 || !resp.isSuccessful) return FetchOutcome.TransientError
+                val body = resp.body?.string() ?: return FetchOutcome.TransientError
+                val media = JSONObject(body)
+                    .optJSONObject("data")
+                    ?.optJSONObject("Media")
+                    ?: return FetchOutcome.DefinitiveEmpty
+
+                val coverObj = media.optJSONObject("coverImage")
+                val posterUrl = listOfNotNull(
+                    coverObj?.optString("extraLarge"),
+                    coverObj?.optString("large")
+                ).firstOrNull { it.isNotBlank() }
+
+                if (posterUrl.isNullOrBlank()) return FetchOutcome.DefinitiveEmpty
+
+                val titleObj = media.optJSONObject("title")
+                val title = listOfNotNull(
+                    titleObj?.optString("english"),
+                    titleObj?.optString("romaji"),
+                    titleObj?.optString("native")
+                ).firstOrNull { it.isNotBlank() && it != "null" } ?: (searchQuery ?: "")
+
+                val rawScore = media.optInt("averageScore", 0)
+                val malScore = if (rawScore > 0) rawScore / 10.0 else null
+                val genres = buildList {
+                    val arr = media.optJSONArray("genres")
+                    if (arr != null) {
+                        for (i in 0 until arr.length()) {
+                            val g = arr.optString(i).trim()
+                            if (g.isNotEmpty()) add(g)
+                        }
+                    }
+                }
+                val resolvedMalId = media.optInt("idMal", 0).takeIf { it > 0 }
+                val malOrAnilistUrl = resolvedMalId?.let { "https://myanimelist.net/anime/$it" }
+                    ?: media.optString("siteUrl").takeIf { it.isNotBlank() }
+
+                val cleanDesc = media.optString("description")
+                    .replace(Regex("<[^>]+>"), "")
+                    .replace("&quot;", "\"")
+                    .replace("&amp;", "&")
+                    .trim()
+                    .takeIf { it.isNotBlank() && it != "null" }
+
+                FetchOutcome.Hit(
+                    AnimeArtworkMetadata(
+                        queryKey = cacheKey,
+                        malId = resolvedMalId,
+                        title = title,
+                        posterUrl = posterUrl,
+                        score = malScore,
+                        episodes = media.optInt("episodes", 0).takeIf { it > 0 },
+                        status = media.optString("status").takeIf { it.isNotBlank() && it != "null" },
+                        year = media.optInt("seasonYear", 0).takeIf { it > 1960 },
+                        genres = genres,
+                        synopsis = cleanDesc,
+                        malUrl = malOrAnilistUrl
+                    )
+                )
+            }
+        } catch (_: Throwable) {
+            FetchOutcome.TransientError
         }
     }
 
-    private fun fetchJikanByQuery(cacheKey: String, query: String): AnimeArtworkMetadata? {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "https://api.jikan.moe/v4/anime?q=$encoded&limit=1&sfw=false"
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", "NyaaFlow/2.3.0 (Android)")
-            .build()
-        client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val body = resp.body?.string() ?: return null
-            val dataArr = JSONObject(body).optJSONArray("data") ?: return null
-            if (dataArr.length() == 0) return null
-            val first = dataArr.optJSONObject(0) ?: return null
-            return parseJikanAnimeObject(cacheKey, first)
+    private suspend fun paceJikanRequest() {
+        jikanMutex.withLock {
+            val elapsed = System.currentTimeMillis() - lastJikanRequestAtMs
+            if (elapsed < 420L) {
+                delay(420L - elapsed)
+            }
+            lastJikanRequestAtMs = System.currentTimeMillis()
+        }
+    }
+
+    private suspend fun fetchJikanById(cacheKey: String, malId: Int): FetchOutcome {
+        paceJikanRequest()
+        return try {
+            val req = Request.Builder()
+                .url("https://api.jikan.moe/v4/anime/$malId")
+                .header("User-Agent", "NyaaFlow/2.4.0 (Android)")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.code == 404) return FetchOutcome.DefinitiveEmpty
+                if (!resp.isSuccessful) return FetchOutcome.TransientError
+                val body = resp.body?.string() ?: return FetchOutcome.TransientError
+                val dataObj = JSONObject(body).optJSONObject("data") ?: return FetchOutcome.DefinitiveEmpty
+                FetchOutcome.Hit(parseJikanAnimeObject(cacheKey, dataObj))
+            }
+        } catch (_: Throwable) {
+            FetchOutcome.TransientError
+        }
+    }
+
+    private suspend fun fetchJikanByQuery(cacheKey: String, query: String): FetchOutcome {
+        paceJikanRequest()
+        return try {
+            val encoded = URLEncoder.encode(query, "UTF-8")
+            val req = Request.Builder()
+                .url("https://api.jikan.moe/v4/anime?q=$encoded&limit=1&sfw=false")
+                .header("User-Agent", "NyaaFlow/2.4.0 (Android)")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.code == 404) return FetchOutcome.DefinitiveEmpty
+                if (!resp.isSuccessful) return FetchOutcome.TransientError
+                val body = resp.body?.string() ?: return FetchOutcome.TransientError
+                val dataArr = JSONObject(body).optJSONArray("data") ?: return FetchOutcome.DefinitiveEmpty
+                if (dataArr.length() == 0) return FetchOutcome.DefinitiveEmpty
+                val first = dataArr.optJSONObject(0) ?: return FetchOutcome.DefinitiveEmpty
+                val meta = parseJikanAnimeObject(cacheKey, first)
+                if (meta.posterUrl.isNullOrBlank()) FetchOutcome.DefinitiveEmpty else FetchOutcome.Hit(meta)
+            }
+        } catch (_: Throwable) {
+            FetchOutcome.TransientError
         }
     }
 
@@ -293,22 +472,25 @@ object AnimeArtworkRepository {
             val wrapper = JSONObject(raw)
             val ts = wrapper.optLong("ts", 0L)
             val meta = wrapper.optJSONObject("meta")?.let { AnimeArtworkMetadata.fromJson(it) }
-            val ttl = if (meta?.posterUrl != null) HIT_TTL_MS else MISS_TTL_MS
-            if (nowMs - ts < ttl) CacheEntry(meta, ts) else null
+            if (meta?.posterUrl != null && nowMs - ts < HIT_TTL_MS) {
+                CacheEntry(meta, ts)
+            } else {
+                null
+            }
         }.getOrNull()
     }
 
     private fun writeDiskCache(context: Context, key: String, entry: CacheEntry) {
+        if (entry.metadata?.posterUrl.isNullOrBlank()) return
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (prefs.all.size > MAX_DISK_ENTRIES) {
-            // Trim oldest entries cleanly without heavy IO
             val editor = prefs.edit()
-            prefs.all.keys.take(40).forEach { editor.remove(it) }
+            prefs.all.keys.take(50).forEach { editor.remove(it) }
             editor.apply()
         }
         val payload = JSONObject().apply {
             put("ts", entry.fetchedAtMs)
-            entry.metadata?.let { put("meta", it.toJson()) }
+            put("meta", entry.metadata!!.toJson())
         }
         prefs.edit().putString(key, payload.toString()).apply()
     }

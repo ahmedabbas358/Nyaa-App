@@ -136,7 +136,8 @@ object RemoteServerRelay {
 
     suspend fun pushToQbittorrent(
         settings: BrokerSettingsSnapshot,
-        items: List<Pair<String, String>>
+        items: List<Pair<String, String>>,
+        torrentPayloads: Map<String, ByteArray> = emptyMap()
     ): RemoteServerRelayResult = withContext(Dispatchers.IO) {
         val baseUrl = settings.qbittorrentUrl.trim().trimEnd('/')
         if (baseUrl.isBlank()) {
@@ -160,8 +161,8 @@ object RemoteServerRelay {
                     .post(loginForm)
                     .build()
                 client.newCall(loginReq).execute().use { res ->
-                    val text = res.body?.string().orEmpty()
-                    if (!res.isSuccessful || text.equals("Fails.", ignoreCase = true)) {
+                    val body = res.body?.string().orEmpty()
+                    if (!res.isSuccessful || body.equals("Fails.", ignoreCase = true)) {
                         return@withContext RemoteServerRelayResult("qBittorrent", items.size, 0, "qBittorrent login failed (HTTP ${res.code})")
                     }
                     sessionCookie = res.headers("Set-Cookie")
@@ -171,13 +172,33 @@ object RemoteServerRelay {
                 }
             }
 
-            val urlsPayload = items.joinToString("\n") { (title, uri) ->
-                if (uri.startsWith("magnet:?", ignoreCase = true)) MagnetBuilder.enrichMagnet(uri, title) else uri
+            val urlItems = mutableListOf<Pair<String, String>>()
+            val filePayloads = mutableListOf<Pair<String, ByteArray>>()
+            for ((title, uri) in items) {
+                val payload = torrentPayloads[uri]
+                if (payload != null) {
+                    filePayloads.add(title to payload)
+                } else {
+                    urlItems.add(title to uri)
+                }
             }
-            val multipart = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("urls", urlsPayload)
-                .build()
+
+            val multipartBuilder = MultipartBody.Builder().setType(MultipartBody.FORM)
+            if (urlItems.isNotEmpty()) {
+                val urlsPayload = urlItems.joinToString("\n") { (title, uri) ->
+                    if (uri.startsWith("magnet:?", ignoreCase = true)) MagnetBuilder.enrichMagnet(uri, title) else uri
+                }
+                multipartBuilder.addFormDataPart("urls", urlsPayload)
+            }
+            filePayloads.forEachIndexed { idx, (title, bytes) ->
+                val safeName = title.replace(Regex("""[\\/:*?"<>|]"""), "_").take(80).ifBlank { "release_$idx" }
+                multipartBuilder.addFormDataPart(
+                    "torrents",
+                    "$safeName.torrent",
+                    bytes.toRequestBody("application/x-bittorrent".toMediaType())
+                )
+            }
+            val multipart = multipartBuilder.build()
 
             val addReqBuilder = Request.Builder()
                 .url("$baseUrl/api/v2/torrents/add")

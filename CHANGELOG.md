@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.0] - 2026-12-19
+
+### Full Engineering Overhaul: High-Speed Batch Relay, AniList+MAL Covers, Responsive WebView & Precision Dock
+- **High-Speed Parallel Batch Relay (`TorrentClientBridge` + `TorrentClientDispatchModal` + `RemoteServerRelay`)**: Added dual-payload `RelayDispatchItem` preserving both magnet & `.torrent` links, fast mirror health caching (`fastestHealthyOrigin`), SHA-256 disk `.torrent` verification cache (`0ms` instant replay), 6x parallel pre-fetch & verification (`prepareAllTorrentsForBatch` & parallel `batchDownloadTorrentFiles`), bencode `infoHash` magnet synthesis, verified `.torrent` multipart uploads to qBittorrent WebUI & Aria2 RPC, `1DM+/ADM/FDM` smart batch+clipboard dispatch, and honest Foreground 1-Tap Stepper queue progression immune to Android 10–16 background launch drops.
+- **AniList GraphQL + MyAnimeList Cover Cascade & 2:3 Poster Sizing**: Upgraded `AnimeArtworkRepository` to resolve crisp portrait posters via AniList GraphQL primary search + paced Jikan v4 fallback (never caching `429`/network transient failures to disk), refined `AnimeTitleCleaner`, added shimmer loading & tap-to-zoom full-cover lightbox in `AnimePosterImage` (`ReleaseDetailScreen`), and standardized authentic `2:3` poster proportions across Home, Search, and Detail screens.
+- **Responsive Mobile Nyaa Portal Overhaul (`NyaaWebPortalScreen`)**: Dynamically injects mobile/desktop `<meta name="viewport">` tags, enforces `max-width: 100%` across images, embeds, code blocks, and nested tables, stacks `/view/` detail rows cleanly on phones, clears page footers cleanly above the floating dock, expands the search/URL input to full row width while editing, and automatically hides the dock on deep-linked portal pages.
+- **Symmetric Frosted Bottom Dock & Uncluttered Headers (`AppShell` + Home + Relay Hub)**: Replaced variable-width dock tabs with a balanced 5-slot symmetric frosted capsule (`Home`, `Search`, `Nyaa`, `Relay`, `More`) with smooth pill highlights and compact badge, moved Home's mirror switcher into the clickable subtitle pill, and consolidated Relay Hub secondary tools into an overflow menu.
+- **Theme Contrast & Daylight Refinement (`Color.kt` + `AniDesignSystem.kt`)**: Added dimensional linear gradients to `BentoHeroCard` and sharpened Obsidian Dark + Alabaster Daylight surface contrast across all 5 palettes.
+
+---
+
 ## [2.3.0] - 2026-12-18
 
 ### Multi-Palette Theme Studio, MAL Poster Artwork, Adaptive Mobile Portal & GitHub Updater

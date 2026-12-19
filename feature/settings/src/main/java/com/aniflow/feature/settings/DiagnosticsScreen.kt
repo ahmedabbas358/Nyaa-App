@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,6 +50,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
+import com.aniflow.core.ui.util.GitHubUpdateChecker
 import kotlinx.coroutines.launch
 
 /**
@@ -119,7 +121,7 @@ fun DiagnosticsScreen(
                     statusText = "Healthy (Schema v1)",
                     isHealthy = true,
                     details = listOf(
-                        "App Version" to "2.3.0 (Release Build)",
+                        "App Version" to "${GitHubUpdateChecker.getInstalledVersionName(LocalContext.current)} (Release Build)",
                         "Room Database" to "Version 1.0 (SQLite FTS Enabled)",
                         "Active Default Profile" to "Balanced (1080p HEVC)",
                         "Automation Rules Count" to "3 active rules"

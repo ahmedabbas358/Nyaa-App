@@ -836,7 +836,7 @@ fun SettingsScreen(
                             )
                             AniSettingRow(
                                 title = "About & Developer (Ahmed Abbas)",
-                                description = "Version 2.3.0 • GitHub, LinkedIn & Updates",
+                                description = "Version ${GitHubUpdateChecker.getInstalledVersionName(context)} • GitHub, LinkedIn & Updates",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )

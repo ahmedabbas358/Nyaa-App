@@ -2,7 +2,6 @@ package com.aniflow.navigation
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,11 +23,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Launch
@@ -49,11 +46,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,14 +64,8 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.aniflow.core.ui.R
-import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
-import com.aniflow.core.ui.theme.DockContainer
-import com.aniflow.core.ui.theme.DockInactiveIcon
-import com.aniflow.core.ui.theme.DockItemSurface
-import com.aniflow.core.ui.theme.InkOnAccent
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
-import com.aniflow.core.ui.theme.VibrantLavender
 
 enum class WindowWidthSize {
     Compact,   // Phones (< 600dp)
@@ -80,14 +74,15 @@ enum class WindowWidthSize {
 }
 
 /**
- * NyaaFlow AppShell featuring the signature Floating White Capsule Bottom Navigation Dock
- * with Vibrant Periwinkle active circles, plus a truthful Staged Relay Pill above the dock.
+ * NyaaFlow AppShell featuring a symmetric Frosted Floating Capsule Navigation Dock
+ * with theme-reactive active highlight pills and clean staged-queue feedback.
  */
 @Composable
 fun AppShell(
     navController: NavHostController,
     currentRoute: String?,
     windowWidthSize: WindowWidthSize? = null,
+    forceHideBottomDock: Boolean = false,
     onQuickImportClick: () -> Unit = {},
     stagedCount: Int = 0,
     activeDownloadTitle: String? = null,
@@ -113,9 +108,11 @@ fun AppShell(
         currentRoute == dest.route.route ||
             (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
     }
-    val dockVisible = isTopLevelRoute && !isImeVisible
-    val showStagedPill = stagedCount > 0 && currentRoute != ScreenRoute.Downloads.route
-    val dockClearance = if (!dockVisible) 0.dp else navBarBottom + (if (showStagedPill) 132.dp else 78.dp)
+    val dockVisible = isTopLevelRoute && !isImeVisible && !forceHideBottomDock
+    val showStagedPill = stagedCount > 0 &&
+        currentRoute != ScreenRoute.Downloads.route &&
+        currentRoute?.startsWith("nyaa_portal") != true
+    val dockClearance = if (!dockVisible) 0.dp else navBarBottom + (if (showStagedPill) 128.dp else 78.dp)
 
     val keyModifier = Modifier.onKeyEvent { keyEvent ->
         if (keyEvent.isCtrlPressed && keyEvent.key == Key.K) {
@@ -161,19 +158,19 @@ fun AppShell(
                     content(Modifier.fillMaxSize())
                 }
 
-                // Floating Staged Relay Pill + Floating White Capsule Bottom Dock
+                // Bottom soft fade scrim + Floating Dock
                 if (dockVisible) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .height(dockClearance + 24.dp)
+                            .height(navBarBottom + 86.dp)
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
                                         Color.Transparent,
-                                        colors.background.copy(alpha = 0.88f),
-                                        colors.background
+                                        colors.background.copy(alpha = 0.72f),
+                                        colors.background.copy(alpha = 0.94f)
                                     )
                                 )
                             )
@@ -184,7 +181,7 @@ fun AppShell(
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         AnimatedVisibility(visible = showStagedPill) {
                             StagedRelayPill(
@@ -290,22 +287,26 @@ private fun FloatingCapsuleBottomDock(
     val colors = AniFlowTheme.colors
     Surface(
         color = colors.dockContainer,
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(30.dp),
         shadowElevation = if (colors.isDark) 14.dp else 18.dp,
         border = BorderStroke(1.dp, colors.dockBorder),
-        modifier = modifier.animateContentSize()
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 440.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 7.dp, vertical = 6.dp)
         ) {
             destinations.forEach { dest ->
                 val selected = currentRoute == dest.route.route ||
                     (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
                 val title = stringResource(dest.titleRes)
                 val pillBg by animateColorAsState(
-                    targetValue = if (selected) colors.dockActiveContainer else colors.dockItemSurface,
+                    targetValue = if (selected) colors.dockActiveContainer else Color.Transparent,
                     label = "dockPillBg"
                 )
                 val pillContent by animateColorAsState(
@@ -313,70 +314,58 @@ private fun FloatingCapsuleBottomDock(
                     label = "dockPillContent"
                 )
 
-                Box(contentAlignment = Alignment.TopEnd) {
-                    if (selected) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(pillBg)
-                                .clickable { onSelect(dest) }
-                                .padding(horizontal = 14.dp)
-                                .semantics { contentDescription = title }
-                        ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(pillBg)
+                        .clickable { onSelect(dest) }
+                        .semantics { contentDescription = title }
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
                             Icon(
                                 imageVector = dest.icon,
                                 contentDescription = title,
                                 tint = pillContent,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp)
+                                    .size(19.dp)
                             )
-                            Text(
-                                text = title,
-                                color = pillContent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (dest.route == ScreenRoute.Downloads && stagedCount > 0) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .offset(x = 2.dp, y = (-4).dp)
+                                        .size(15.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) colors.dockActiveContent else colors.primary)
+                                ) {
+                                    Text(
+                                        text = if (stagedCount > 9) "9+" else stagedCount.toString(),
+                                        color = if (selected) colors.dockActiveContainer else colors.onPrimary,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
                         }
-                    } else {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(pillBg)
-                                .clickable { onSelect(dest) }
-                                .semantics { contentDescription = title }
-                        ) {
-                            Icon(
-                                imageVector = dest.icon,
-                                contentDescription = title,
-                                tint = pillContent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-
-                    if (dest.route == ScreenRoute.Downloads && stagedCount > 0) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .offset(x = (-1).dp, y = (-1).dp)
-                                .size(17.dp)
-                                .clip(CircleShape)
-                                .background(colors.primary)
-                        ) {
-                            Text(
-                                text = if (stagedCount > 9) "9+" else stagedCount.toString(),
-                                color = colors.onPrimary,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = title,
+                            color = pillContent,
+                            fontSize = if (selected) 10.sp else 9.5.sp,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
