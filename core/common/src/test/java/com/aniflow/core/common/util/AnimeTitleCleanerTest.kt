@@ -80,4 +80,21 @@ class AnimeTitleCleanerTest {
             AnimeTitleCleaner.extractAllImageUrls(desc)
         )
     }
+
+    @Test
+    fun `extractCleanAnimeQuery strips audio channel tokens like AAC2_0 and NF`() {
+        assertEquals(
+            "The Apothecary Diaries",
+            AnimeTitleCleaner.extractCleanAnimeQuery("The Apothecary Diaries NF WEB-DL AAC2.0 (Kusuriya no Hitorigoto, Multi-Sub)")
+        )
+    }
+
+    @Test
+    fun `extractAlternativeTitles extracts latin segments and parenthetical romaji`() {
+        val slashAlts = AnimeTitleCleaner.extractAlternativeTitles("[VCB-Studio] 星灵感应 / Hoshikuzu Telepath / 星屑テレパス")
+        assertEquals(true, slashAlts.any { it.equals("Hoshikuzu Telepath", ignoreCase = true) })
+
+        val parenAlts = AnimeTitleCleaner.extractAlternativeTitles("The Apothecary Diaries NF WEB-DL AAC2.0 (Kusuriya no Hitorigoto, Multi-Sub)")
+        assertEquals(true, parenAlts.any { it.equals("Kusuriya no Hitorigoto", ignoreCase = true) })
+    }
 }

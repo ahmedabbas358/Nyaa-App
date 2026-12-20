@@ -80,6 +80,14 @@ fun AniFlowApp(
             it.state == com.aniflow.feature.downloads.model.DownloadStateUi.Paused ||
             it.state == com.aniflow.feature.downloads.model.DownloadStateUi.Downloading
     }
+    val stagedReleaseIds = remember(stagedTasks) {
+        buildSet {
+            stagedTasks.forEach { task ->
+                task.releaseId?.value?.takeIf { it.isNotBlank() }?.let { add(it) }
+                task.title.trim().lowercase().takeIf { it.isNotBlank() }?.let { add(it) }
+            }
+        }
+    }
     val activeTask = stagedTasks.firstOrNull()
     var pendingImportText by remember { mutableStateOf("") }
 
@@ -142,9 +150,23 @@ fun AniFlowApp(
             composable(ScreenRoute.Home.route) {
                 HomeScreen(
                     viewModel = homeViewModel,
+                    stagedReleaseIds = stagedReleaseIds,
                     onNavigateToSearch = { navController.navigate(ScreenRoute.Search.route) },
                     onNavigateToDownloads = { navController.navigate(ScreenRoute.Downloads.route) },
                     onNavigateToImport = { navController.navigate(ScreenRoute.ImportLink.route) },
+                    onNavigateToFavorites = { navController.navigate(ScreenRoute.Favorites.route) },
+                    onSearchUploader = { uploader ->
+                        searchViewModel.searchByUploader(uploader)
+                        navController.navigate(ScreenRoute.Search.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onRunSavedSearch = { query, categoryCode, filterMode ->
+                        searchViewModel.runSavedQuery(query, categoryCode, filterMode)
+                        navController.navigate(ScreenRoute.Search.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     onOpenPortal = { url ->
                         navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
                     },
@@ -160,6 +182,7 @@ fun AniFlowApp(
             composable(ScreenRoute.Search.route) {
                 SearchScreen(
                     viewModel = searchViewModel,
+                    stagedReleaseIds = stagedReleaseIds,
                     onAnimeClick = { animeId ->
                         navController.navigate(ScreenRoute.AnimeDetails.createRoute(animeId))
                     },

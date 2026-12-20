@@ -14,7 +14,7 @@ object AnimeTitleCleaner {
     private val episodeSuffixRegex = Regex("""(?i)(?:\s+[-–~]\s+|\s+(?:EP?|Episode)\s*#?)\d{1,4}(?:\.\d+)?(?:\s*[-~]\s*\d{1,4})?(?:\s*v\d+)?(?:\s*\bEND\b)?\b.*$""")
     private val episodeRangeRegex = Regex("""\b\d{2,3}\s*[-~]\s*\d{2,3}\b.*$""")
     private val techTokensRegex = Regex(
-        """(?i)\b(?:2160p|1080p|720p|480p|540p|4K|UHD|HEVC|x265|x264|H\.?265|H\.?264|AVC|AV1|10[- ]?bit|8[- ]?bit|Hi10P?|WEB-?DL|WEBRip|Blu-?Ray|BDRip|BD|DVDRip|Remux|Dual[- ]?Audio|Multi[- ]?Sub(?:s|title)?|Multi[- ]?Audio|Eng[- ]?Sub(?:bed)?|Subbed|Dubbed|Uncensored|Batch|Complete(?:\s+Series)?|CR|NF|AMZN|HIDIVE|B-?Global|DSNP|ADN|AAC|FLAC|EAC3|AC3|DTS|TrueHD|REPACK|PROPER|EMBER|Judas|v\d+)\b"""
+        """(?i)\b(?:2160p|1080p|720p|480p|540p|4K|UHD|HEVC|x265|x264|H\.?265|H\.?264|AVC|AV1|10[- ]?bits?|8[- ]?bits?|Hi10P?|WEB-?DL|WEBRip|WEB|Blu-?Ray|BDRip|BD|DVDRip|Remux|Dual[- ]?Audio|Multi[- ]?Sub(?:s|title)?|Multi[- ]?Audio|MULTI|SUBFRENCH|VOSTFR|Eng[- ]?Sub(?:bed)?|Subbed|Dubbed|Uncensored|Batch|Complete(?:\s+Series)?|CR|NF|AMZN|HIDIVE|B-?Global|DSNP|ADN|(?:AAC|FLAC|EAC3|E-?AC-?3|AC3|DDP|DD|DTS(?:-?HD)?|TrueHD|Opus|Atmos|MP3)(?:\s*[0-9](?:\.[0-9])?)?|REPACK|PROPER|EMBER|Judas|v\d+)\b"""
     )
     private val versionTagRegex = Regex("""(?i)\bv\d+\b""")
     private val trailingPunctRegex = Regex("""^[\s\-~:|•/]+|[\s\-~:|•/]+$""")
@@ -71,6 +71,9 @@ object AnimeTitleCleaner {
 
     private val seasonNumberExtractRegex = Regex("""(?i)\b(?:S(\d{1,2})(?:E\d{1,4})?|Season\s+(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)\s+Season)\b""")
 
+    private val latinLettersRegex = Regex("""[A-Za-z]{2,}""")
+    private val parenContentRegex = Regex("""\(([^)]+)\)""")
+
     fun extractSeasonAwareQuery(rawTitle: String): String {
         val base = extractCleanAnimeQuery(rawTitle)
         if (base.isBlank()) return ""
@@ -83,6 +86,49 @@ object AnimeTitleCleaner {
         } else {
             base
         }
+    }
+
+    /**
+     * Produces ordered search query candidates for AniList/MAL lookup:
+     * 1. Primary season-aware query
+     * 2. Base query (without season suffix)
+     * 3. Latin-script segments from slash/pipe-separated multi-language titles
+     * 4. Parenthetical romaji titles (e.g., `(Kusuriya no Hitorigoto, Multi-Sub)`)
+     */
+    fun extractAlternativeTitles(rawTitle: String): List<String> {
+        if (rawTitle.isBlank()) return emptyList()
+        val results = linkedSetOf<String>()
+        val seasonQuery = extractSeasonAwareQuery(rawTitle)
+        val baseQuery = extractCleanAnimeQuery(rawTitle)
+        if (seasonQuery.length >= 2) results.add(seasonQuery)
+        if (baseQuery.length >= 2) results.add(baseQuery)
+
+        // Strip leading group tag & file extension first
+        val stripped = rawTitle.trim()
+            .replace(fileExtensionRegex, "")
+            .replace(leadingGroupRegex, "")
+            .replace(bracketedTagRegex, " ")
+
+        // Handle slash/pipe-separated dual/multi-language titles — prefer Latin segments
+        if (stripped.contains('/') || stripped.contains('|')) {
+            val segments = stripped.split('/', '|')
+                .map { extractCleanAnimeQuery(it) }
+                .filter { it.length >= 2 }
+            // Add Latin-containing segments first, then others
+            segments.filter { latinLettersRegex.containsMatchIn(it) }.forEach { results.add(it) }
+            segments.forEach { results.add(it) }
+        }
+
+        // Handle parenthetical romaji/alt titles like "(Kusuriya no Hitorigoto, Multi-Sub)"
+        for (match in parenContentRegex.findAll(stripped)) {
+            val inside = match.groupValues[1]
+            val parts = inside.split(',', ';', '/')
+                .map { extractCleanAnimeQuery(it) }
+                .filter { it.length >= 3 && latinLettersRegex.containsMatchIn(it) }
+            parts.forEach { results.add(it) }
+        }
+
+        return results.toList()
     }
 
     fun extractAllImageUrls(text: String?): List<String> {

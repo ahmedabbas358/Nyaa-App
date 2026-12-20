@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Movie
@@ -72,6 +74,9 @@ fun SearchResultRow(
     onToggleBatch: (Boolean) -> Unit = onToggleCompare,
     onQuickRelay: ((SearchResultItem.ReleaseResult) -> Unit)? = null,
     onQuickStage: ((SearchResultItem.ReleaseResult) -> Unit)? = null,
+    isStaged: Boolean = false,
+    isFavorite: Boolean = false,
+    onToggleFavorite: ((SearchResultItem.ReleaseResult) -> Unit)? = null,
     compactMode: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -149,17 +154,50 @@ fun SearchResultRow(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (item is SearchResultItem.ReleaseResult && !compactMode) {
-                            NyaaTrustBadge(
-                                isTrusted = item.isTrusted,
-                                isRemake = item.isRemake,
-                                isBatch = item.isBatch,
-                                modifier = Modifier.padding(bottom = 3.dp)
-                            )
-                        } else {
-                            Spacer(Modifier.width(1.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (item is SearchResultItem.ReleaseResult && !compactMode) {
+                                NyaaTrustBadge(
+                                    isTrusted = item.isTrusted,
+                                    isRemake = item.isRemake,
+                                    isBatch = item.isBatch,
+                                    modifier = Modifier.padding(bottom = 2.dp)
+                                )
+                            }
+                            if (isStaged && item is SearchResultItem.ReleaseResult) {
+                                Surface(
+                                    color = colors.success.copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = "Staged ✓",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = colors.success,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
-                        SearchSourceBadge(item.source)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (item is SearchResultItem.ReleaseResult && onToggleFavorite != null) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    contentDescription = if (isFavorite) "Remove favorite" else "Add favorite",
+                                    tint = if (isFavorite) colors.error else colors.textMuted,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable { onToggleFavorite(item) }
+                                )
+                            }
+                            SearchSourceBadge(item.source)
+                        }
                     }
                     Text(
                         text = item.title,

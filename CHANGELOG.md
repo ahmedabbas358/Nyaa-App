@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.1.0] - 2026-12-20
+
+### Root-Cause Bug Fixes: Instant Posters, Crash-Free IME Search, Universal Multi-Download Relay & Cohesive Anime-First UI/UX
+- **Fixed AniList Batch HTTP 404 Poster Delay (`AnimeArtworkRepository` + `AnimeTitleCleaner` + `AnimePosterImage`)**: Replaced top-level `Media(search: ...)` batch aliases (which caused AniList to HTTP-404 the entire 15-item batch when even one title missed!) with `Page(page: 1, perPage: 1) { media(...) }`, guaranteeing HTTP 200 partial hits for every batch. Unified `prefetchTitles` with `inFlight` to eliminate duplicate requests, added compact `cardPosterUrl` (`large` cover ~4× faster on cards, `extraLarge` on Detail & Lightbox), upgraded `nyaaflow_artwork_cache_v4`, stripped audio/channel tokens (`AAC2.0`, `DDP5.1`, `NF`, `SUBFRENCH`, `MULTI`), and added `extractAlternativeTitles` (Latin slash segments & parenthetical romaji fallbacks).
+- **Bulletproof Search on Spacebar / IME / Bad Rows (`AndroidManifest` + `SearchViewModel` + `SearchScreen` + `NyaaProvider` + `SearchRepositoryImpl`)**: Added `android:windowSoftInputMode="adjustResize"`, decoupled `SearchScreen`'s `OutlinedTextField` into an IME-safe `localQuery` with `querySyncToken` (never fighting composing spans on spacebar), migrated `SearchViewModel` to atomic `_uiState.update { ... }` with `CoroutineExceptionHandler`, wrapped Flow collection & history calls safely, and guarded per-item DTO/domain mapping in `NyaaProvider` and `SearchRepositoryImpl` with `runCatching`.
+- **Universal Multi-Download Relay Overhaul (`TorrentClientBridge` + `TorrentClientDispatchModal` + `DownloadsScreen`)**: Added `resolveTorrentUrlOrNull` so relative `/download/<id>.torrent` links work in `DownloadsScreen` batch saves and `SearchScreen` relays (fixing `"0 READY"`). Attached `clipData` directly to `Intent.createChooser` for Android 11–15 System Picker URI grants, enabled 1-tap `Send All .torrents Together` under **Any App**, added `sendMultiLinksTextToApp` (clean `ACTION_SEND` `text/plain` + clipboard + app launch fallback), auto-selected Tab 1 for clipboard batch downloaders (`1DM+`, `ADM`, `FDM`, `PikPak`, `Thunder`), and guarded `Auto-Next on Return` with `waitingForExternalReturn` + **Skip / Pause** controls.
+- **Live Web Portal Semantic DOM (`NyaaWebPortalScreen`)**: Switched row enhancement to semantic cell detection (`a[href*="/view/"]`, `a[href^="magnet:"]`, category badge) with index fallback so `/user/` and mirror tables align cleanly, normalized lazy `data-src` images, and intercepted wrapped `<a><img></a>` taps directly into `ImageZoomLightboxDialog`.
+- **Anime-First UI/UX & Full Cross-Screen Integration (`AniFlowNavHost` + `HomeScreen` + `SearchScreen` + `SearchResultRow` + `EpisodeBatchSelectionSheet` + `MoreScreen`)**: Streamlined Home into a cinematic **Spotlight Hero**, slim utility strip (`Search / Portal / Paste / Relay`), **Personal Shortcuts** (`Favs`, pinned uploaders, saved searches), unified **Trending & Series** 2:3 poster rail, and live **Staged ✓** / **1-tap Favorite heart** indicators across Home & Search. Added Saved Search chips & pinned uploaders inside Search, MAL rating/episodes/synopsis strip inside `EpisodeBatchSelectionSheet`, `highRes` cover rendering on `ReleaseDetailScreen`, and live counts in a streamlined 2-group `MoreScreen`.
+
+---
+
 ## [3.0.0] - 2026-12-20
 
 ### Complete UI/UX, Web Portal, Poster Engine & Universal High-Speed Batch Relay Architecture

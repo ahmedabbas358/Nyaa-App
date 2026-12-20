@@ -269,8 +269,10 @@ fun ReleaseDetailScreen(
     val validNumericId = cleanNumericId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
     val torrentSource = release?.source as? ReleaseSource.Torrent
     val magnetUri = torrentSource?.magnetUri?.rawValue
-    val torrentUrl = torrentSource?.torrentUrl?.rawValue
-        ?: validNumericId?.let { "$activeBaseMirror/download/$it.torrent" }
+    val torrentUrl = remember(torrentSource, validNumericId, activeBaseMirror, context) {
+        TorrentClientBridge.resolveTorrentUrlOrNull(context, torrentSource?.torrentUrl?.rawValue)
+            ?: validNumericId?.let { "$activeBaseMirror/download/$it.torrent" }
+    }
     val detailsWebUrl = snapshot?.detailsUrl
         ?: release?.identity?.canonicalSourceUrl
         ?: validNumericId?.let { "$activeBaseMirror/view/$it" }
@@ -403,6 +405,7 @@ fun ReleaseDetailScreen(
                                 descriptionHint = description ?: infoUrl,
                                 cornerRadius = 18.dp,
                                 allowTapToZoom = true,
+                                highRes = true,
                                 onMetadataLoaded = { malMetadata = it },
                                 modifier = Modifier
                                     .width(104.dp)

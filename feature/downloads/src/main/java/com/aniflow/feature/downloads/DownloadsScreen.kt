@@ -308,7 +308,7 @@ fun DownloadsScreen(
                             BentoPastelCard(
                                 title = "Save .torrents",
                                 subtitle = "Batch verify to Downloads",
-                                metricBadge = "${stagedTasks.count { !it.torrentUrl.isNullOrBlank() }} READY",
+                                metricBadge = "${stagedTasks.count { TorrentClientBridge.resolveTorrentUrlOrNull(context, it.torrentUrl ?: it.sourceUrlOrMagnet) != null }} READY",
                                 containerColor = colors.pastelCardB,
                                 contentColor = colors.onPastelCardB,
                                 icon = Icons.Default.Download,
@@ -319,8 +319,10 @@ fun DownloadsScreen(
                                         stagedTasks.ifEmpty { uiState.rawTasks }
                                     }
                                     val itemsToDownload = pool.mapNotNull { model ->
-                                        val url = model.torrentUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
-                                            ?: model.sourceUrlOrMagnet?.takeIf { it.startsWith("http", ignoreCase = true) }
+                                        val url = TorrentClientBridge.resolveTorrentUrlOrNull(
+                                            context,
+                                            model.torrentUrl ?: model.sourceUrlOrMagnet
+                                        )
                                         if (url != null) model.title to url else null
                                     }
                                     if (itemsToDownload.isNotEmpty()) {
@@ -516,8 +518,10 @@ fun DownloadsScreen(
                 if (!uri.isNullOrBlank()) model.title to uri else null
             }
             val torrentFallbacks = tasksToDispatch.mapNotNull { model ->
-                val url = model.torrentUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
-                    ?: model.sourceUrlOrMagnet?.takeIf { it.startsWith("http", ignoreCase = true) }
+                val url = TorrentClientBridge.resolveTorrentUrlOrNull(
+                    context,
+                    model.torrentUrl ?: model.sourceUrlOrMagnet
+                )
                 if (url != null) model.title to url else null
             }
             if (items.isNotEmpty()) {

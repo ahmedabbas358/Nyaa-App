@@ -42,6 +42,7 @@ data class AnimeArtworkMetadata(
     val malId: Int? = null,
     val title: String = "",
     val posterUrl: String? = null,
+    val cardPosterUrl: String? = null,
     val score: Double? = null,
     val episodes: Int? = null,
     val status: String? = null,
@@ -55,6 +56,7 @@ data class AnimeArtworkMetadata(
         malId?.let { put("malId", it) }
         put("title", title)
         posterUrl?.let { put("posterUrl", it) }
+        cardPosterUrl?.let { put("cardPosterUrl", it) }
         score?.let { put("score", it) }
         episodes?.let { put("episodes", it) }
         status?.let { put("status", it) }
@@ -75,11 +77,14 @@ data class AnimeArtworkMetadata(
                     }
                 }
             }
+            val fullUrl = obj.optString("posterUrl").takeIf { it.isNotBlank() }
+            val cardUrl = obj.optString("cardPosterUrl").takeIf { it.isNotBlank() } ?: fullUrl
             return AnimeArtworkMetadata(
                 queryKey = obj.optString("queryKey"),
                 malId = if (obj.has("malId")) obj.optInt("malId") else null,
                 title = obj.optString("title"),
-                posterUrl = obj.optString("posterUrl").takeIf { it.isNotBlank() },
+                posterUrl = fullUrl,
+                cardPosterUrl = cardUrl,
                 score = if (obj.has("score")) obj.optDouble("score") else null,
                 episodes = if (obj.has("episodes")) obj.optInt("episodes") else null,
                 status = obj.optString("status").takeIf { it.isNotBlank() },
@@ -94,7 +99,7 @@ data class AnimeArtworkMetadata(
 
 object AnimeArtworkRepository {
 
-    private const val PREFS_NAME = "nyaaflow_artwork_cache_v3"
+    private const val PREFS_NAME = "nyaaflow_artwork_cache_v4"
     private const val HIT_TTL_MS = 14L * 24 * 60 * 60 * 1000L
     private const val EMPTY_MEMORY_TTL_MS = 8L * 60 * 1000L
     private const val MAX_DISK_ENTRIES = 420
@@ -186,7 +191,8 @@ object AnimeArtworkRepository {
 
     /**
      * Prefetches a list of release titles in parallel coalesced GraphQL batches (15 titles per POST)
-     * AND immediately enqueues Coil downsampled image decoding so posters are hot in RAM before scroll.
+     * unified with `inFlight` so visible `AnimePosterImage` cards NEVER issue duplicate requests.
+     * Pre-enqueues compact `cardPosterUrl` decoding in Coil so posters render instantly on scroll.
      */
     suspend fun prefetchTitles(
         context: Context,
@@ -197,7 +203,12 @@ object AnimeArtworkRepository {
         val now = System.currentTimeMillis()
         val imageLoader = NyaaFlowImageLoader.get(appCtx)
 
-        val misses = mutableListOf<BatchQueryRequest>()
+        data class PrefetchSlot(
+            val req: BatchQueryRequest,
+            val sharedFlight: CompletableDeferred<AnimeArtworkMetadata?>
+        )
+
+        val misses = mutableListOf<PrefetchSlot>()
         val seenKeys = mutableSetOf<String>()
 
         for (raw in rawTitles) {
@@ -208,17 +219,21 @@ object AnimeArtworkRepository {
             val key = "q:${seasonQuery.lowercase()}"
             if (!seenKeys.add(key)) continue
             val cached = memoryCache[key]
-            if (cached != null && cached.metadata?.posterUrl != null && now - cached.fetchedAtMs < HIT_TTL_MS) {
+            val cachedCardUrl = cached?.metadata?.cardPosterUrl ?: cached?.metadata?.posterUrl
+            if (cached != null && !cachedCardUrl.isNullOrBlank() && now - cached.fetchedAtMs < HIT_TTL_MS) {
                 imageLoader.enqueue(
                     ImageRequest.Builder(appCtx)
-                        .data(cached.metadata.posterUrl)
+                        .data(cachedCardUrl)
                         .size(320, 480)
                         .build()
                 )
                 continue
             }
             if (misses.size < 30) {
-                misses.add(BatchQueryRequest(key, seasonQuery, CompletableDeferred()))
+                val flight = CompletableDeferred<AnimeArtworkMetadata?>()
+                if (inFlight.putIfAbsent(key, flight) == null) {
+                    misses.add(PrefetchSlot(BatchQueryRequest(key, seasonQuery, CompletableDeferred()), flight))
+                }
             }
         }
 
@@ -227,20 +242,31 @@ object AnimeArtworkRepository {
         coroutineScope {
             chunks.map { chunk ->
                 async(Dispatchers.IO) {
-                    val outcomes = executeAniListBatchQuery(chunk)
-                    chunk.forEachIndexed { idx, req ->
-                        val outcome = outcomes.getOrElse(idx) { FetchOutcome.TransientError }
-                        if (outcome is FetchOutcome.Hit && !outcome.metadata.posterUrl.isNullOrBlank()) {
-                            val entry = CacheEntry(outcome.metadata, System.currentTimeMillis())
-                            memoryCache[req.cacheKey] = entry
-                            writeDiskCache(appCtx, req.cacheKey, entry)
-                            imageLoader.enqueue(
-                                ImageRequest.Builder(appCtx)
-                                    .data(outcome.metadata.posterUrl)
-                                    .size(320, 480)
-                                    .build()
-                            )
+                    try {
+                        val outcomes = executeAniListBatchQuery(chunk.map { it.req })
+                        chunk.forEachIndexed { idx, slot ->
+                            val outcome = outcomes.getOrElse(idx) { FetchOutcome.TransientError }
+                            val hitMeta = (outcome as? FetchOutcome.Hit)?.metadata
+                            if (hitMeta != null && !hitMeta.posterUrl.isNullOrBlank()) {
+                                val entry = CacheEntry(hitMeta, System.currentTimeMillis())
+                                memoryCache[slot.req.cacheKey] = entry
+                                writeDiskCache(appCtx, slot.req.cacheKey, entry)
+                                val enqueueUrl = hitMeta.cardPosterUrl ?: hitMeta.posterUrl
+                                imageLoader.enqueue(
+                                    ImageRequest.Builder(appCtx)
+                                        .data(enqueueUrl)
+                                        .size(320, 480)
+                                        .build()
+                                )
+                                slot.sharedFlight.complete(hitMeta)
+                            } else {
+                                slot.sharedFlight.complete(null)
+                            }
                         }
+                    } catch (_: Throwable) {
+                        chunk.forEach { slot -> slot.sharedFlight.complete(null) }
+                    } finally {
+                        chunk.forEach { slot -> inFlight.remove(slot.req.cacheKey, slot.sharedFlight) }
                     }
                 }
             }.awaitAll()
@@ -309,6 +335,7 @@ object AnimeArtworkRepository {
             val outcome = withContext(Dispatchers.IO) {
                 resolveWithCascade(
                     cacheKey = cacheKey,
+                    rawTitle = rawTitle,
                     malId = malIdFromDesc,
                     anilistId = anilistIdFromDesc,
                     seasonQuery = seasonQuery,
@@ -354,6 +381,7 @@ object AnimeArtworkRepository {
 
     private suspend fun resolveWithCascade(
         cacheKey: String,
+        rawTitle: String,
         malId: Int?,
         anilistId: Int?,
         seasonQuery: String,
@@ -377,19 +405,22 @@ object AnimeArtworkRepository {
 
         if (baseQuery.length < 2) return FetchOutcome.DefinitiveEmpty
 
-        // 1. Batched AniList GraphQL lookup with season-aware query
+        // 1. Batched AniList GraphQL lookup with season-aware query (Page-based -> NEVER 404s!)
         val primaryOutcome = enqueueAniListBatchSearch(cacheKey, seasonQuery)
         if (primaryOutcome is FetchOutcome.Hit) return primaryOutcome
 
-        // 2. If season-specific missed, retry batched AniList with base title
-        if (!seasonQuery.equals(baseQuery, ignoreCase = true)) {
-            val baseOutcome = enqueueAniListBatchSearch(cacheKey, baseQuery)
-            if (baseOutcome is FetchOutcome.Hit) return baseOutcome
+        // 2. Try alternative clean titles (base title, Latin slash segments, parenthetical romaji)
+        val fallbacks = AnimeTitleCleaner.extractAlternativeTitles(rawTitle)
+            .filter { !it.equals(seasonQuery, ignoreCase = true) }
+            .take(2)
+        for (altQuery in fallbacks) {
+            val altOutcome = enqueueAniListBatchSearch(cacheKey, altQuery)
+            if (altOutcome is FetchOutcome.Hit) return altOutcome
         }
 
         // 3. Paced Jikan v4 (MyAnimeList) fallback
         val jikanOutcome = semaphore.withPermit {
-            fetchJikanByQuery(cacheKey, baseQuery)
+            fetchJikanByQuery(cacheKey, fallbacks.firstOrNull() ?: baseQuery)
         }
         if (jikanOutcome is FetchOutcome.Hit) return jikanOutcome
 
@@ -460,14 +491,18 @@ object AnimeArtworkRepository {
     private fun executeAniListBatchQuery(requests: List<BatchQueryRequest>): List<FetchOutcome> {
         return try {
             val varDefs = requests.indices.joinToString(", ") { "\$q$it: String" }
+            // Use Page(page: 1, perPage: 1) { media(...) } so AniList ALWAYS returns HTTP 200
+            // even when some items in the batch have zero matches (Media(...) would 404 the entire batch!).
             val fields = requests.indices.joinToString("\n") { i ->
                 """
-                m$i: Media(search: ${'$'}q$i, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
-                  id idMal siteUrl
-                  title { english romaji native }
-                  coverImage { extraLarge large }
-                  averageScore episodes status seasonYear genres
-                  description(asHtml: false)
+                m$i: Page(page: 1, perPage: 1) {
+                  media(search: ${'$'}q$i, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+                    id idMal siteUrl
+                    title { english romaji native }
+                    coverImage { large extraLarge }
+                    averageScore episodes status seasonYear genres
+                    description(asHtml: false)
+                  }
                 }
                 """.trimIndent()
             }
@@ -486,21 +521,27 @@ object AnimeArtworkRepository {
                 .url("https://graphql.anilist.co")
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .header("User-Agent", "NyaaFlow/3.0.0 (Android)")
+                .header("User-Agent", "NyaaFlow/3.1.0 (Android)")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
 
             client.newCall(req).execute().use { resp ->
-                if (resp.code == 429 || !resp.isSuccessful) {
+                if (resp.code == 429 || (resp.code >= 500)) {
                     return List(requests.size) { FetchOutcome.TransientError }
                 }
                 val body = resp.body?.string()
                     ?: return List(requests.size) { FetchOutcome.TransientError }
                 val data = JSONObject(body).optJSONObject("data")
-                    ?: return List(requests.size) { FetchOutcome.TransientError }
+                    ?: return if (resp.isSuccessful) {
+                        List(requests.size) { FetchOutcome.DefinitiveEmpty }
+                    } else {
+                        List(requests.size) { FetchOutcome.TransientError }
+                    }
 
                 requests.mapIndexed { idx, item ->
                     val media = data.optJSONObject("m$idx")
+                        ?.optJSONArray("media")
+                        ?.optJSONObject(0)
                     if (media == null) {
                         FetchOutcome.DefinitiveEmpty
                     } else {
@@ -520,17 +561,34 @@ object AnimeArtworkRepository {
         searchQuery: String?
     ): FetchOutcome {
         return try {
-            val gql = """
+            val usePageSearch = malId == null && anilistId == null && !searchQuery.isNullOrBlank()
+            val gql = if (usePageSearch) {
+                """
+                query (${'$'}search: String) {
+                  Page(page: 1, perPage: 1) {
+                    media(search: ${'$'}search, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
+                      id idMal siteUrl
+                      title { english romaji native }
+                      coverImage { large extraLarge }
+                      averageScore episodes status seasonYear genres
+                      description(asHtml: false)
+                    }
+                  }
+                }
+                """.trimIndent()
+            } else {
+                """
                 query (${'$'}search: String, ${'$'}id: Int, ${'$'}idMal: Int) {
                   Media(search: ${'$'}search, id: ${'$'}id, idMal: ${'$'}idMal, type: ANIME, sort: [SEARCH_MATCH, POPULARITY_DESC]) {
                     id idMal siteUrl
                     title { english romaji native }
-                    coverImage { extraLarge large }
+                    coverImage { large extraLarge }
                     averageScore episodes status seasonYear genres
                     description(asHtml: false)
                   }
                 }
-            """.trimIndent()
+                """.trimIndent()
+            }
 
             val vars = JSONObject().apply {
                 if (!searchQuery.isNullOrBlank()) put("search", searchQuery)
@@ -546,18 +604,20 @@ object AnimeArtworkRepository {
                 .url("https://graphql.anilist.co")
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .header("User-Agent", "NyaaFlow/3.0.0 (Android)")
+                .header("User-Agent", "NyaaFlow/3.1.0 (Android)")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
 
             client.newCall(req).execute().use { resp ->
-                if (resp.code == 404) return FetchOutcome.DefinitiveEmpty
-                if (resp.code == 429 || !resp.isSuccessful) return FetchOutcome.TransientError
-                val body = resp.body?.string() ?: return FetchOutcome.TransientError
-                val media = JSONObject(body)
-                    .optJSONObject("data")
-                    ?.optJSONObject("Media")
-                    ?: return FetchOutcome.DefinitiveEmpty
+                if (resp.code == 429 || resp.code >= 500) return FetchOutcome.TransientError
+                val body = resp.body?.string() ?: return if (resp.code == 404) FetchOutcome.DefinitiveEmpty else FetchOutcome.TransientError
+                val data = runCatching { JSONObject(body).optJSONObject("data") }.getOrNull()
+                    ?: return if (resp.code == 404) FetchOutcome.DefinitiveEmpty else FetchOutcome.TransientError
+                val media = if (usePageSearch) {
+                    data.optJSONObject("Page")?.optJSONArray("media")?.optJSONObject(0)
+                } else {
+                    data.optJSONObject("Media")
+                } ?: return FetchOutcome.DefinitiveEmpty
 
                 parseAniListMediaObject(cacheKey, searchQuery ?: "", media)
             }
@@ -572,10 +632,10 @@ object AnimeArtworkRepository {
         media: JSONObject
     ): FetchOutcome {
         val coverObj = media.optJSONObject("coverImage")
-        val posterUrl = listOfNotNull(
-            coverObj?.optString("extraLarge"),
-            coverObj?.optString("large")
-        ).firstOrNull { it.isNotBlank() }
+        val largeUrl = coverObj?.optString("large")?.takeIf { it.isNotBlank() && it != "null" }
+        val extraLargeUrl = coverObj?.optString("extraLarge")?.takeIf { it.isNotBlank() && it != "null" }
+        val posterUrl = extraLargeUrl ?: largeUrl
+        val cardPosterUrl = largeUrl ?: extraLargeUrl
 
         if (posterUrl.isNullOrBlank()) return FetchOutcome.DefinitiveEmpty
 
@@ -614,6 +674,7 @@ object AnimeArtworkRepository {
                 malId = resolvedMalId,
                 title = title,
                 posterUrl = posterUrl,
+                cardPosterUrl = cardPosterUrl,
                 score = malScore,
                 episodes = media.optInt("episodes", 0).takeIf { it > 0 },
                 status = media.optString("status").takeIf { it.isNotBlank() && it != "null" },

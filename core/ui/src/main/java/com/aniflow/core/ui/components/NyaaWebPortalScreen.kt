@@ -531,7 +531,12 @@ fun NyaaWebPortalScreen(
             }
 
             override fun onQuickStage(item: NyaaWebSelectedTorrent) {
-                val link = item.magnetUrl ?: item.torrentUrl ?: return
+                val rawLink = item.magnetUrl ?: item.torrentUrl ?: return
+                val link = if (rawLink.startsWith("magnet:", ignoreCase = true)) {
+                    rawLink
+                } else {
+                    TorrentClientBridge.resolveActiveMirrorUrl(context, rawLink)
+                }
                 onQuickStage?.invoke(item.title, link)
                 Toast.makeText(context, "Staged: ${item.title.take(36)}", Toast.LENGTH_SHORT).show()
             }
@@ -1083,7 +1088,12 @@ fun NyaaWebPortalScreen(
                                         .height(36.dp)
                                         .clickable {
                                             val items = selectedWebItems.mapNotNull { item ->
-                                                val link = item.magnetUrl ?: item.torrentUrl ?: return@mapNotNull null
+                                                val rawLink = item.magnetUrl ?: item.torrentUrl ?: return@mapNotNull null
+                                                val link = if (rawLink.startsWith("magnet:", ignoreCase = true)) {
+                                                    rawLink
+                                                } else {
+                                                    TorrentClientBridge.resolveActiveMirrorUrl(context, rawLink)
+                                                }
                                                 item.title to link
                                             }
                                             if (items.isNotEmpty()) {
@@ -1449,16 +1459,33 @@ private fun buildDomEnhancerAndObserverJs(accentHex: String, enableMultiSelect: 
 
   function bindImageZoom() {
     document.querySelectorAll('#torrent-description img, .panel-body img').forEach(function(img) {
+      var dataSrc = img.getAttribute('data-src') || img.getAttribute('data-original') || '';
+      if ((!img.getAttribute('src') || img.getAttribute('src') === '') && dataSrc) {
+        img.setAttribute('src', dataSrc);
+      }
+      img.style.maxWidth = '100%';
+      img.style.height = 'auto';
+      img.style.objectFit = 'contain';
       if (img.dataset.nfZoomBound === '1') return;
       img.dataset.nfZoomBound = '1';
-      img.addEventListener('click', function(e) {
-        var src = img.currentSrc || img.src || '';
+      var openPreview = function(e) {
+        var src = img.currentSrc || img.src || dataSrc || '';
         if (src && window.NyaaFlowBridge && window.NyaaFlowBridge.onPreviewImage) {
           e.preventDefault();
           e.stopPropagation();
           window.NyaaFlowBridge.onPreviewImage(src);
         }
-      });
+      };
+      img.addEventListener('click', openPreview);
+      var parentAnchor = img.closest ? img.closest('a') : null;
+      if (parentAnchor && parentAnchor.dataset.nfZoomAnchor !== '1') {
+        parentAnchor.dataset.nfZoomAnchor = '1';
+        parentAnchor.addEventListener('click', function(e) {
+          var href = (parentAnchor.getAttribute('href') || '').toLowerCase();
+          if (href.indexOf('magnet:') === 0 || href.indexOf('/download/') !== -1) return;
+          openPreview(e);
+        });
+      }
     });
   }
 
@@ -1489,10 +1516,23 @@ private fun buildDomEnhancerAndObserverJs(accentHex: String, enableMultiSelect: 
 
     table.querySelectorAll('tbody tr').forEach(function(row) {
       var orig = Array.prototype.slice.call(row.querySelectorAll('td:not(.nf-ms-cell)'));
+      // Semantic cell detection first (handles /user/ & mirror table variations)
+      var titleCell = orig.find(function(td) { return !!td.querySelector('a[href*="/view/"]'); });
+      var linksCellSem = orig.find(function(td) {
+        return !!td.querySelector('a[href^="magnet:"], a[href*="/download/"]');
+      });
+      var catCell = orig.find(function(td) {
+        return td !== titleCell && td !== linksCellSem && !!td.querySelector('img, a[href*="?c="], a[href*="&c="]');
+      });
+
+      if (catCell) catCell.classList.add('nf-cat-cell');
+      if (titleCell) titleCell.classList.add('nf-title-cell');
+      if (linksCellSem) linksCellSem.classList.add('nf-links-cell');
+
       if (orig.length >= 8) {
-        orig[0].classList.add('nf-cat-cell');
-        orig[1].classList.add('nf-title-cell');
-        orig[2].classList.add('nf-links-cell');
+        if (!catCell) orig[0].classList.add('nf-cat-cell');
+        if (!titleCell) orig[1].classList.add('nf-title-cell');
+        if (!linksCellSem) orig[2].classList.add('nf-links-cell');
         orig[3].classList.add('nf-size-cell');
         orig[4].classList.add('nf-date-cell');
         orig[5].classList.add('nf-seed-cell');

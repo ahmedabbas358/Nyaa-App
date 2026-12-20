@@ -91,7 +91,9 @@ class SearchRepositoryImpl(
             }
 
             // 3. Map to domain releases
-            val domainReleases = providerPage.items.map { ProviderReleaseMapper.toDomainRelease(it) }
+            val domainReleases = providerPage.items.mapNotNull {
+                runCatching { ProviderReleaseMapper.toDomainRelease(it) }.getOrNull()
+            }
 
             // 4. Persist to Room database (Section 59) — non-fatal on FK conflicts
             if (domainReleases.isNotEmpty()) {

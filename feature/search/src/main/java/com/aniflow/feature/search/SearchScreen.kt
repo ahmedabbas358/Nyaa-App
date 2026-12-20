@@ -37,9 +37,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import com.aniflow.core.ui.settings.SavedFavoriteRelease
 import com.aniflow.core.ui.settings.UserCollectionsStore
+import com.aniflow.core.ui.util.TorrentClientBridge
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -80,6 +83,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +136,7 @@ import com.aniflow.feature.search.components.SearchSuggestionsView
 @Composable
 fun SearchScreen(
     viewModel: SearchViewModel,
+    stagedReleaseIds: Set<String> = emptySet(),
     onAnimeClick: (String) -> Unit = {},
     onReleaseClick: (String) -> Unit = {},
     onOpenPortal: (String?) -> Unit = {},
@@ -141,10 +146,17 @@ fun SearchScreen(
     val context = LocalContext.current
     val brokerPrefs = remember { AppBrokerPreferences.getInstance(context) }
     val collectionsStore = remember { UserCollectionsStore.getInstance(context) }
+    val collectionsState by collectionsStore.state.collectAsState()
     val brokerSettings by brokerPrefs.state.collectAsState()
     val colors = AniFlowTheme.colors
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val bottomDockPadding = LocalBottomBarPadding.current
+
+    // IME-safe local text buffer: never fights Android composing spans on spacebar!
+    var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
+    LaunchedEffect(uiState.querySyncToken) {
+        localQuery = uiState.query
+    }
 
     LaunchedEffect(uiState.results) {
         if (uiState.results.isNotEmpty() && brokerSettings.fetchAnimeArtwork) {
@@ -196,8 +208,11 @@ fun SearchScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
-                        value = uiState.query,
-                        onValueChange = { viewModel.onEvent(SearchUiEvent.QueryChanged(it)) },
+                        value = localQuery,
+                        onValueChange = { next ->
+                            localQuery = next
+                            viewModel.onEvent(SearchUiEvent.QueryChanged(next))
+                        },
                         placeholder = {
                             Text(
                                 "Search Nyaa, anime, uploader…",
@@ -211,20 +226,23 @@ fun SearchScreen(
                         },
                         trailingIcon = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (uiState.query.trim().isNotEmpty()) {
+                                if (localQuery.trim().isNotEmpty()) {
                                     IconButton(
                                         onClick = {
                                             collectionsStore.addSavedSearch(
-                                                query = uiState.query,
+                                                query = localQuery,
                                                 categoryCode = uiState.nyaaCategoryCode,
                                                 filterMode = uiState.nyaaFilterMode
                                             )
-                                            Toast.makeText(context, "Saved search: ${uiState.query.trim()}", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Saved search: ${localQuery.trim()}", Toast.LENGTH_SHORT).show()
                                         }
                                     ) {
                                         Icon(Icons.Default.BookmarkAdd, contentDescription = "Save Search", tint = colors.primary, modifier = Modifier.size(19.dp))
                                     }
-                                    IconButton(onClick = { viewModel.onEvent(SearchUiEvent.ClearQuery) }) {
+                                    IconButton(onClick = {
+                                        localQuery = ""
+                                        viewModel.onEvent(SearchUiEvent.ClearQuery)
+                                    }) {
                                         Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textMuted)
                                     }
                                 }
@@ -334,6 +352,13 @@ fun SearchScreen(
                 }
 
                 // 2. Trust Mode + Sort + Grouping + Uploader Chips Row
+                val defaultUploaders = remember { listOf("SubsPlease", "Erai-raws", "EMBER", "Judas") }
+                val popularUploaders = remember(collectionsState.pinnedUploaders) {
+                    (collectionsState.pinnedUploaders + defaultUploaders).distinct()
+                }
+                val activeCustomUploader = uiState.selectedUploaderFilter?.takeIf {
+                    it.isNotBlank() && popularUploaders.none { pop -> pop.equals(it, ignoreCase = true) }
+                }
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
@@ -359,11 +384,7 @@ fun SearchScreen(
                         )
                     }
 
-                    // Active custom uploader chip if not in defaults
-                    val popularUploaders = listOf("SubsPlease", "Erai-raws", "EMBER", "Judas")
-                    val activeCustomUploader = uiState.selectedUploaderFilter?.takeIf {
-                        it.isNotBlank() && popularUploaders.none { pop -> pop.equals(it, ignoreCase = true) }
-                    }
+                    // Active custom uploader chip if not in defaults + Pinned Uploaders
                     if (activeCustomUploader != null) {
                         item {
                             FilterChip(
@@ -433,9 +454,10 @@ fun SearchScreen(
                         )
                     }
 
-                    // Popular uploaders
+                    // Popular & pinned uploaders
                     items(popularUploaders) { uploaderName ->
                         val isSelected = uiState.selectedUploaderFilter.equals(uploaderName, ignoreCase = true)
+                        val isPinned = collectionsState.pinnedUploaders.any { it.equals(uploaderName, ignoreCase = true) }
                         FilterChip(
                             selected = isSelected,
                             onClick = {
@@ -443,7 +465,7 @@ fun SearchScreen(
                                     SearchUiEvent.SetUploaderFilter(if (isSelected) null else uploaderName)
                                 )
                             },
-                            label = { Text(uploaderName, fontSize = 11.sp) },
+                            label = { Text(if (isPinned) "★ $uploaderName" else uploaderName, fontSize = 11.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colors.primary,
                                 selectedLabelColor = colors.onPrimary,
@@ -452,6 +474,45 @@ fun SearchScreen(
                             ),
                             shape = RoundedCornerShape(50)
                         )
+                    }
+                }
+
+                // 3. Saved Searches Quick Chips when search field is empty
+                if (localQuery.isBlank() && collectionsState.savedSearches.isNotEmpty()) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(collectionsState.savedSearches.take(8), key = { "ss_${it.id}" }) { saved ->
+                            Surface(
+                                color = colors.primarySubtle,
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.clickable {
+                                    viewModel.runSavedQuery(saved.query, saved.categoryCode, saved.filterMode)
+                                }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bookmark,
+                                        contentDescription = null,
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = saved.name,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.primary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -485,7 +546,14 @@ fun SearchScreen(
                             onSelectSuggestion = { viewModel.onEvent(SearchUiEvent.SelectSuggestion(it)) },
                             onDeleteHistoryEntry = { viewModel.onEvent(SearchUiEvent.DeleteHistoryEntry(it)) },
                             onClearAllHistory = { viewModel.onEvent(SearchUiEvent.ClearAllHistory) },
-                            onConvertToSavedSearch = { viewModel.onEvent(SearchUiEvent.ConvertToSavedSearch(it)) }
+                            onConvertToSavedSearch = { q ->
+                                collectionsStore.addSavedSearch(
+                                    query = q,
+                                    categoryCode = uiState.nyaaCategoryCode,
+                                    filterMode = uiState.nyaaFilterMode
+                                )
+                                Toast.makeText(context, "Saved search: $q", Toast.LENGTH_SHORT).show()
+                            }
                         )
                     }
                     (uiState.status is SearchStatus.SearchingLocal || uiState.status is SearchStatus.SearchingProvider) && uiState.results.isEmpty() -> {
@@ -619,6 +687,12 @@ fun SearchScreen(
                                 itemsIndexed(uniqueResults, key = { idx, item -> "list_${idx}_${item.id}" }) { _, item ->
                                     val isBatchSelected = uiState.selectedBatchIds.contains(item.id)
                                     val isCompareSelected = uiState.selectedForCompareIds.contains(item.id)
+                                    val isItemStaged = item is SearchResultItem.ReleaseResult && (
+                                        stagedReleaseIds.contains(item.id) ||
+                                            stagedReleaseIds.contains(item.title.trim().lowercase())
+                                        )
+                                    val isItemFav = item is SearchResultItem.ReleaseResult &&
+                                        collectionsState.favoriteReleases.any { it.releaseId == item.id }
                                     SearchResultRow(
                                         item = item,
                                         isSelectedForCompare = isCompareSelected,
@@ -633,6 +707,27 @@ fun SearchScreen(
                                         onQuickRelay = { rel -> directRelayRelease = rel },
                                         onQuickStage = { rel ->
                                             viewModel.onEvent(SearchUiEvent.BatchQueueDownloads(listOf(rel)))
+                                        },
+                                        isStaged = isItemStaged,
+                                        isFavorite = isItemFav,
+                                        onToggleFavorite = { rel ->
+                                            val added = collectionsStore.toggleFavoriteRelease(
+                                                SavedFavoriteRelease(
+                                                    releaseId = rel.id,
+                                                    title = rel.title,
+                                                    animeTitle = rel.animeTitle?.takeIf { it.isNotBlank() } ?: rel.title,
+                                                    uploader = rel.uploader,
+                                                    resolution = rel.resolution,
+                                                    sizeFormatted = rel.sizeFormatted,
+                                                    magnetUrl = rel.magnetUri,
+                                                    torrentUrl = TorrentClientBridge.resolveTorrentUrlOrNull(context, rel.torrentUrl)
+                                                )
+                                            )
+                                            Toast.makeText(
+                                                context,
+                                                if (added) "Added to Favorites" else "Removed from Favorites",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         },
                                         compactMode = brokerSettings.feedDisplayMode == FeedDisplayMode.CompactList,
                                         onClick = {
@@ -783,7 +878,7 @@ fun SearchScreen(
                 val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val fallback = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
                     ?.let { "$activeBaseMirror/download/$it.torrent" }
-                val url = rel.torrentUrl?.takeIf { it.isNotBlank() } ?: fallback ?: return@mapNotNull null
+                val url = TorrentClientBridge.resolveTorrentUrlOrNull(context, rel.torrentUrl) ?: fallback ?: return@mapNotNull null
                 rel.title to url
             }
             if (dispatchItems.isNotEmpty()) {
@@ -803,15 +898,13 @@ fun SearchScreen(
             val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
             val fallbackTorrent = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
                 ?.let { "$activeBaseMirror/download/$it.torrent" }
-            val primaryUri = rel.magnetUri?.takeIf { it.isNotBlank() }
-                ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
-                ?: fallbackTorrent
-            val torrentFallback = rel.torrentUrl?.takeIf { it.isNotBlank() } ?: fallbackTorrent
+            val resolvedTorrent = TorrentClientBridge.resolveTorrentUrlOrNull(context, rel.torrentUrl) ?: fallbackTorrent
+            val primaryUri = rel.magnetUri?.takeIf { it.isNotBlank() } ?: resolvedTorrent
             if (primaryUri != null) {
                 TorrentClientDispatchModal(
                     batchTitle = rel.title,
                     items = listOf(rel.title to primaryUri),
-                    torrentFallbackItems = torrentFallback?.let { listOf(rel.title to it) } ?: emptyList(),
+                    torrentFallbackItems = resolvedTorrent?.let { listOf(rel.title to it) } ?: emptyList(),
                     onDismiss = { directRelayRelease = null }
                 )
             } else {

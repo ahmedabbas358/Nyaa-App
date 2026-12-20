@@ -176,6 +176,22 @@ object TorrentClientBridge {
     fun resolveActiveMirrorUrl(context: Context, rawUrlOrId: String): String =
         resolveAgainstActiveMirror(context, rawUrlOrId)
 
+    /**
+     * Resolves any HTTP(S) torrent URL, relative `/download/...` path, or numeric Nyaa ID
+     * to a full URL against the active mirror. Returns `null` for magnets or blank strings.
+     */
+    fun resolveTorrentUrlOrNull(context: Context, rawUrl: String?): String? {
+        val trimmed = rawUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (trimmed.startsWith("magnet:", ignoreCase = true)) return null
+        return when {
+            trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("/") -> resolveAgainstActiveMirror(context, trimmed)
+            trimmed.all(Char::isDigit) -> resolveAgainstActiveMirror(context, "/download/$trimmed.torrent")
+            else -> null
+        }
+    }
+
     private fun postToast(context: Context, message: String, duration: Int = Toast.LENGTH_SHORT) {
         mainHandler.post {
             Toast.makeText(context.applicationContext, message, duration).show()
@@ -380,15 +396,25 @@ object TorrentClientBridge {
 
         val uri = Uri.parse(resolvedUri)
         if (!targetPackage.isNullOrBlank()) {
-            if (!canPackageHandleMagnet(context, targetPackage)) {
-                return false
+            if (canPackageHandleMagnet(context, targetPackage)) {
+                val explicitIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    setPackage(targetPackage)
+                }
+                if (launchIntentSafely(context, explicitIntent)) {
+                    return true
+                }
             }
-            val explicitIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            // Fallback for downloaders that accept links via ACTION_SEND (text/plain) rather than magnet: VIEW
+            val sendFallback = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, resolvedUri)
+                if (!title.isNullOrBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
                 setPackage(targetPackage)
             }
-            if (launchIntentSafely(context, explicitIntent)) {
+            if (launchIntentSafely(context, sendFallback)) {
                 return true
             }
+            return false
         }
 
         val viewIntent = Intent(Intent.ACTION_VIEW, uri)
@@ -844,11 +870,12 @@ object TorrentClientBridge {
             listOf("application/x-bittorrent")
         }
         for (mime in mimeCandidates) {
+            val clip = ClipData.newUri(context.contentResolver, "Torrents", uriList.first()).apply {
+                uriList.drop(1).forEach { addItem(ClipData.Item(it)) }
+            }
             val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = mime
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, uriList)
-                val clip = ClipData.newUri(context.contentResolver, "Torrents", uriList.first())
-                uriList.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
                 clipData = clip
                 if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
                 flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
@@ -860,6 +887,7 @@ object TorrentClientBridge {
                 val chooser = excludeSelfFromChooser(
                     context,
                     Intent.createChooser(intent, "Send ${uriList.size} Torrents").apply {
+                        clipData = clip
                         flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                     }
                 )
@@ -868,6 +896,57 @@ object TorrentClientBridge {
             if (launched) return true
         }
         return false
+    }
+
+    /**
+     * Copies clean newline-separated enriched links AND sends them directly via `ACTION_SEND` (text/plain)
+     * or falls back to launching the target app so clipboard grabbers (`1DM+`, `ADM`, `FDM`, `PikPak`, `Thunder`,
+     * or Any App via System Picker) receive the entire batch cleanly in 1 tap.
+     */
+    fun sendMultiLinksTextToApp(
+        context: Context,
+        items: List<RelayDispatchItem>,
+        targetPackage: String?,
+        batchTitle: String
+    ): Boolean {
+        if (items.isEmpty()) return false
+        val cleanLinks = items.mapNotNull { item ->
+            val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
+            if (mag != null) {
+                MagnetBuilder.enrichMagnet(mag, item.title)
+            } else {
+                item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
+            }
+        }
+        if (cleanLinks.isEmpty()) return false
+        val payload = cleanLinks.joinToString("\n")
+        copyToClipboard(
+            context = context,
+            text = payload,
+            label = "NyaaFlow Batch Links (${cleanLinks.size})",
+            toastMessage = "Copied ${cleanLinks.size} links"
+        )
+
+        val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, batchTitle)
+            putExtra(Intent.EXTRA_TEXT, payload)
+        }
+
+        if (!targetPackage.isNullOrBlank()) {
+            textOnlyIntent.setPackage(targetPackage)
+            if (launchIntentSafely(context, textOnlyIntent)) {
+                return true
+            }
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(targetPackage)
+            return launchIntent != null && launchIntentSafely(context, launchIntent)
+        } else {
+            val chooser = excludeSelfFromChooser(
+                context,
+                Intent.createChooser(textOnlyIntent, "Send ${cleanLinks.size} Links")
+            )
+            return launchIntentSafely(context, chooser)
+        }
     }
 
     /**

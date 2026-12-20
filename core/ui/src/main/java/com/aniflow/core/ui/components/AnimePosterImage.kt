@@ -90,6 +90,7 @@ fun AnimePosterImage(
     cornerRadius: Dp = 14.dp,
     showScoreBadge: Boolean = true,
     allowTapToZoom: Boolean = false,
+    highRes: Boolean = false,
     onMetadataLoaded: ((AnimeArtworkMetadata) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -164,7 +165,12 @@ fun AnimePosterImage(
         listOf(pair.first, pair.second)
     }
 
-    val posterUrl = metadata?.posterUrl
+    val fullPosterUrl = metadata?.posterUrl
+    val displayPosterUrl = if (highRes) {
+        fullPosterUrl ?: metadata?.cardPosterUrl
+    } else {
+        metadata?.cardPosterUrl ?: fullPosterUrl
+    }
     val score = metadata?.score
 
     Surface(
@@ -174,7 +180,7 @@ fun AnimePosterImage(
         modifier = modifier
             .clip(shape)
             .then(
-                if (allowTapToZoom && !posterUrl.isNullOrBlank()) {
+                if (allowTapToZoom && !displayPosterUrl.isNullOrBlank()) {
                     Modifier.clickable { showZoomDialog = true }
                 } else {
                     Modifier
@@ -222,11 +228,11 @@ fun AnimePosterImage(
                 }
             }
 
-            if (!posterUrl.isNullOrBlank()) {
+            if (!displayPosterUrl.isNullOrBlank()) {
                 SubcomposeAsyncImage(
                     model = ImageRequest.Builder(context)
-                        .data(posterUrl)
-                        .size(320, 480)
+                        .data(displayPosterUrl)
+                        .size(if (highRes) 600 else 320, if (highRes) 900 else 480)
                         .crossfade(160)
                         .scale(if (isLandscapeAsset) Scale.FIT else Scale.FILL)
                         .build(),
@@ -282,7 +288,8 @@ fun AnimePosterImage(
         }
     }
 
-    if (showZoomDialog && !posterUrl.isNullOrBlank()) {
+    val zoomUrl = fullPosterUrl ?: displayPosterUrl
+    if (showZoomDialog && !zoomUrl.isNullOrBlank()) {
         val subtitle = listOfNotNull(
             score?.let { "★ %.1f".format(Locale.US, it) },
             metadata?.episodes?.let { "$it episodes" },
@@ -291,7 +298,7 @@ fun AnimePosterImage(
         ).joinToString(" • ").ifBlank { null }
 
         ImageZoomLightboxDialog(
-            imageUrl = posterUrl,
+            imageUrl = zoomUrl,
             title = metadata?.title?.ifBlank { rawTitle } ?: rawTitle,
             subtitle = subtitle,
             onDismiss = { showZoomDialog = false }

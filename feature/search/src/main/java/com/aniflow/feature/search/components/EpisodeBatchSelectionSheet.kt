@@ -66,29 +66,15 @@ import androidx.compose.ui.platform.LocalContext
 import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
 import com.aniflow.core.ui.theme.AniFlowTheme
+import com.aniflow.core.ui.util.AnimeArtworkMetadata
 import com.aniflow.core.ui.util.TorrentClientBridge
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aniflow.core.ui.theme.AccentCyan
-import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppSemanticColors
-import com.aniflow.core.ui.theme.AppShapes
-import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.SoftLavender
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.domain.search.model.SearchResultItem
 
 /**
@@ -181,6 +167,7 @@ fun EpisodeBatchSelectionSheet(
     var showClientDispatchModal by remember { mutableStateOf(false) }
     var rangeStartText by remember { mutableStateOf("1") }
     var rangeEndText by remember { mutableStateOf("12") }
+    var malMetadata by remember(groupedAnime.title) { mutableStateOf<AnimeArtworkMetadata?>(null) }
 
     val sortedReleases = remember(filteredReleases, isAscending) {
         filteredReleases.sortedWith(
@@ -229,10 +216,12 @@ fun EpisodeBatchSelectionSheet(
                     AnimePosterImage(
                         rawTitle = groupedAnime.title,
                         cornerRadius = 10.dp,
-                        showScoreBadge = false,
+                        showScoreBadge = true,
+                        allowTapToZoom = true,
+                        onMetadataLoaded = { malMetadata = it },
                         modifier = Modifier
-                            .width(42.dp)
-                            .height(58.dp)
+                            .width(50.dp)
+                            .height(70.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -268,6 +257,52 @@ fun EpisodeBatchSelectionSheet(
 
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted)
+                }
+            }
+
+            // Compact MAL / AniList Rating, Episodes, Genres & Synopsis Strip
+            malMetadata?.let { mal ->
+                val facts = listOfNotNull(
+                    mal.score?.let { "★ %.1f".format(java.util.Locale.US, it) },
+                    mal.episodes?.let { "$it ep" },
+                    mal.year?.toString(),
+                    mal.genres.take(2).joinToString(" • ").takeIf { it.isNotBlank() }
+                ).joinToString("  •  ")
+                if (facts.isNotBlank() || !mal.synopsis.isNullOrBlank()) {
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        ) {
+                            if (facts.isNotBlank()) {
+                                Text(
+                                    text = facts,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            mal.synopsis?.takeIf { it.isNotBlank() }?.let { syn ->
+                                Text(
+                                    text = syn,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 14.sp,
+                                    color = colors.textSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

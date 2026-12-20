@@ -120,15 +120,17 @@ fun TorrentClientDispatchModal(
         TorrentClientBridge.getInstalledTorrentClients(context)
     }
 
-    val relayItems = remember(items, torrentFallbackItems) {
+    val relayItems = remember(items, torrentFallbackItems, context) {
         val fallbackMap = torrentFallbackItems.toMap()
         items.map { (title, uri) ->
             val clean = uri.trim()
             val isMagnet = clean.startsWith("magnet:?", ignoreCase = true)
+            val rawTorrent = fallbackMap[title] ?: if (!isMagnet) clean else null
+            val resolvedTorrent = TorrentClientBridge.resolveTorrentUrlOrNull(context, rawTorrent)
             RelayDispatchItem(
                 title = title,
                 magnetUrl = if (isMagnet) clean else null,
-                torrentUrl = fallbackMap[title] ?: if (!isMagnet) clean else null
+                torrentUrl = resolvedTorrent
             )
         }
     }
@@ -149,6 +151,7 @@ fun TorrentClientDispatchModal(
     val relayedIndices = remember(items) { mutableStateListOf<Int>() }
     var autoRelayActive by remember(items) { mutableStateOf(false) }
     var autoNextOnReturn by remember { mutableStateOf(true) }
+    var waitingForExternalReturn by remember(items) { mutableStateOf(false) }
     var autoAdvanceWaiting by remember { mutableStateOf(false) }
     var autoAdvanceJob by remember { mutableStateOf<Job?>(null) }
     var selectedBatchTab by remember { mutableIntStateOf(0) } // 0 = Direct Relay (Auto), 1 = All-at-Once Batch
@@ -164,6 +167,15 @@ fun TorrentClientDispatchModal(
     val hasQbit = brokerSettings.qbittorrentUrl.isNotBlank()
     val effectiveTargetPackage = selectedAppPackage.takeIf { it != SYSTEM_PICKER_PACKAGE }
     val selectedApp = installedApps.find { it.packageName == effectiveTargetPackage }
+
+    // Smart default tab: clipboard batch downloaders (1DM+, ADM, FDM, PikPak) open straight on Tab 1
+    LaunchedEffect(selectedAppPackage, relayItems.size) {
+        if (relayItems.size > 1 && selectedApp?.isClipboardBatchDownloader == true) {
+            selectedBatchTab = 1
+        } else if (relayItems.size > 1 && selectedApp?.isClipboardBatchDownloader == false && selectedBatchTab == 1) {
+            selectedBatchTab = 0
+        }
+    }
 
     val ensureBatchPrepared: suspend () -> PreparedTorrentBatch = {
         preparedBatch ?: TorrentClientBridge.prepareAllTorrentsForBatch(
@@ -203,6 +215,9 @@ fun TorrentClientDispatchModal(
 
             // 1. Instant 0ms local cached .torrent file launch if supported
             if (cachedFile != null && cachedFile.exists() && (app == null || app.handlesTorrentFile)) {
+                if (relayItems.size > 1 && autoRelayActive && autoNextOnReturn) {
+                    waitingForExternalReturn = true
+                }
                 val ok = TorrentClientBridge.openTorrentFileInExternalApp(context, cachedFile, pkg)
                 if (ok) {
                     if (!relayedIndices.contains(idx)) relayedIndices.add(idx)
@@ -212,14 +227,20 @@ fun TorrentClientDispatchModal(
                         onDismiss()
                     } else if (relayedIndices.size >= relayItems.size) {
                         autoRelayActive = false
+                        waitingForExternalReturn = false
                         onRelayed(app?.displayName ?: "External App", relayItems.size)
                     }
                     return@dispatch true
+                } else {
+                    waitingForExternalReturn = false
                 }
             }
 
             // 2. Instant magnet handoff if available & supported
             if (!effectiveMagnet.isNullOrBlank() && magnetAllowed) {
+                if (relayItems.size > 1 && autoRelayActive && autoNextOnReturn) {
+                    waitingForExternalReturn = true
+                }
                 val ok = TorrentClientBridge.openMagnetInApp(context, effectiveMagnet, pkg, item.title)
                 if (ok) {
                     if (!relayedIndices.contains(idx)) relayedIndices.add(idx)
@@ -229,9 +250,12 @@ fun TorrentClientDispatchModal(
                         onDismiss()
                     } else if (relayedIndices.size >= relayItems.size) {
                         autoRelayActive = false
+                        waitingForExternalReturn = false
                         onRelayed(app?.displayName ?: "External App", relayItems.size)
                     }
                     return@dispatch true
+                } else {
+                    waitingForExternalReturn = false
                 }
             }
 
@@ -242,6 +266,9 @@ fun TorrentClientDispatchModal(
                 progressRatio = 0.35f
                 statusBanner = "Fetching & verifying .torrent: ${item.title}…"
                 scope.launch {
+                    if (relayItems.size > 1 && autoRelayActive && autoNextOnReturn) {
+                        waitingForExternalReturn = true
+                    }
                     val (ok, msg) = TorrentClientBridge.fetchVerifyAndOpenTorrent(
                         context = context,
                         torrentUrl = tUrl,
@@ -258,8 +285,11 @@ fun TorrentClientDispatchModal(
                             onDismiss()
                         } else if (relayedIndices.size >= relayItems.size) {
                             autoRelayActive = false
+                            waitingForExternalReturn = false
                             onRelayed(app?.displayName ?: "External App", relayItems.size)
                         }
+                    } else {
+                        waitingForExternalReturn = false
                     }
                 }
                 return@dispatch true
@@ -284,10 +314,11 @@ fun TorrentClientDispatchModal(
             launched
         }
 
-    // Auto-Next on Return foreground relay (100% immune to Android 10–16 BAL silent drops!)
+    // Auto-Next on Return foreground relay (guarded by waitingForExternalReturn so dialogs never double-fire!)
     DisposableEffect(lifecycleOwner, autoRelayActive, autoNextOnReturn) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && autoRelayActive && autoNextOnReturn) {
+            if (event == Lifecycle.Event.ON_RESUME && autoRelayActive && autoNextOnReturn && waitingForExternalReturn) {
+                waitingForExternalReturn = false
                 val nextIdx = relayItems.indices.firstOrNull { !relayedIndices.contains(it) }
                 if (nextIdx == null) {
                     autoRelayActive = false
@@ -296,9 +327,9 @@ fun TorrentClientDispatchModal(
                 } else {
                     autoAdvanceJob?.cancel()
                     autoAdvanceWaiting = true
-                    statusBanner = "Returning to queue — sending #${nextIdx + 1}/${relayItems.size} shortly…"
+                    statusBanner = "Returned — sending #${nextIdx + 1}/${relayItems.size} in 0.6s…"
                     autoAdvanceJob = scope.launch {
-                        delay(700L)
+                        delay(650L)
                         autoAdvanceWaiting = false
                         if (autoRelayActive && autoNextOnReturn && !relayedIndices.contains(nextIdx)) {
                             dispatchOneItem(nextIdx, relayItems[nextIdx], false)
@@ -539,7 +570,8 @@ fun TorrentClientDispatchModal(
             Spacer(Modifier.height(12.dp))
 
             val nextPendingIdx = relayItems.indices.firstOrNull { !relayedIndices.contains(it) } ?: 0
-            val supportsMultiTorrent = relayItems.size > 1 && hasHttpTorrents && selectedApp?.handlesMultiTorrent == true
+            val supportsMultiTorrent = relayItems.size > 1 && hasHttpTorrents &&
+                (selectedApp?.handlesMultiTorrent == true || selectedAppPackage == SYSTEM_PICKER_PACKAGE)
 
             // Crisp 2-Tab Mode Switcher for Multi-Item Batches (Direct Auto-Relay vs All-at-Once Batch)
             if (relayItems.size > 1) {
@@ -668,20 +700,39 @@ fun TorrentClientDispatchModal(
                                 }
                             }
                             if (autoAdvanceWaiting) {
-                                OutlinedButton(
-                                    onClick = {
-                                        autoAdvanceJob?.cancel()
-                                        autoRelayActive = false
-                                        autoAdvanceWaiting = false
-                                        statusBanner = "Auto-relay paused at ${relayedIndices.size}/${relayItems.size}"
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier.height(30.dp)
-                                ) {
-                                    Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text("Pause", fontSize = 10.5.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            autoAdvanceJob?.cancel()
+                                            autoAdvanceWaiting = false
+                                            val skipIdx = relayItems.indices.firstOrNull { !relayedIndices.contains(it) }
+                                            if (skipIdx != null) {
+                                                relayedIndices.add(skipIdx)
+                                                statusBanner = "Skipped #${skipIdx + 1}"
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("Skip", fontSize = 10.5.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            autoAdvanceJob?.cancel()
+                                            autoRelayActive = false
+                                            autoAdvanceWaiting = false
+                                            waitingForExternalReturn = false
+                                            statusBanner = "Auto-relay paused at ${relayedIndices.size}/${relayItems.size}"
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text("Pause", fontSize = 10.5.sp)
+                                    }
                                 }
                             } else {
                                 Switch(
@@ -754,7 +805,7 @@ fun TorrentClientDispatchModal(
                                 val enriched = relayItems.map { item ->
                                     item.copy(magnetUrl = item.magnetUrl ?: batch?.synthesizedMagnetsByTitle?.get(item.title))
                                 }
-                                val launched = TorrentClientBridge.copyLinksAndOpenApp(
+                                val launched = TorrentClientBridge.sendMultiLinksTextToApp(
                                     context = context,
                                     items = enriched,
                                     targetPackage = effectiveTargetPackage,
@@ -763,7 +814,7 @@ fun TorrentClientDispatchModal(
                                 isWorking = false
                                 progressRatio = 1f
                                 statusBanner = if (launched) {
-                                    "Copied ${enriched.size} links — tap + / Paste inside ${selectedApp?.displayName ?: "your app"}"
+                                    "Sent & copied ${enriched.size} links to ${selectedApp?.displayName ?: "chosen app"}"
                                 } else {
                                     "Copied ${enriched.size} links to clipboard"
                                 }

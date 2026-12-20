@@ -58,5 +58,6 @@ data class SearchUiState(
     val sortBy: String = "Date",
     val currentPage: Int = 1,
     val hasNextPage: Boolean = false,
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    val querySyncToken: Long = 0L
 )

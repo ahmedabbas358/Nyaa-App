@@ -62,6 +62,7 @@ import com.aniflow.core.ui.components.AniSettingRow
 import com.aniflow.core.ui.components.BentoPastelCard
 import com.aniflow.core.ui.components.DeveloperAvatarImage
 import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.settings.UserCollectionsStore
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -108,6 +109,8 @@ fun MoreScreen(
     val context = LocalContext.current
     val prefs = remember { AppBrokerPreferences.getInstance(context) }
     val brokerSettings by prefs.state.collectAsState()
+    val collectionsStore = remember { UserCollectionsStore.getInstance(context) }
+    val collectionsState by collectionsStore.state.collectAsState()
     val colors = AniFlowTheme.colors
     val installedClientsCount = remember { TorrentClientBridge.getInstalledTorrentClients(context).size }
     val activeMirrorHost = remember(brokerSettings.nyaaMirrorUrl) {
@@ -219,12 +222,12 @@ fun MoreScreen(
                 }
             }
 
-            // Group 1: Discovery & Relay
+            // Group 1: Library & Relay
             item {
                 Column {
                     AniSectionHeader(
-                        title = "Discovery & Relay",
-                        subtitle = "External download routing, saved queries, and bookmarks"
+                        title = "Library & Relay",
+                        subtitle = "Favorites, pinned uploaders, saved queries, and export routing"
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
@@ -235,88 +238,48 @@ fun MoreScreen(
                         Column {
                             AniSettingRow(
                                 title = "Relay Hub",
-                                description = "Inspect staged links, .torrents, and Aria2/qBittorrent dispatches",
+                                description = "Staged links, verified .torrents, and Aria2/qBittorrent dispatch",
+                                currentValue = "$installedClientsCount app${if (installedClientsCount == 1) "" else "s"}",
                                 icon = Icons.Default.Launch,
                                 onClick = onNavigateToRelay
                             )
                             AniSettingRow(
-                                title = "Favorites",
-                                description = "Bookmarked anime, release groups, and uploaders",
+                                title = "Favorites & Uploaders",
+                                description = "Bookmarked releases and pinned sub groups",
+                                currentValue = "${collectionsState.favoriteReleases.size} • ${collectionsState.pinnedUploaders.size}",
                                 icon = Icons.Default.Favorite,
                                 onClick = onNavigateToFavorites
                             )
                             AniSettingRow(
                                 title = "Saved Searches",
-                                description = "Monitored Nyaa queries and quick filters",
+                                description = "Re-run monitored Nyaa queries & trust filters in 1 tap",
+                                currentValue = "${collectionsState.savedSearches.size}",
                                 icon = Icons.Default.BookmarkBorder,
                                 onClick = onNavigateToSavedSearches
                             )
                             AniSettingRow(
-                                title = "Notifications",
-                                description = "Release drop and sync alerts",
-                                icon = Icons.Default.Notifications,
-                                onClick = onNavigateToNotifications
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Group 2: Automation & Preferences
-            item {
-                Column {
-                    AniSectionHeader(
-                        title = "Automation & Profiles",
-                        subtitle = "Release scoring rules, quality profiles, and activity"
-                    )
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = colors.surface),
-                        shape = AppShapes.medium,
-                        border = BorderStroke(1.dp, colors.border),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column {
-                            AniSettingRow(
-                                title = "Quality Profiles",
-                                description = "Resolution, codec, and audio preference sets",
-                                icon = Icons.Default.Tune,
-                                onClick = onNavigateToProfiles
-                            )
-                            AniSettingRow(
-                                title = "Automation Dashboard",
-                                description = "Live sync intervals and safety limits",
-                                icon = Icons.Default.AutoMode,
-                                onClick = onNavigateToAutomation
-                            )
-                            AniSettingRow(
-                                title = "Automation Rules",
-                                description = "Conditional triggers for staging Nyaa releases",
-                                icon = Icons.Default.Rule,
-                                onClick = onNavigateToRules
-                            )
-                            AniSettingRow(
-                                title = "Activity History",
-                                description = "Search and relay execution logs",
-                                icon = Icons.Default.History,
-                                onClick = onNavigateToHistory
-                            )
-                            AniSettingRow(
-                                title = "Torrent Export Folders",
-                                description = "Output directories for verified .torrent and .txt exports",
+                                title = "Export Folders & Storage",
+                                description = "Locations for .torrent, .txt, and .zip batch packs",
                                 icon = Icons.Default.Storage,
                                 onClick = onNavigateToStorage
                             )
+                            AniSettingRow(
+                                title = "Activity History",
+                                description = "Recent search and relay execution logs",
+                                icon = Icons.Default.History,
+                                onClick = onNavigateToHistory
+                            )
                         }
                     }
                 }
             }
 
-            // Group 3: System & Support
+            // Group 2: Appearance, Servers & System
             item {
                 Column {
                     AniSectionHeader(
-                        title = "System & Support",
-                        subtitle = "Servers, mirror settings, diagnostics, and build details"
+                        title = "Appearance, Servers & System",
+                        subtitle = "Themes, remote servers, mirror health, and updates"
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
@@ -327,13 +290,25 @@ fun MoreScreen(
                         Column {
                             AniSettingRow(
                                 title = "Theme Studio & Servers",
-                                description = "Daylight mode, 5 accents, Aria2 RPC & qBittorrent",
+                                description = "Daylight/Obsidian, 5 accents, Aria2 RPC & qBittorrent",
                                 icon = Icons.Default.Settings,
                                 onClick = onNavigateToSettings
                             )
                             AniSettingRow(
+                                title = "Automation Dashboard",
+                                description = "Live sync intervals, safety limits, and alert triggers",
+                                icon = Icons.Default.AutoMode,
+                                onClick = onNavigateToAutomation
+                            )
+                            AniSettingRow(
+                                title = "Quality Profiles",
+                                description = "Preferred resolution, codec, and audio defaults",
+                                icon = Icons.Default.Tune,
+                                onClick = onNavigateToProfiles
+                            )
+                            AniSettingRow(
                                 title = "System Diagnostics",
-                                description = "Provider health checks across mirrors and network",
+                                description = "Mirror latency checks and network health",
                                 icon = Icons.Default.Healing,
                                 onClick = onNavigateToDiagnostics
                             )

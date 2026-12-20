@@ -150,11 +150,13 @@ class NyaaProvider(
             healthChecker.recordSuccess(latency, response.statusCode)
 
             val pageDto = searchParser.parse(response.body, request.page)
-            val domainReleases = pageDto.releases.map { dto ->
-                val enriched = if (!uploader.isNullOrBlank() && dto.uploaderName.isNullOrBlank()) {
-                    dto.copy(uploaderName = uploader)
-                } else dto
-                mapper.toProviderRelease(enriched)
+            val domainReleases = pageDto.releases.mapNotNull { dto ->
+                runCatching {
+                    val enriched = if (!uploader.isNullOrBlank() && dto.uploaderName.isNullOrBlank()) {
+                        dto.copy(uploaderName = uploader)
+                    } else dto
+                    mapper.toProviderRelease(enriched)
+                }.getOrNull()
             }
 
             AniFlowResult.Success(
@@ -186,11 +188,13 @@ class NyaaProvider(
                 fetchWithMirrorFailover(rssUrl)
             }
             val pageDto = rssParser.parse(response.body)
-            val releases = pageDto.releases.map { dto ->
-                val enriched = if (!uploader.isNullOrBlank() && dto.uploaderName.isNullOrBlank()) {
-                    dto.copy(uploaderName = uploader)
-                } else dto
-                mapper.toProviderRelease(enriched)
+            val releases = pageDto.releases.mapNotNull { dto ->
+                runCatching {
+                    val enriched = if (!uploader.isNullOrBlank() && dto.uploaderName.isNullOrBlank()) {
+                        dto.copy(uploaderName = uploader)
+                    } else dto
+                    mapper.toProviderRelease(enriched)
+                }.getOrNull()
             }
             circuitBreaker.recordSuccess()
             healthChecker.recordSuccess(System.currentTimeMillis() - startTime, response.statusCode)

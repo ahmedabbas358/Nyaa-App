@@ -31,11 +31,14 @@ import com.aniflow.domain.valueobject.SearchSorting
 import com.aniflow.domain.valueobject.SortDirection
 import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.feature.search.components.AdvancedFilterSelection
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.util.UUID
@@ -65,12 +68,18 @@ class SearchViewModel(
     private var rawResults: List<SearchResultItem> = emptyList()
     private var lastExecutedQuery: String = ""
 
+    private val safeExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        _uiState.update {
+            it.copy(status = SearchStatus.Failed(throwable.message ?: "Search error"))
+        }
+    }
+
     init {
         // Observe real persisted search history
         if (historyManager != null) {
-            viewModelScope.launch {
+            viewModelScope.launch(safeExceptionHandler) {
                 historyManager.observeHistory().collect { historyList ->
-                    _uiState.value = _uiState.value.copy(history = historyList)
+                    _uiState.update { it.copy(history = historyList) }
                 }
             }
         }
@@ -87,88 +96,102 @@ class SearchViewModel(
             SearchUiEvent.Refresh -> executeSearch(page = 1)
             SearchUiEvent.Retry -> executeSearch(page = _uiState.value.currentPage)
             is SearchUiEvent.ApplyFilters -> onApplyFilters(event.filters)
-            is SearchUiEvent.SetFilterSheetVisible -> _uiState.value = _uiState.value.copy(showFilterSheet = event.visible)
+            is SearchUiEvent.SetFilterSheetVisible -> _uiState.update { it.copy(showFilterSheet = event.visible) }
             is SearchUiEvent.ToggleCompareSelection -> onToggleCompare(event.releaseId)
-            SearchUiEvent.ClearCompareSelection -> _uiState.value = _uiState.value.copy(selectedForCompareIds = emptySet(), comparisonResult = null)
+            SearchUiEvent.ClearCompareSelection -> _uiState.update { it.copy(selectedForCompareIds = emptySet(), comparisonResult = null) }
             SearchUiEvent.OpenCompareSheet -> onOpenCompareSheet()
-            SearchUiEvent.CloseCompareSheet -> _uiState.value = _uiState.value.copy(showCompareSheet = false)
+            SearchUiEvent.CloseCompareSheet -> _uiState.update { it.copy(showCompareSheet = false) }
             is SearchUiEvent.DeleteHistoryEntry -> onDeleteHistory(event.id)
             SearchUiEvent.ClearAllHistory -> onClearAllHistory()
             is SearchUiEvent.SaveAsPreset -> { /* Saved to presets */ }
-            is SearchUiEvent.ConvertToSavedSearch -> { /* Converts query to SavedSearch */ }
+            is SearchUiEvent.ConvertToSavedSearch -> { /* Handled in SearchScreen with UserCollectionsStore */ }
             SearchUiEvent.LoadMore -> onLoadMore()
             is SearchUiEvent.SelectSuggestion -> {
-                _uiState.value = _uiState.value.copy(query = event.text)
+                _uiState.update { it.copy(query = event.text, querySyncToken = it.querySyncToken + 1L) }
                 executeSearch(page = 1)
             }
             SearchUiEvent.ToggleGroupedView -> {
-                val newGrouped = !_uiState.value.isGroupedView
-                _uiState.value = _uiState.value.copy(
-                    isGroupedView = newGrouped,
-                    results = applyGroupingAndFilters(rawResults, isGrouped = newGrouped)
-                )
+                _uiState.update { state ->
+                    val newGrouped = !state.isGroupedView
+                    state.copy(
+                        isGroupedView = newGrouped,
+                        results = applyGroupingAndFilters(rawResults, isGrouped = newGrouped)
+                    )
+                }
             }
             is SearchUiEvent.OpenBatchSelectionSheet -> {
-                _uiState.value = _uiState.value.copy(
-                    selectedGroupForBatch = event.groupedAnime,
-                    showBatchSelectionSheet = true
-                )
+                _uiState.update {
+                    it.copy(
+                        selectedGroupForBatch = event.groupedAnime,
+                        showBatchSelectionSheet = true
+                    )
+                }
             }
             SearchUiEvent.CloseBatchSelectionSheet -> {
-                _uiState.value = _uiState.value.copy(
-                    showBatchSelectionSheet = false,
-                    selectedGroupForBatch = null
-                )
+                _uiState.update {
+                    it.copy(
+                        showBatchSelectionSheet = false,
+                        selectedGroupForBatch = null
+                    )
+                }
             }
             is SearchUiEvent.SetUploaderFilter -> {
-                _uiState.value = _uiState.value.copy(selectedUploaderFilter = event.uploader)
+                _uiState.update { it.copy(selectedUploaderFilter = event.uploader) }
                 executeSearch(page = 1)
             }
             is SearchUiEvent.SetNyaaCategory -> {
                 val forceUngrouped = !event.categoryCode.startsWith("1_") && event.categoryCode != "0_0"
-                _uiState.value = _uiState.value.copy(
-                    nyaaCategoryCode = event.categoryCode,
-                    isGroupedView = if (forceUngrouped) false else _uiState.value.isGroupedView
-                )
+                _uiState.update {
+                    it.copy(
+                        nyaaCategoryCode = event.categoryCode,
+                        isGroupedView = if (forceUngrouped) false else it.isGroupedView
+                    )
+                }
                 executeSearch(page = 1)
             }
             is SearchUiEvent.SetNyaaFilterMode -> {
                 val trusted = event.filterCode == "2"
                 val noRemakes = event.filterCode == "1"
-                _uiState.value = _uiState.value.copy(
-                    nyaaFilterMode = event.filterCode,
-                    filterSelection = _uiState.value.filterSelection.copy(
-                        isTrustedOnly = trusted,
-                        excludeRemakes = noRemakes
+                _uiState.update {
+                    it.copy(
+                        nyaaFilterMode = event.filterCode,
+                        filterSelection = it.filterSelection.copy(
+                            isTrustedOnly = trusted,
+                            excludeRemakes = noRemakes
+                        )
                     )
-                )
+                }
                 executeSearch(page = 1)
             }
             is SearchUiEvent.SetSortOption -> {
-                _uiState.value = _uiState.value.copy(
-                    sortOption = event.option,
-                    sortBy = event.option.name
-                )
+                _uiState.update {
+                    it.copy(
+                        sortOption = event.option,
+                        sortBy = event.option.name
+                    )
+                }
                 executeSearch(page = 1)
             }
             SearchUiEvent.ToggleSortDirection -> {
-                val nextDir = if (_uiState.value.sortDirection == SortDirection.Descending) {
-                    SortDirection.Ascending
-                } else {
-                    SortDirection.Descending
+                _uiState.update { state ->
+                    val nextDir = if (state.sortDirection == SortDirection.Descending) {
+                        SortDirection.Ascending
+                    } else {
+                        SortDirection.Descending
+                    }
+                    state.copy(sortDirection = nextDir)
                 }
-                _uiState.value = _uiState.value.copy(sortDirection = nextDir)
                 executeSearch(page = 1)
             }
             is SearchUiEvent.ToggleBatchSelection -> toggleBatchSelection(event.releaseId)
             SearchUiEvent.SelectAllVisibleForBatch -> selectAllVisibleForBatch()
-            SearchUiEvent.ClearBatchSelection -> _uiState.value = _uiState.value.copy(selectedBatchIds = emptySet())
+            SearchUiEvent.ClearBatchSelection -> _uiState.update { it.copy(selectedBatchIds = emptySet()) }
             SearchUiEvent.StageSelectedReleases -> stageSelectedReleases()
             is SearchUiEvent.BatchQueueDownloads -> {
                 batchQueueReleases(event.releases)
             }
             SearchUiEvent.DismissBatchSuccessNotification -> {
-                _uiState.value = _uiState.value.copy(batchSuccessNotification = null)
+                _uiState.update { it.copy(batchSuccessNotification = null) }
             }
         }
     }
@@ -239,43 +262,58 @@ class SearchViewModel(
         }).distinctBy { it.id }
     }
 
+    fun setSearchQueryExternal(query: String) {
+        _uiState.update { it.copy(query = query, querySyncToken = it.querySyncToken + 1L) }
+        executeSearch(page = 1)
+    }
+
     fun searchByUploader(uploader: String) {
-        _uiState.value = _uiState.value.copy(
-            query = "",
-            selectedUploaderFilter = uploader.trim().takeIf { it.isNotBlank() },
-            isGroupedView = false
-        )
+        _uiState.update {
+            it.copy(
+                query = "",
+                selectedUploaderFilter = uploader.trim().takeIf { u -> u.isNotBlank() },
+                isGroupedView = false,
+                querySyncToken = it.querySyncToken + 1L
+            )
+        }
         executeSearch(page = 1)
     }
 
     fun runSavedQuery(query: String, categoryCode: String = "0_0", filterMode: String = "0") {
         val trusted = filterMode == "2"
         val noRemakes = filterMode == "1"
-        _uiState.value = _uiState.value.copy(
-            query = query,
-            nyaaCategoryCode = categoryCode,
-            nyaaFilterMode = filterMode,
-            selectedUploaderFilter = null,
-            filterSelection = _uiState.value.filterSelection.copy(
-                isTrustedOnly = trusted,
-                excludeRemakes = noRemakes
+        _uiState.update {
+            it.copy(
+                query = query,
+                nyaaCategoryCode = categoryCode,
+                nyaaFilterMode = filterMode,
+                selectedUploaderFilter = null,
+                filterSelection = it.filterSelection.copy(
+                    isTrustedOnly = trusted,
+                    excludeRemakes = noRemakes
+                ),
+                querySyncToken = it.querySyncToken + 1L
             )
-        )
+        }
         executeSearch(page = 1)
     }
 
     private fun toggleBatchSelection(releaseId: String) {
-        val next = _uiState.value.selectedBatchIds.toMutableSet()
-        if (next.contains(releaseId)) next.remove(releaseId) else next.add(releaseId)
-        _uiState.value = _uiState.value.copy(selectedBatchIds = next)
+        _uiState.update { state ->
+            val next = state.selectedBatchIds.toMutableSet()
+            if (next.contains(releaseId)) next.remove(releaseId) else next.add(releaseId)
+            state.copy(selectedBatchIds = next)
+        }
     }
 
     private fun selectAllVisibleForBatch() {
-        val ids = _uiState.value.results
-            .filterIsInstance<SearchResultItem.ReleaseResult>()
-            .map { it.id }
-            .toSet()
-        _uiState.value = _uiState.value.copy(selectedBatchIds = ids)
+        _uiState.update { state ->
+            val ids = state.results
+                .filterIsInstance<SearchResultItem.ReleaseResult>()
+                .map { it.id }
+                .toSet()
+            state.copy(selectedBatchIds = ids)
+        }
     }
 
     private fun stageSelectedReleases() {
@@ -286,7 +324,7 @@ class SearchViewModel(
             .filter { selectedIds.contains(it.id) }
         if (releases.isNotEmpty()) {
             batchQueueReleases(releases)
-            _uiState.value = _uiState.value.copy(selectedBatchIds = emptySet())
+            _uiState.update { it.copy(selectedBatchIds = emptySet()) }
         }
     }
 
@@ -299,7 +337,7 @@ class SearchViewModel(
             "Relay/Nyaa"
         }
 
-        viewModelScope.launch {
+        viewModelScope.launch(safeExceptionHandler) {
             var queuedCount = 0
             for (release in releases) {
                 val cleanNumericId = release.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
@@ -319,24 +357,26 @@ class SearchViewModel(
                 )
                 queuedCount++
             }
-            _uiState.value = _uiState.value.copy(
-                showBatchSelectionSheet = false,
-                selectedGroupForBatch = null,
-                batchSuccessNotification = "Staged $queuedCount item(s) in Relay Queue"
-            )
+            _uiState.update {
+                it.copy(
+                    showBatchSelectionSheet = false,
+                    selectedGroupForBatch = null,
+                    batchSuccessNotification = "Staged $queuedCount item(s) in Relay Queue"
+                )
+            }
         }
     }
 
     fun onQueryChanged(newQuery: String) {
-        _uiState.value = _uiState.value.copy(query = newQuery)
+        _uiState.update { it.copy(query = newQuery) }
         debounceJob?.cancel()
 
         val trimmed = newQuery.trim()
         if (trimmed.isEmpty()) {
-            _uiState.value = _uiState.value.copy(suggestions = emptyList())
+            _uiState.update { it.copy(suggestions = emptyList()) }
             if (lastExecutedQuery.isNotEmpty()) {
-                debounceJob = viewModelScope.launch {
-                    delay(250L)
+                debounceJob = viewModelScope.launch(safeExceptionHandler) {
+                    delay(280L)
                     executeSearch(page = 1)
                 }
             }
@@ -344,8 +384,8 @@ class SearchViewModel(
         }
 
         // Keep current results visible while typing or adding spaces — never flicker or crash!
-        debounceJob = viewModelScope.launch {
-            delay(320L)
+        debounceJob = viewModelScope.launch(safeExceptionHandler) {
+            delay(360L)
             generateSuggestions(trimmed)
             if (trimmed.length >= 2 && trimmed != lastExecutedQuery) {
                 executeSearch(page = 1)
@@ -354,19 +394,22 @@ class SearchViewModel(
     }
 
     private fun onScopeChanged(newScope: SearchScope) {
-        _uiState.value = _uiState.value.copy(scope = newScope)
+        _uiState.update { it.copy(scope = newScope) }
         if (_uiState.value.query.isNotBlank()) {
             executeSearch(page = 1)
         }
     }
 
     private fun onClearQuery() {
-        _uiState.value = _uiState.value.copy(
-            query = "",
-            suggestions = emptyList(),
-            currentPage = 1,
-            hasNextPage = false
-        )
+        _uiState.update {
+            it.copy(
+                query = "",
+                suggestions = emptyList(),
+                currentPage = 1,
+                hasNextPage = false,
+                querySyncToken = it.querySyncToken + 1L
+            )
+        }
         executeSearch(page = 1)
     }
 
@@ -376,37 +419,44 @@ class SearchViewModel(
             filters.excludeRemakes -> "1"
             else -> "0"
         }
-        _uiState.value = _uiState.value.copy(
-            filterSelection = filters,
-            nyaaFilterMode = filterCode
-        )
+        _uiState.update {
+            it.copy(
+                filterSelection = filters,
+                nyaaFilterMode = filterCode
+            )
+        }
         executeSearch(page = 1)
     }
 
     private fun executeSearch(page: Int = 1) {
-        val q = _uiState.value.query.trim()
+        val snapshot = _uiState.value
+        val q = snapshot.query.trim()
         lastExecutedQuery = q
 
         searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                status = SearchStatus.SearchingProvider,
-                currentPage = page
-            )
+        searchJob = viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update {
+                it.copy(
+                    status = SearchStatus.SearchingProvider,
+                    currentPage = page
+                )
+            }
 
             // Save to real search history if user typed a query (deduplicated by normalized text)
             if (q.isNotBlank() && page == 1) {
-                val existing = _uiState.value.history.firstOrNull { it.query.equals(q, ignoreCase = true) }
-                if (existing != null) {
-                    historyManager?.removeEntry(existing.id.value)
+                runCatching {
+                    val existing = _uiState.value.history.firstOrNull { it.query.equals(q, ignoreCase = true) }
+                    if (existing != null) {
+                        historyManager?.removeEntry(existing.id.value)
+                    }
+                    val newEntry = SearchHistoryEntry(
+                        id = SearchHistoryId("hist_${UUID.randomUUID().toString().take(8)}"),
+                        query = q,
+                        scope = snapshot.scope,
+                        timestamp = Instant.now()
+                    )
+                    historyManager?.saveEntry(newEntry)
                 }
-                val newEntry = SearchHistoryEntry(
-                    id = SearchHistoryId("hist_${UUID.randomUUID().toString().take(8)}"),
-                    query = q,
-                    scope = _uiState.value.scope,
-                    timestamp = Instant.now()
-                )
-                historyManager?.saveEntry(newEntry)
             }
 
             val searchExpr = SearchExpression(
@@ -417,59 +467,77 @@ class SearchViewModel(
                 )
             )
             val filters = SearchFilters(
-                uploader = _uiState.value.selectedUploaderFilter,
-                category = _uiState.value.nyaaCategoryCode,
-                trustedOnly = _uiState.value.filterSelection.isTrustedOnly || _uiState.value.nyaaFilterMode == "2",
-                excludeRemakes = _uiState.value.filterSelection.excludeRemakes || _uiState.value.nyaaFilterMode == "1"
+                uploader = snapshot.selectedUploaderFilter,
+                category = snapshot.nyaaCategoryCode,
+                trustedOnly = snapshot.filterSelection.isTrustedOnly || snapshot.nyaaFilterMode == "2",
+                excludeRemakes = snapshot.filterSelection.excludeRemakes || snapshot.nyaaFilterMode == "1"
             )
             val searchReq = SearchRequest(
                 query = searchExpr,
                 page = page,
-                sort = SearchSorting(_uiState.value.sortOption, _uiState.value.sortDirection),
+                sort = SearchSorting(snapshot.sortOption, snapshot.sortDirection),
                 filters = filters
             )
 
             if (searchCoordinatorUseCase != null) {
-                searchCoordinatorUseCase(searchReq).collect { result ->
-                    when (result) {
-                        is AniFlowResult.Loading -> {
-                            _uiState.value = _uiState.value.copy(status = SearchStatus.SearchingProvider)
+                try {
+                    searchCoordinatorUseCase(searchReq).collect { result ->
+                        when (result) {
+                            is AniFlowResult.Loading -> {
+                                _uiState.update { it.copy(status = SearchStatus.SearchingProvider) }
+                            }
+                            is AniFlowResult.Success -> {
+                                val newItems = result.data.items.mapNotNull {
+                                    runCatching { it.toSearchResultItem() }.getOrNull()
+                                }
+                                rawResults = (if (page > 1) rawResults + newItems else newItems).distinctBy { it.id }
+                                val combinedItems = applyGroupingAndFilters(rawResults)
+                                _uiState.update {
+                                    it.copy(
+                                        results = combinedItems,
+                                        hasNextPage = result.data.hasNextPage,
+                                        currentPage = page,
+                                        status = if (combinedItems.isEmpty()) SearchStatus.Empty(q) else SearchStatus.Success
+                                    )
+                                }
+                            }
+                            is AniFlowResult.Error -> {
+                                _uiState.update {
+                                    it.copy(status = SearchStatus.Failed(result.message))
+                                }
+                            }
                         }
-                        is AniFlowResult.Success -> {
-                            val newItems = result.data.items.map { it.toSearchResultItem() }
-                            rawResults = (if (page > 1) rawResults + newItems else newItems).distinctBy { it.id }
-                            val combinedItems = applyGroupingAndFilters(rawResults)
-                            _uiState.value = _uiState.value.copy(
-                                results = combinedItems,
-                                hasNextPage = result.data.hasNextPage,
-                                currentPage = page,
-                                status = if (combinedItems.isEmpty()) SearchStatus.Empty(q) else SearchStatus.Success
-                            )
-                        }
-                        is AniFlowResult.Error -> {
-                            _uiState.value = _uiState.value.copy(
-                                status = SearchStatus.Failed(result.message)
-                            )
-                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _uiState.update {
+                        it.copy(status = SearchStatus.Failed(e.message ?: "Search failed"))
                     }
                 }
             } else if (searchReleasesUseCase != null) {
                 try {
                     val res = searchReleasesUseCase(searchReq)
-                    val newItems = res.items.map { it.toSearchResultItem() }
+                    val newItems = res.items.mapNotNull {
+                        runCatching { it.toSearchResultItem() }.getOrNull()
+                    }
                     rawResults = (if (page > 1) rawResults + newItems else newItems).distinctBy { it.id }
                     val combinedItems = applyGroupingAndFilters(rawResults)
-                    _uiState.value = _uiState.value.copy(
-                        results = combinedItems,
-                        hasNextPage = res.hasNextPage,
-                        isFromCache = res.isFromCache,
-                        currentPage = page,
-                        status = if (combinedItems.isEmpty()) SearchStatus.Empty(q) else SearchStatus.Success
-                    )
-                } catch (e: Exception) {
-                    _uiState.value = _uiState.value.copy(
-                        status = SearchStatus.Failed(e.message ?: "Search failed")
-                    )
+                    _uiState.update {
+                        it.copy(
+                            results = combinedItems,
+                            hasNextPage = res.hasNextPage,
+                            isFromCache = res.isFromCache,
+                            currentPage = page,
+                            status = if (combinedItems.isEmpty()) SearchStatus.Empty(q) else SearchStatus.Success
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _uiState.update {
+                        it.copy(status = SearchStatus.Failed(e.message ?: "Search failed"))
+                    }
                 }
             } else if (coordinator != null) {
                 try {
@@ -477,20 +545,24 @@ class SearchViewModel(
                     val newItems = resp.results
                     rawResults = (if (page > 1) rawResults + newItems else newItems).distinctBy { it.id }
                     val combinedItems = applyGroupingAndFilters(rawResults)
-                    _uiState.value = _uiState.value.copy(
-                        results = combinedItems,
-                        sourceStates = resp.sourceStates,
-                        currentPage = page,
-                        status = if (combinedItems.isEmpty()) SearchStatus.Empty(q) else SearchStatus.Success
-                    )
-                } catch (e: Exception) {
-                    _uiState.value = _uiState.value.copy(
-                        status = SearchStatus.Failed(e.message ?: "Search failed")
-                    )
+                    _uiState.update {
+                        it.copy(
+                            results = combinedItems,
+                            sourceStates = resp.sourceStates,
+                            currentPage = page,
+                            status = if (combinedItems.isEmpty()) SearchStatus.Empty(q) else SearchStatus.Success
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    _uiState.update {
+                        it.copy(status = SearchStatus.Failed(e.message ?: "Search failed"))
+                    }
                 }
             } else {
                 rawResults = emptyList()
-                _uiState.value = _uiState.value.copy(status = SearchStatus.Empty(q))
+                _uiState.update { it.copy(status = SearchStatus.Empty(q)) }
             }
         }
     }
@@ -498,7 +570,7 @@ class SearchViewModel(
     private fun generateSuggestions(prefix: String) {
         val p = prefix.trim().lowercase()
         if (p.isBlank()) {
-            _uiState.value = _uiState.value.copy(suggestions = emptyList())
+            _uiState.update { it.copy(suggestions = emptyList()) }
             return
         }
 
@@ -516,17 +588,19 @@ class SearchViewModel(
                 )
             }
 
-        _uiState.value = _uiState.value.copy(suggestions = suggestions)
+        _uiState.update { it.copy(suggestions = suggestions) }
     }
 
     private fun onToggleCompare(releaseId: String) {
-        val current = _uiState.value.selectedForCompareIds.toMutableSet()
-        if (current.contains(releaseId)) {
-            current.remove(releaseId)
-        } else {
-            current.add(releaseId)
+        _uiState.update { state ->
+            val current = state.selectedForCompareIds.toMutableSet()
+            if (current.contains(releaseId)) {
+                current.remove(releaseId)
+            } else {
+                current.add(releaseId)
+            }
+            state.copy(selectedForCompareIds = current)
         }
-        _uiState.value = _uiState.value.copy(selectedForCompareIds = current)
     }
 
     private fun onOpenCompareSheet() {
@@ -557,19 +631,19 @@ class SearchViewModel(
             }
 
         val compResult = ReleaseComparisonEngine.compare(releases)
-        _uiState.value = _uiState.value.copy(comparisonResult = compResult, showCompareSheet = true)
+        _uiState.update { it.copy(comparisonResult = compResult, showCompareSheet = true) }
     }
 
     private fun onDeleteHistory(id: String) {
-        historyManager?.removeEntry(id)
-        _uiState.value = _uiState.value.copy(
-            history = _uiState.value.history.filter { it.id.value != id }
-        )
+        runCatching { historyManager?.removeEntry(id) }
+        _uiState.update { state ->
+            state.copy(history = state.history.filter { it.id.value != id })
+        }
     }
 
     private fun onClearAllHistory() {
-        historyManager?.clearAll()
-        _uiState.value = _uiState.value.copy(history = emptyList())
+        runCatching { historyManager?.clearAll() }
+        _uiState.update { it.copy(history = emptyList()) }
     }
 
     private fun onLoadMore() {
