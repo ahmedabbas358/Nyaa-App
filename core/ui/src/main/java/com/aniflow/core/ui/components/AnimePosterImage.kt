@@ -27,10 +27,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -72,6 +77,7 @@ import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.AnimeArtworkMetadata
 import com.aniflow.core.ui.util.AnimeArtworkRepository
 import com.aniflow.core.ui.util.NyaaFlowImageLoader
+import com.aniflow.core.ui.util.TorrentClientBridge
 import java.util.Locale
 import kotlin.math.abs
 
@@ -319,14 +325,15 @@ fun ScreenshotGalleryRow(
     val context = LocalContext.current
     val colors = AniFlowTheme.colors
     val imageLoader = remember(context) { NyaaFlowImageLoader.get(context) }
-    var activeZoomUrl by remember { mutableStateOf<String?>(null) }
+    val cappedUrls = remember(imageUrls) { imageUrls.take(16) }
+    var activeZoomIndex by remember { mutableStateOf<Int?>(null) }
 
     LazyRow(
         contentPadding = PaddingValues(horizontal = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier.fillMaxWidth()
     ) {
-        items(imageUrls.take(12), key = { it }) { url ->
+        itemsIndexed(cappedUrls, key = { idx, url -> "${idx}_$url" }) { index, url ->
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = colors.surfaceVariant,
@@ -335,7 +342,7 @@ fun ScreenshotGalleryRow(
                     .width(220.dp)
                     .height(132.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .clickable { activeZoomUrl = url }
+                    .clickable { activeZoomIndex = index }
             ) {
                 SubcomposeAsyncImage(
                     model = ImageRequest.Builder(context)
@@ -353,18 +360,19 @@ fun ScreenshotGalleryRow(
         }
     }
 
-    activeZoomUrl?.let { url ->
-        ImageZoomLightboxDialog(
-            imageUrl = url,
+    activeZoomIndex?.let { startIndex ->
+        ImageGalleryLightboxDialog(
+            imageUrls = cappedUrls,
+            initialIndex = startIndex,
             title = title,
-            subtitle = "Pinch or double-tap to zoom",
-            onDismiss = { activeZoomUrl = null }
+            subtitle = "Swipe to browse • Pinch or double-tap to zoom",
+            onDismiss = { activeZoomIndex = null }
         )
     }
 }
 
 /**
- * Fullscreen interactive image lightbox with pinch-to-zoom (1x–4x), pan clamping, and double-tap reset.
+ * Fullscreen interactive image lightbox (single-image wrapper delegating to ImageGalleryLightboxDialog).
  */
 @Composable
 fun ImageZoomLightboxDialog(
@@ -373,14 +381,43 @@ fun ImageZoomLightboxDialog(
     subtitle: String? = null,
     onDismiss: () -> Unit
 ) {
+    ImageGalleryLightboxDialog(
+        imageUrls = listOf(imageUrl),
+        initialIndex = 0,
+        title = title,
+        subtitle = subtitle,
+        onDismiss = onDismiss
+    )
+}
+
+/**
+ * Fullscreen multi-image swipeable lightbox with per-page pinch-to-zoom (1x–4x),
+ * pan clamping, double-tap zoom toggle, `1 / N` counter, and Share / Open actions.
+ */
+@Composable
+fun ImageGalleryLightboxDialog(
+    imageUrls: List<String>,
+    initialIndex: Int = 0,
+    title: String,
+    subtitle: String? = null,
+    onDismiss: () -> Unit
+) {
+    val cleanUrls = remember(imageUrls) { imageUrls.filter { it.isNotBlank() }.distinct() }
+    if (cleanUrls.isEmpty()) {
+        onDismiss()
+        return
+    }
     val context = LocalContext.current
     val colors = AniFlowTheme.colors
     val imageLoader = remember(context) { NyaaFlowImageLoader.get(context) }
+    val safeStart = initialIndex.coerceIn(0, cleanUrls.lastIndex)
+    val pagerState = rememberPagerState(initialPage = safeStart) { cleanUrls.size }
+    var currentPageScale by remember { mutableFloatStateOf(1f) }
+    val activeUrl = cleanUrls[pagerState.currentPage.coerceIn(0, cleanUrls.lastIndex)]
 
-    var scale by remember(imageUrl) { mutableFloatStateOf(1f) }
-    var offsetX by remember(imageUrl) { mutableFloatStateOf(0f) }
-    var offsetY by remember(imageUrl) { mutableFloatStateOf(0f) }
-    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(pagerState.currentPage) {
+        currentPageScale = 1f
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -389,68 +426,136 @@ fun ImageZoomLightboxDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.94f))
-                .onSizeChanged { containerSize = it }
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { if (scale <= 1.05f) onDismiss() },
-                        onDoubleTap = {
-                            if (scale > 1.2f) {
-                                scale = 1f
-                                offsetX = 0f
-                                offsetY = 0f
-                            } else {
-                                scale = 2.4f
-                            }
-                        }
-                    )
-                }
-                .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        val nextScale = (scale * zoom).coerceIn(1f, 4f)
-                        scale = nextScale
-                        if (nextScale > 1f) {
-                            val maxX = (containerSize.width * (nextScale - 1f)) / 2f
-                            val maxY = (containerSize.height * (nextScale - 1f)) / 2f
-                            offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
-                            offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
-                        } else {
-                            offsetX = 0f
-                            offsetY = 0f
-                        }
+                .background(Color.Black.copy(alpha = 0.96f))
+        ) {
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = currentPageScale <= 1.05f,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                val pageUrl = cleanUrls[page]
+                var scale by remember(pageUrl) { mutableFloatStateOf(1f) }
+                var offsetX by remember(pageUrl) { mutableFloatStateOf(0f) }
+                var offsetY by remember(pageUrl) { mutableFloatStateOf(0f) }
+                var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+                LaunchedEffect(scale, pagerState.currentPage) {
+                    if (page == pagerState.currentPage) {
+                        currentPageScale = scale
                     }
                 }
-        ) {
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(imageUrl)
-                    .crossfade(true)
-                    .build(),
-                imageLoader = imageLoader,
-                contentDescription = title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offsetX,
-                        translationY = offsetY
-                    )
-            )
 
-            // Top close button
-            IconButton(
-                onClick = onDismiss,
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged { containerSize = it }
+                        .pointerInput(pageUrl) {
+                            detectTapGestures(
+                                onTap = { if (scale <= 1.05f) onDismiss() },
+                                onDoubleTap = {
+                                    if (scale > 1.2f) {
+                                        scale = 1f
+                                        offsetX = 0f
+                                        offsetY = 0f
+                                    } else {
+                                        scale = 2.4f
+                                    }
+                                }
+                            )
+                        }
+                        .pointerInput(pageUrl) {
+                            detectTransformGestures { _, pan, zoom, _ ->
+                                val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                                scale = nextScale
+                                if (nextScale > 1f) {
+                                    val maxX = (containerSize.width * (nextScale - 1f)) / 2f
+                                    val maxY = (containerSize.height * (nextScale - 1f)) / 2f
+                                    offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                                    offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                                } else {
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                }
+                            }
+                        }
+                ) {
+                    SubcomposeAsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(pageUrl)
+                            .crossfade(true)
+                            .build(),
+                        imageLoader = imageLoader,
+                        contentDescription = title,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = scale,
+                                scaleY = scale,
+                                translationX = offsetX,
+                                translationY = offsetY
+                            )
+                    )
+                }
+            }
+
+            // Top bar: Counter + Share / Open + Close
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(14.dp)
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                if (cleanUrls.size > 1) {
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                    ) {
+                        Text(
+                            text = "${pagerState.currentPage + 1} / ${cleanUrls.size}",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    IconButton(
+                        onClick = { TorrentClientBridge.shareText(context, title, activeUrl) },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = "Share image link", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(
+                        onClick = { TorrentClientBridge.openWebPage(context, activeUrl) },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Default.OpenInBrowser, contentDescription = "Open image", tint = Color.White, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                    }
+                }
             }
 
             // Bottom metadata caption

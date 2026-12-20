@@ -322,8 +322,21 @@ class DownloadsViewModel(
                 is DownloadSource.DirectSource -> s.url.rawValue
             },
             torrentUrl = when (val s = source) {
-                is DownloadSource.TorrentSource -> s.torrentFileUrl?.rawValue
-                    ?: s.magnetUri?.rawValue?.takeIf { it.startsWith("http", ignoreCase = true) }
+                is DownloadSource.TorrentSource -> {
+                    val direct = s.torrentFileUrl?.rawValue
+                        ?: s.magnetUri?.rawValue?.takeIf { it.startsWith("http", ignoreCase = true) }
+                    if (!direct.isNullOrBlank()) {
+                        direct
+                    } else {
+                        val cleanNumericId = releaseId?.value
+                            ?.removePrefix("rel-")
+                            ?.removePrefix("rel_nyaa_")
+                            ?.trim()
+                        cleanNumericId
+                            ?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                            ?.let { "/download/$it.torrent" }
+                    }
+                }
                 is DownloadSource.HttpSource -> s.url.rawValue
                 is DownloadSource.DirectSource -> s.url.rawValue
             },

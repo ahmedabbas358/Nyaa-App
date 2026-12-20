@@ -507,4 +507,26 @@
     <string name="broker_add_queue">Add to Relay Queue</string>
     <string name="broker_relay_all_staged">Relay All Staged</string>
     <string name="broker_open_live_portal">Open in Live Nyaa Portal</string>
+
+    <!-- v4.0 Cinema UI/UX & Relay Localization -->
+    <string name="home_spotlight_badge">SPOTLIGHT</string>
+    <string name="home_trending_series">Trending &amp; Series</string>
+    <string name="home_action_relay">Relay</string>
+    <string name="home_action_stage">Stage</string>
+    <string name="home_action_inspect">Inspect</string>
+    <string name="home_action_paste">Paste</string>
+    <string name="home_staged_badge">Staged ✓</string>
+    <string name="relay_hub_title">Relay Hub</string>
+    <string name="relay_modal_title">Universal Batch Relay</string>
+    <string name="relay_tab_direct">Direct Relay (Auto)</string>
+    <string name="relay_tab_batch">All-at-Once Batch</string>
+    <string name="relay_any_app">Any App</string>
+    <string name="relay_system_picker">System Picker</string>
+    <string name="relay_target_header">Target Downloader App</string>
+    <string name="portal_select_page">Select Page</string>
+    <string name="portal_unselect">Unselect</string>
+    <string name="portal_relay_all">Relay All</string>
+    <string name="more_title">More</string>
+    <string name="more_group_library">Library &amp; Relay</string>
+    <string name="more_group_system">Appearance, Servers &amp; System</string>
 </resources>

@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -82,6 +83,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -90,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aniflow.core.network.NyaaSessionCookieStore
+import com.aniflow.core.ui.R
 import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.TorrentClientBridge
@@ -115,6 +118,7 @@ internal interface NyaaPortalCallbacks {
     fun onQuickRelay(item: NyaaWebSelectedTorrent)
     fun onQuickStage(item: NyaaWebSelectedTorrent)
     fun onPreviewImage(url: String)
+    fun onPreviewImageGallery(urls: List<String>, index: Int)
     fun onProgress(progress: Int)
     fun onFirstPaint()
     fun onTitle(title: String)
@@ -178,6 +182,24 @@ private class NyaaWebJsBridge(
             pool.dispatchPreviewImage(clean)
         }
     }
+
+    @JavascriptInterface
+    fun onPreviewImageGallery(urlsJson: String, index: Int) {
+        val urls = runCatching {
+            val arr = JSONArray(urlsJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val u = arr.optString(i).trim()
+                    if (u.startsWith("http://", ignoreCase = true) || u.startsWith("https://", ignoreCase = true)) {
+                        add(u)
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+        if (urls.isNotEmpty()) {
+            pool.dispatchPreviewImageGallery(urls, index.coerceIn(0, urls.lastIndex))
+        }
+    }
 }
 
 /**
@@ -230,6 +252,10 @@ object NyaaWebViewPool {
 
     internal fun dispatchPreviewImage(url: String) {
         retainedWebView?.post { callbacks?.onPreviewImage(url) }
+    }
+
+    internal fun dispatchPreviewImageGallery(urls: List<String>, index: Int) {
+        retainedWebView?.post { callbacks?.onPreviewImageGallery(urls, index) }
     }
 
     fun obtain(
@@ -510,7 +536,7 @@ fun NyaaWebPortalScreen(
     var dispatchModalItems by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
     var dispatchModalTorrents by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var dispatchModalTitle by remember { mutableStateOf("Nyaa Web Selection") }
-    var previewImageUrl by remember { mutableStateOf<String?>(null) }
+    var previewGallery by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var lastAppliedInitialUrl by remember { mutableStateOf(initialUrl) }
@@ -542,7 +568,11 @@ fun NyaaWebPortalScreen(
             }
 
             override fun onPreviewImage(url: String) {
-                previewImageUrl = url
+                previewGallery = listOf(url) to 0
+            }
+
+            override fun onPreviewImageGallery(urls: List<String>, index: Int) {
+                previewGallery = urls to index
             }
 
             override fun onProgress(progress: Int) {
@@ -615,9 +645,9 @@ fun NyaaWebPortalScreen(
         }
     }
 
-    BackHandler(enabled = previewImageUrl != null || isEditingAddress || onClose != null || canGoBack) {
+    BackHandler(enabled = previewGallery != null || isEditingAddress || onClose != null || canGoBack) {
         when {
-            previewImageUrl != null -> previewImageUrl = null
+            previewGallery != null -> previewGallery = null
             isEditingAddress -> isEditingAddress = false
             webViewRef?.canGoBack() == true -> webViewRef?.goBack()
             else -> onClose?.invoke()
@@ -931,7 +961,7 @@ fun NyaaWebPortalScreen(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
-                                        text = if (allPageSelected) "Unselect" else "Select Page",
+                                        text = if (allPageSelected) stringResource(R.string.portal_unselect) else stringResource(R.string.portal_select_page),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (allPageSelected) colors.onPrimary else colors.primary,
@@ -940,6 +970,26 @@ fun NyaaWebPortalScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    item(key = "portal_scroll_top") {
+                        Surface(
+                            color = colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.clickable {
+                                webViewRef?.evaluateJavascript("window.scrollTo({top: 0, behavior: 'smooth'});", null)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowUpward,
+                                contentDescription = "Scroll to top",
+                                tint = colors.primary,
+                                modifier = Modifier
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .size(14.dp)
+                            )
                         }
                     }
 
@@ -1134,7 +1184,7 @@ fun NyaaWebPortalScreen(
                             ) {
                                 Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Relay All", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.portal_relay_all), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1152,12 +1202,13 @@ fun NyaaWebPortalScreen(
         )
     }
 
-    previewImageUrl?.let { url ->
-        ImageZoomLightboxDialog(
-            imageUrl = url,
+    previewGallery?.let { (urls, startIdx) ->
+        ImageGalleryLightboxDialog(
+            imageUrls = urls,
+            initialIndex = startIdx,
             title = pageTitle.removeSuffix(" :: Nyaa").ifBlank { "Image Preview" },
-            subtitle = "Pinch or double-tap to zoom",
-            onDismiss = { previewImageUrl = null }
+            subtitle = if (urls.size > 1) "Swipe to browse • Pinch or double-tap to zoom" else "Pinch or double-tap to zoom",
+            onDismiss = { previewGallery = null }
         )
     }
 }
@@ -1319,7 +1370,7 @@ private fun buildMobileFitCssJs(isDark: Boolean, accentHex: String): String {
     }
     svg, video, iframe { max-width: 100% !important; height: auto !important; border-radius: 10px !important; }
     #torrent-description img, .panel-body img {
-      display: block !important; max-width: 100% !important; width: auto !important; height: auto !important;
+      display: block !important; max-width: 100% !important; max-height: 460px !important; width: auto !important; height: auto !important;
       object-fit: contain !important; border-radius: 12px !important; margin: 8px auto !important;
     }
     pre, code { max-width: 100% !important; overflow-x: auto !important; white-space: pre-wrap !important; word-break: break-word !important; }
@@ -1458,21 +1509,36 @@ private fun buildDomEnhancerAndObserverJs(accentHex: String, enableMultiSelect: 
   window.__nfNotifySelect = notifySelect;
 
   function bindImageZoom() {
-    document.querySelectorAll('#torrent-description img, .panel-body img').forEach(function(img) {
+    var imgs = Array.prototype.slice.call(document.querySelectorAll('#torrent-description img, .panel-body img'));
+    var galleryUrls = [];
+    imgs.forEach(function(img) {
       var dataSrc = img.getAttribute('data-src') || img.getAttribute('data-original') || '';
       if ((!img.getAttribute('src') || img.getAttribute('src') === '') && dataSrc) {
         img.setAttribute('src', dataSrc);
       }
+      var src = img.currentSrc || img.src || dataSrc || '';
+      var lower = src.toLowerCase();
+      if (src && lower.indexOf('http') === 0 && lower.indexOf('shields.io') === -1 && lower.indexOf('.svg') === -1 && lower.indexOf('favicon') === -1) {
+        if (galleryUrls.indexOf(src) === -1) galleryUrls.push(src);
+      }
+    });
+    imgs.forEach(function(img) {
+      var dataSrc = img.getAttribute('data-src') || img.getAttribute('data-original') || '';
       img.style.maxWidth = '100%';
+      img.style.maxHeight = '460px';
       img.style.height = 'auto';
       img.style.objectFit = 'contain';
       if (img.dataset.nfZoomBound === '1') return;
       img.dataset.nfZoomBound = '1';
       var openPreview = function(e) {
         var src = img.currentSrc || img.src || dataSrc || '';
-        if (src && window.NyaaFlowBridge && window.NyaaFlowBridge.onPreviewImage) {
-          e.preventDefault();
-          e.stopPropagation();
+        if (!src || !window.NyaaFlowBridge) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var idx = Math.max(0, galleryUrls.indexOf(src));
+        if (galleryUrls.length > 0 && window.NyaaFlowBridge.onPreviewImageGallery) {
+          window.NyaaFlowBridge.onPreviewImageGallery(JSON.stringify(galleryUrls), idx);
+        } else if (window.NyaaFlowBridge.onPreviewImage) {
           window.NyaaFlowBridge.onPreviewImage(src);
         }
       };

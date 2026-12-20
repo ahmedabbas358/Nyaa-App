@@ -18,7 +18,7 @@ enum class FeedDisplayMode(val label: String) {
  */
 data class BrokerSettingsSnapshot(
     val themeMode: ThemeMode = ThemeMode.Dark,
-    val themeAccent: ThemeAccent = ThemeAccent.ObsidianLime,
+    val themeAccent: ThemeAccent = ThemeAccent.MidnightIndigo,
     val feedDisplayMode: FeedDisplayMode = FeedDisplayMode.PosterCards,
     val fetchAnimeArtwork: Boolean = true,
     val autoCheckUpdates: Boolean = true,
@@ -52,8 +52,8 @@ class AppBrokerPreferences private constructor(context: Context) {
     private fun loadSnapshot(): BrokerSettingsSnapshot {
         val themeStr = prefs.getString(KEY_THEME_MODE, ThemeMode.Dark.name) ?: ThemeMode.Dark.name
         val theme = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.Dark)
-        val accentStr = prefs.getString(KEY_THEME_ACCENT, ThemeAccent.ObsidianLime.name) ?: ThemeAccent.ObsidianLime.name
-        val accent = runCatching { ThemeAccent.valueOf(accentStr) }.getOrDefault(ThemeAccent.ObsidianLime)
+        val accentStr = prefs.getString(KEY_THEME_ACCENT, ThemeAccent.MidnightIndigo.name) ?: ThemeAccent.MidnightIndigo.name
+        val accent = runCatching { ThemeAccent.valueOf(accentStr) }.getOrDefault(ThemeAccent.MidnightIndigo)
         val displayStr = prefs.getString(KEY_FEED_DISPLAY_MODE, FeedDisplayMode.PosterCards.name) ?: FeedDisplayMode.PosterCards.name
         val displayMode = runCatching { FeedDisplayMode.valueOf(displayStr) }.getOrDefault(FeedDisplayMode.PosterCards)
         val mirror = normalizeMirror(prefs.getString(KEY_NYAA_MIRROR, "https://nyaa.si/") ?: "https://nyaa.si/")

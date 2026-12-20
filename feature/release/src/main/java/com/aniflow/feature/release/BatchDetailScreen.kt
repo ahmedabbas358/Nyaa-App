@@ -57,18 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
-import com.aniflow.core.ui.theme.AcidLime
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.SoftLavender
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.core.ui.util.TorrentClientBridge
 
 /**
@@ -107,15 +97,16 @@ fun BatchDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = AniFlowTheme.colors
     val cleanId = uiState.releaseId.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
     val effectiveMagnet = uiState.magnetUri
-    val effectiveTorrentUrl = uiState.torrentUrl
+    val effectiveTorrentUrl = TorrentClientBridge.resolveTorrentUrlOrNull(context, uiState.torrentUrl)
         ?: cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-            ?.let { "https://nyaa.si/download/$it.torrent" }
+            ?.let { TorrentClientBridge.buildTorrentUrlForId(context, it) }
         ?: ""
     val nyaaWebUrl = cleanId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-        ?.let { "https://nyaa.si/view/$it" }
-        ?: "https://nyaa.si/"
+        ?.let { TorrentClientBridge.resolveActiveMirrorUrl(context, "/view/$it") }
+        ?: TorrentClientBridge.resolveActiveMirrorUrl(context, "/")
 
     // Episode selection tracking
     val selectionMap = remember(uiState.coveredEpisodes) {
@@ -137,13 +128,13 @@ fun BatchDetailScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         topBar = {
             TopAppBar(
                 title = {
                     Text(
                         text = "Batch Release Details",
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -153,7 +144,7 @@ fun BatchDetailScreen(
                         Icon(
                             imageVector = Icons.Default.ArrowBack,
                             contentDescription = "Back",
-                            tint = TextPrimary
+                            tint = colors.textPrimary
                         )
                     }
                 },
@@ -164,18 +155,18 @@ fun BatchDetailScreen(
                         Icon(
                             imageVector = Icons.Default.OpenInBrowser,
                             contentDescription = "Open on Nyaa",
-                            tint = PrimaryIndigo
+                            tint = colors.primary
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkSurface)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface)
             )
         },
         bottomBar = {
             if (uiState.releaseId.isNotBlank()) {
                 Surface(
-                    color = DarkSurface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+                    color = colors.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
                 ) {
                     Column(
                         modifier = Modifier
@@ -243,8 +234,8 @@ fun BatchDetailScreen(
                             Button(
                                 onClick = { showClientDispatchModal = true },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = AcidLime,
-                                    contentColor = InkOnAccent
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary
                                 ),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
@@ -255,14 +246,14 @@ fun BatchDetailScreen(
                                     text = "Relay Batch ($selectedEpisodesCount/${uiState.coveredEpisodes.size})",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = InkOnAccent
+                                    color = colors.onPrimary
                                 )
                             }
                             Button(
                                 onClick = { onDownloadBatchClick(uiState.releaseId) },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = SoftLavender,
-                                    contentColor = InkOnAccent
+                                    containerColor = colors.primarySubtle,
+                                    contentColor = colors.primary
                                 ),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
@@ -273,7 +264,7 @@ fun BatchDetailScreen(
                                     text = "Stage Queue",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = InkOnAccent
+                                    color = colors.primary
                                 )
                             }
                         }
@@ -303,9 +294,9 @@ fun BatchDetailScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
                     ) {
                         Column(
                             modifier = Modifier
@@ -317,13 +308,13 @@ fun BatchDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(imageVector = Icons.Default.Inventory2, contentDescription = null, tint = PrimaryIndigo)
-                                Text(text = "Complete Season Batch", color = PrimaryIndigo, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Icon(imageVector = Icons.Default.Inventory2, contentDescription = null, tint = colors.primary)
+                                Text(text = "Complete Season Batch", color = colors.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
 
                             Text(
                                 text = uiState.batchTitle,
-                                color = TextPrimary,
+                                color = colors.textPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -332,12 +323,12 @@ fun BatchDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = uiState.size.ifBlank { "Unknown size" }, color = TextMuted, fontSize = 13.sp)
-                                Text(text = "•", color = TextMuted, fontSize = 13.sp)
+                                Text(text = uiState.size.ifBlank { "Unknown size" }, color = colors.textMuted, fontSize = 13.sp)
+                                Text(text = "•", color = colors.textMuted, fontSize = 13.sp)
                                 Text(text = "${uiState.seeders} seeders", color = AppSemanticColors.Success, fontSize = 13.sp)
                                 if (uiState.uploader != null) {
-                                    Text(text = "•", color = TextMuted, fontSize = 13.sp)
-                                    Text(text = uiState.uploader, color = TextSecondary, fontSize = 13.sp)
+                                    Text(text = "•", color = colors.textMuted, fontSize = 13.sp)
+                                    Text(text = uiState.uploader, color = colors.textSecondary, fontSize = 13.sp)
                                 }
                             }
                         }
@@ -348,9 +339,9 @@ fun BatchDetailScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
                     ) {
                         Column(
                             modifier = Modifier
@@ -365,14 +356,14 @@ fun BatchDetailScreen(
                             ) {
                                 Text(
                                     text = "Select Episodes to Download",
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold
                                 )
 
                                 Text(
                                     text = "$selectedEpisodesCount / ${uiState.coveredEpisodes.size} selected",
-                                    color = PrimaryIndigo,
+                                    color = colors.primary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -419,13 +410,12 @@ fun BatchDetailScreen(
                             ) {
                                 uiState.coveredEpisodes.forEach { ep ->
                                     val isSelected = selectionMap[ep.episodeNumber] == true
-                                    val chipColor = if (isSelected) PrimaryIndigo else TextMuted
                                     Surface(
-                                        color = if (isSelected) PrimaryIndigo.copy(alpha = 0.2f) else DarkSurfaceVariant,
+                                        color = if (isSelected) colors.primarySubtle else colors.surfaceVariant,
                                         shape = RoundedCornerShape(8.dp),
                                         border = androidx.compose.foundation.BorderStroke(
                                             1.dp,
-                                            if (isSelected) PrimaryIndigo else DarkCardBorder
+                                            if (isSelected) colors.primary else colors.border
                                         ),
                                         modifier = Modifier.clickable {
                                             selectionMap[ep.episodeNumber] = !isSelected
@@ -439,14 +429,14 @@ fun BatchDetailScreen(
                                                 Icon(
                                                     Icons.Default.Check,
                                                     contentDescription = null,
-                                                    tint = PrimaryIndigo,
+                                                    tint = colors.primary,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                             }
                                             Text(
                                                 text = String.format("EP %02d", ep.episodeNumber),
-                                                color = if (isSelected) TextPrimary else TextMuted,
+                                                color = if (isSelected) colors.textPrimary else colors.textMuted,
                                                 fontSize = 12.sp,
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                             )
@@ -462,9 +452,9 @@ fun BatchDetailScreen(
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
                     ) {
                         Column(
                             modifier = Modifier
@@ -472,7 +462,7 @@ fun BatchDetailScreen(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(text = "Release Specifications", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "Release Specifications", color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
 
                             TechnicalRow("Resolution", uiState.resolution ?: "1080p")
                             TechnicalRow("Video Codec", uiState.videoCodec ?: "HEVC")
@@ -490,7 +480,7 @@ fun BatchDetailScreen(
     if (showRangeDialog) {
         AlertDialog(
             onDismissRequest = { showRangeDialog = false },
-            title = { Text("Select Episode Range", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = TextPrimary) },
+            title = { Text("Select Episode Range", style = androidx.compose.material3.MaterialTheme.typography.titleMedium, color = colors.textPrimary) },
             text = {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -499,7 +489,7 @@ fun BatchDetailScreen(
                         label = { Text("From EP") },
                         modifier = Modifier.weight(1f)
                     )
-                    Text("to", color = TextSecondary)
+                    Text("to", color = colors.textSecondary)
                     OutlinedTextField(
                         value = rangeEnd,
                         onValueChange = { rangeEnd = it },
@@ -520,11 +510,11 @@ fun BatchDetailScreen(
                         showRangeDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AcidLime,
-                        contentColor = InkOnAccent
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
                     )
                 ) {
-                    Text("Apply Range", fontWeight = FontWeight.Bold, color = InkOnAccent)
+                    Text("Apply Range", fontWeight = FontWeight.Bold, color = colors.onPrimary)
                 }
             },
             dismissButton = {
@@ -532,7 +522,7 @@ fun BatchDetailScreen(
                     Text("Cancel")
                 }
             },
-            containerColor = DarkSurface
+            containerColor = colors.surfaceElevated
         )
     }
 
@@ -557,11 +547,12 @@ fun BatchDetailScreen(
 
 @Composable
 private fun TechnicalRow(label: String, value: String) {
+    val colors = AniFlowTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, color = TextMuted, fontSize = 13.sp)
-        Text(text = value, color = TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(text = label, color = colors.textMuted, fontSize = 13.sp)
+        Text(text = value, color = colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }

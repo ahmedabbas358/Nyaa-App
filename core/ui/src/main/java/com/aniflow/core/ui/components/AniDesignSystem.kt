@@ -1968,7 +1968,10 @@ fun BentoHeroCard(
     Surface(
         color = Color.Transparent,
         shape = RoundedCornerShape(22.dp),
-        border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f)),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = colors.primary.copy(alpha = if (colors.isDark) 0.28f else 0.22f)
+        ),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
@@ -1981,12 +1984,12 @@ fun BentoHeroCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = resolvedInk.copy(alpha = 0.12f),
+                    color = if (colors.isDark) colors.primary.copy(alpha = 0.16f) else resolvedInk.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
                         text = eyebrow,
-                        color = resolvedInk,
+                        color = if (colors.isDark) colors.primary else resolvedInk,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
@@ -1999,7 +2002,7 @@ fun BentoHeroCard(
                     ) {
                         Text(
                             text = badgeText,
-                            color = if (colors.isDark) Color.White else resolvedInk,
+                            color = if (colors.isDark) colors.primary else resolvedInk,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)

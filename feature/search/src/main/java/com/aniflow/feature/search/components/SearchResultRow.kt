@@ -45,10 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.R
 import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.NyaaTrustBadge
 import com.aniflow.core.ui.components.SwarmMetricPill
@@ -173,7 +175,7 @@ fun SearchResultRow(
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = "Staged ✓",
+                                        text = stringResource(R.string.home_staged_badge),
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = colors.success,
@@ -245,7 +247,7 @@ fun SearchResultRow(
                         ) {
                             Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
+                            Text(stringResource(R.string.home_action_relay), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                         }
                     }
                     if (onQuickStage != null) {
@@ -260,7 +262,7 @@ fun SearchResultRow(
                         ) {
                             Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text(stringResource(R.string.home_action_stage), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                         }
                     }
                 }

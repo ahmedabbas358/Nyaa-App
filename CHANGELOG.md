@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [4.0.0] - 2026-12-20
+
+### Flagship Cinema UI/UX, Full Arabic/English Localization, Animated Dock, Swipe Lightbox, Real App Icons & Full-App Theme Sweep
+- **Refined Obsidian Cinema Palette & Daylight Parity (`Color.kt` + `AppBrokerPreferences` + `AniDesignSystem`)**: Deepened OLED Obsidian surfaces (`#090B12` canvas, `#121622` cards, `#181D2D` elevated, `#283049` hairline borders), replaced harsh neon hero slabs with subtle accent-tinted deep tonal hero surfaces + crisp text contrast across all 5 palettes (`MidnightIndigo` now default for fresh installs), and verified high contrast on `BentoHeroCard` badges & actions in both Obsidian Dark and Daylight modes.
+- **Full Arabic & English Localization (`values/strings.xml` + `values-ar/strings.xml`)**: Localized primary headers, bottom tabs (`التحميلات` / `Relay`), Spotlight, Trending & Series, quick actions, Relay modal tabs & targets, Live Web Portal controls, and More groups cleanly for both RTL Arabic and LTR English.
+- **Animated Dual-Icon Docked Bottom Bar (`ScreenRoutes` + `AppShell`)**: Added distinct Filled/Outlined tab icons, animated expanding active pill width (`56dp`), gentle icon scale animation, and crisp inset reservation with zero overlap against content or WebView footers.
+- **Full-Bleed Backdrop Spotlight Pager (`HomeScreen`)**: Upgraded Home's hero into a swipeable `HorizontalPager` showcasing the top 5 seeded anime with atmospheric poster backdrops, multi-stop contrast scrims, HD `2:3` poster previews, live sync timer pill, 1-tap `Relay` / `Inspect` / `Favorite heart`, and animated pill page indicator dots.
+- **Multi-Image Swipe + Pinch-Zoom Lightbox (`AnimePosterImage` + `NyaaWebPortalScreen`)**: Built `ImageGalleryLightboxDialog` using `HorizontalPager` with per-page pinch-to-zoom (`1x–4x`), pan clamping, double-tap toggle, automatic pager lock while zoomed, `1 / N` counter, and Share / Open Image buttons. Wired seamlessly from both `ReleaseDetailScreen` screenshot carousels AND Live Web Portal descriptions via `onPreviewImageGallery`, plus a **Scroll to Top** quick pill and `max-height: 460px` image containment.
+- **Real App Icons & Automatic `.torrent` Pairing in Relay Hub (`TorrentClientDispatchModal` + `DownloadsViewModel` + `DownloadTaskCard`)**: Rendered real installed Android downloader app icons directly inside the Relay modal target chips (via `PackageManager.getApplicationIcon`), added a `Reset` queue button, added `2:3` anime posters and `resolveTorrentUrlOrNull` support to `DownloadTaskCard`, and derived relative `/download/<id>.torrent` URLs automatically from `releaseId` inside `DownloadsViewModel`.
+- **Secondary Screen Theme Sweep**: Replaced hardcoded dark colors (`DarkBackground`, `DarkSurface`, `TextPrimary`, `AcidLime`, `InkOnAccent`) with reactive `AniFlowTheme.colors` across `DownloadHistoryScreen`, `DownloadStatisticsScreen`, `AutomationDashboardScreen`, `SearchHistoryScreen`, and `BatchDetailScreen` (and verified `DiagnosticsScreen`, `StorageScreen`, `HistoryScreen`, and `NotificationsScreen` are fully reactive).
+
+---
+
 ## [3.1.0] - 2026-12-20
 
 ### Root-Cause Bug Fixes: Instant Posters, Crash-Free IME Search, Universal Multi-Download Relay & Cohesive Anime-First UI/UX

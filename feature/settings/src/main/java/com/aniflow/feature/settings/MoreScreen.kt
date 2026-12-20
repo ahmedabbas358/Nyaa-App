@@ -52,10 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import com.aniflow.core.ui.R
 import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
@@ -122,7 +124,7 @@ fun MoreScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             AniScreenHeader(
-                title = "More",
+                title = stringResource(R.string.more_title),
                 actions = {
                     IconButton(
                         onClick = {
@@ -226,7 +228,7 @@ fun MoreScreen(
             item {
                 Column {
                     AniSectionHeader(
-                        title = "Library & Relay",
+                        title = stringResource(R.string.more_group_library),
                         subtitle = "Favorites, pinned uploaders, saved queries, and export routing"
                     )
                     Card(
@@ -278,7 +280,7 @@ fun MoreScreen(
             item {
                 Column {
                     AniSectionHeader(
-                        title = "Appearance, Servers & System",
+                        title = stringResource(R.string.more_group_system),
                         subtitle = "Themes, remote servers, mirror health, and updates"
                     )
                     Card(

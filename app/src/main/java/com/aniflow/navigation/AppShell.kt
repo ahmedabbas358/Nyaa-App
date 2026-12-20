@@ -1,6 +1,9 @@
 package com.aniflow.navigation
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
@@ -204,7 +208,7 @@ fun AppShell(
                         val title = stringResource(dest.titleRes)
 
                         NavigationRailItem(
-                            icon = { Icon(dest.icon, contentDescription = title) },
+                            icon = { Icon(if (selected) dest.icon else dest.unselectedIcon, contentDescription = title) },
                             label = {
                                 Text(
                                     text = title,
@@ -262,7 +266,7 @@ private fun PrecisionDockedBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .height(62.dp)
+                    .height(64.dp)
                     .padding(horizontal = 6.dp)
             ) {
                 destinations.forEach { dest ->
@@ -272,14 +276,27 @@ private fun PrecisionDockedBottomBar(
 
                     val pillBg by animateColorAsState(
                         targetValue = if (selected) colors.dockActiveContainer else Color.Transparent,
+                        animationSpec = tween(220),
                         label = "dockIndicatorBg"
+                    )
+                    val pillWidth by animateDpAsState(
+                        targetValue = if (selected) 56.dp else 0.dp,
+                        animationSpec = tween(220),
+                        label = "dockIndicatorWidth"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 1.0f,
+                        animationSpec = tween(180),
+                        label = "dockIconScale"
                     )
                     val iconTint by animateColorAsState(
                         targetValue = if (selected) colors.dockActiveContent else colors.dockInactiveIcon,
+                        animationSpec = tween(180),
                         label = "dockIconTint"
                     )
                     val labelColor by animateColorAsState(
                         targetValue = if (selected) colors.primary else colors.dockInactiveIcon,
+                        animationSpec = tween(180),
                         label = "dockLabelColor"
                     )
                     val interactionSource = remember { MutableInteractionSource() }
@@ -300,19 +317,28 @@ private fun PrecisionDockedBottomBar(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .width(52.dp)
-                                .height(30.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(pillBg)
+                                .width(56.dp)
+                                .height(32.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(pillWidth)
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(pillBg)
+                            )
                             Box(contentAlignment = Alignment.TopEnd) {
                                 Icon(
-                                    imageVector = dest.icon,
+                                    imageVector = if (selected) dest.icon else dest.unselectedIcon,
                                     contentDescription = title,
                                     tint = iconTint,
                                     modifier = Modifier
                                         .padding(horizontal = 4.dp)
-                                        .size(20.dp)
+                                        .size(21.dp)
+                                        .graphicsLayer(
+                                            scaleX = iconScale,
+                                            scaleY = iconScale
+                                        )
                                 )
                                 if (dest.route == ScreenRoute.Downloads && stagedCount > 0) {
                                     Box(

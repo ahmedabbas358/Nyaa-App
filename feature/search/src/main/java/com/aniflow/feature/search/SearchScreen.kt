@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.aniflow.core.ui.R
 import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.settings.FeedDisplayMode
 import com.aniflow.core.ui.theme.AniFlowTheme
@@ -833,7 +835,7 @@ fun SearchScreen(
                                                 ) {
                                                     Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
                                                     Spacer(Modifier.width(4.dp))
-                                                    Text("Stage", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                                    Text(stringResource(R.string.home_action_stage), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                                 }
                                             }
 
@@ -846,7 +848,7 @@ fun SearchScreen(
                                             ) {
                                                 Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(5.dp))
-                                                Text("Relay", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
+                                                Text(stringResource(R.string.home_action_relay), fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                                             }
                                         }
                                     }

@@ -37,17 +37,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.feature.downloads.DownloadsViewModel
 import com.aniflow.feature.downloads.model.DownloadStateUi
 import com.aniflow.feature.downloads.util.ByteSizeFormatter
@@ -65,6 +59,7 @@ fun DownloadStatisticsScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState = viewModel?.uiState?.collectAsState()?.value
+    val colors = AniFlowTheme.colors
     val tasks = uiState?.rawTasks ?: emptyList()
 
     val totalDownloadedBytes = tasks.sumOf { it.downloadedBytes }
@@ -94,16 +89,16 @@ fun DownloadStatisticsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Download Statistics", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("Download Statistics", style = AppTypography.headline, color = colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
-        containerColor = DarkBackground
+        containerColor = colors.background
     ) { padding ->
         if (tasks.isEmpty()) {
             Box(
@@ -117,12 +112,12 @@ fun DownloadStatisticsScreen(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier.padding(AppSpacing.xl)
                 ) {
-                    Text("No Download Statistics", style = AppTypography.headline.copy(fontSize = 16.sp), color = TextPrimary)
+                    Text("No Download Statistics", style = AppTypography.headline.copy(fontSize = 16.sp), color = colors.textPrimary)
                     Spacer(Modifier.height(AppSpacing.xs))
                     Text(
                         "Complete download tasks to view real metrics, volume usage, and transfer breakdown.",
                         style = AppTypography.body,
-                        color = TextMuted
+                        color = colors.textMuted
                     )
                 }
             }
@@ -154,13 +149,13 @@ fun DownloadStatisticsScreen(
 
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = RoundedCornerShape(AppShapes.sm),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(AppSpacing.md)) {
-                            Text("Task Completion Breakdown", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                            Text("Task Completion Breakdown", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
                             Spacer(Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -168,13 +163,13 @@ fun DownloadStatisticsScreen(
                             ) {
                                 Text("Completed: $completedCount ($completionPercent%)", style = AppTypography.caption, color = AppSemanticColors.Success)
                                 Text("Failed: $failedCount", style = AppTypography.caption, color = AppSemanticColors.Error)
-                                Text("Total: $totalCount", style = AppTypography.caption, color = TextMuted)
+                                Text("Total: $totalCount", style = AppTypography.caption, color = colors.textMuted)
                             }
                             Spacer(Modifier.height(6.dp))
                             LinearProgressIndicator(
                                 progress = { if (totalCount > 0) completedCount.toFloat() / totalCount else 0f },
                                 color = AppSemanticColors.Success,
-                                trackColor = DarkCardBorder,
+                                trackColor = colors.border,
                                 strokeCap = StrokeCap.Round,
                                 modifier = Modifier.fillMaxWidth().height(8.dp)
                             )
@@ -184,14 +179,14 @@ fun DownloadStatisticsScreen(
 
                 if (failureReasons.isNotEmpty()) {
                     item {
-                        Text("Failure Analytics", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+                        Text("Failure Analytics", style = AppTypography.headline.copy(fontSize = 15.sp), color = colors.textPrimary)
                     }
 
                     items(failureReasons) { (reason, count) ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
                             shape = RoundedCornerShape(AppShapes.sm),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -202,9 +197,9 @@ fun DownloadStatisticsScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = AppSemanticColors.Error, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(reason, style = AppTypography.body.copy(fontSize = 12.sp), color = TextPrimary)
+                                    Text(reason, style = AppTypography.body.copy(fontSize = 12.sp), color = colors.textPrimary)
                                 }
-                                Text("$count times", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = TextMuted)
+                                Text("$count times", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
                             }
                         }
                     }
@@ -212,14 +207,14 @@ fun DownloadStatisticsScreen(
 
                 if (animeBreakdown.isNotEmpty()) {
                     item {
-                        Text("Top Downloaded Anime", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+                        Text("Top Downloaded Anime", style = AppTypography.headline.copy(fontSize = 15.sp), color = colors.textPrimary)
                     }
 
                     items(animeBreakdown) { (anime, size, count) ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
                             shape = RoundedCornerShape(AppShapes.sm),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -227,8 +222,8 @@ fun DownloadStatisticsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(anime, style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = TextPrimary)
-                                Text("$size • $count", style = AppTypography.caption, color = PrimaryIndigo)
+                                Text(anime, style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = colors.textPrimary)
+                                Text("$size • $count", style = AppTypography.caption, color = colors.primary)
                             }
                         }
                     }
@@ -240,16 +235,17 @@ fun DownloadStatisticsScreen(
 
 @Composable
 private fun StatMetricCard(modifier: Modifier = Modifier, label: String, value: String) {
+    val colors = AniFlowTheme.colors
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
-            Text(label, style = AppTypography.caption, color = TextMuted)
+            Text(label, style = AppTypography.caption, color = colors.textMuted)
             Spacer(Modifier.height(4.dp))
-            Text(value, style = AppTypography.headline.copy(fontSize = 18.sp), color = TextPrimary)
+            Text(value, style = AppTypography.headline.copy(fontSize = 18.sp), color = colors.textPrimary)
         }
     }
 }

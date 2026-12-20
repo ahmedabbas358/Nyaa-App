@@ -42,17 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.feature.downloads.DownloadsViewModel
 import com.aniflow.feature.downloads.model.DownloadStateUi
 
@@ -69,6 +63,7 @@ fun DownloadHistoryScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState = viewModel?.uiState?.collectAsState()?.value
+    val colors = AniFlowTheme.colors
     val allTasks = uiState?.rawTasks ?: emptyList()
     val terminalTasks = allTasks.filter { it.state == DownloadStateUi.Completed || it.state == DownloadStateUi.Failed }
 
@@ -84,10 +79,10 @@ fun DownloadHistoryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Download History", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("Download History", style = AppTypography.headline, color = colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                     }
                 },
                 actions = {
@@ -95,14 +90,14 @@ fun DownloadHistoryScreen(
                         IconButton(onClick = {
                             terminalTasks.forEach { task -> viewModel?.cancelTask(task.id) }
                         }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Clear History", tint = TextMuted)
+                            Icon(Icons.Default.Delete, contentDescription = "Clear History", tint = colors.textMuted)
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
-        containerColor = DarkBackground
+        containerColor = colors.background
     ) { padding ->
         Column(
             modifier = modifier
@@ -128,13 +123,13 @@ fun DownloadHistoryScreen(
                         onClick = { selectedFilter = tab },
                         label = { Text("$tab ($count)", style = AppTypography.caption) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = PrimaryIndigo.copy(alpha = 0.2f),
-                            selectedLabelColor = PrimaryIndigo,
-                            containerColor = DarkSurface,
-                            labelColor = TextMuted
+                            selectedContainerColor = colors.primarySubtle,
+                            selectedLabelColor = colors.primary,
+                            containerColor = colors.surface,
+                            labelColor = colors.textMuted
                         ),
                         border = FilterChipDefaults.filterChipBorder(
-                            borderColor = if (isSelected) PrimaryIndigo else DarkCardBorder,
+                            borderColor = if (isSelected) colors.primary else colors.border,
                             enabled = true,
                             selected = isSelected
                         )
@@ -152,12 +147,12 @@ fun DownloadHistoryScreen(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier.padding(AppSpacing.xl)
                     ) {
-                        Text("No Download History", style = AppTypography.headline.copy(fontSize = 16.sp), color = TextPrimary)
+                        Text("No Download History", style = AppTypography.headline.copy(fontSize = 16.sp), color = colors.textPrimary)
                         Spacer(Modifier.height(AppSpacing.xs))
                         Text(
                             "Finished and failed download tasks will appear here.",
                             style = AppTypography.body,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
                 }
@@ -169,9 +164,9 @@ fun DownloadHistoryScreen(
                 ) {
                     items(displayedTasks, key = { it.id.value }) { task ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
                             shape = RoundedCornerShape(AppShapes.sm),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -197,13 +192,13 @@ fun DownloadHistoryScreen(
                                         Text(
                                             text = task.title,
                                             style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
-                                            color = TextPrimary,
+                                            color = colors.textPrimary,
                                             maxLines = 1
                                         )
                                         Text(
                                             text = "${task.downloadedBytesFormatted} • ${task.destinationPath}",
                                             style = AppTypography.caption,
-                                            color = TextSecondary
+                                            color = colors.textSecondary
                                         )
                                     }
                                 }
@@ -211,11 +206,11 @@ fun DownloadHistoryScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (task.state == DownloadStateUi.Failed) {
                                         IconButton(onClick = { viewModel?.resumeTask(task.id) }) {
-                                            Icon(Icons.Default.Refresh, contentDescription = "Retry", tint = PrimaryIndigo)
+                                            Icon(Icons.Default.Refresh, contentDescription = "Retry", tint = colors.primary)
                                         }
                                     }
                                     IconButton(onClick = { viewModel?.cancelTask(task.id) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = TextMuted)
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.textMuted)
                                     }
                                 }
                             }

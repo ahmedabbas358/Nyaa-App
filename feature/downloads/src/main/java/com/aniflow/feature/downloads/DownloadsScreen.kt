@@ -62,9 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.R
 import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.components.BentoHeroCard
 import com.aniflow.core.ui.components.BentoPastelCard
@@ -194,7 +196,7 @@ fun DownloadsScreen(
                         )
                     } else {
                         AniScreenHeader(
-                            title = "Relay Hub",
+                            title = stringResource(R.string.relay_hub_title),
                             subtitle = "${stagedTasks.size} staged • ${relayedTasks.size} relayed",
                             actions = {
                                 IconButton(onClick = { isSearchVisible = true }) {

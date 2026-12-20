@@ -1,6 +1,7 @@
 package com.aniflow.core.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,8 +69,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
+import androidx.core.graphics.drawable.toBitmap
+import com.aniflow.core.ui.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -397,7 +402,7 @@ fun TorrentClientDispatchModal(
                             letterSpacing = 0.5.sp
                         )
                         Text(
-                            text = "Multi-Download Broker",
+                            text = stringResource(R.string.relay_modal_title),
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = colors.heroOnSurface
@@ -435,7 +440,7 @@ fun TorrentClientDispatchModal(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Target Downloader App (${installedApps.size} found)",
+                    text = "${stringResource(R.string.relay_target_header)} (${installedApps.size})",
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = colors.textPrimary
@@ -480,6 +485,14 @@ fun TorrentClientDispatchModal(
             ) {
                 items(installedApps) { app ->
                     val isSelected = selectedAppPackage == app.packageName
+                    val appIconBitmap = remember(app.packageName) {
+                        runCatching {
+                            context.packageManager
+                                .getApplicationIcon(app.packageName)
+                                .toBitmap(64, 64)
+                                .asImageBitmap()
+                        }.getOrNull()
+                    }
                     Surface(
                         color = if (isSelected) colors.primary else colors.surfaceVariant,
                         shape = RoundedCornerShape(14.dp),
@@ -492,15 +505,25 @@ fun TorrentClientDispatchModal(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.Download,
-                                contentDescription = null,
-                                tint = if (isSelected) colors.onPrimary else colors.textSecondary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
+                            if (appIconBitmap != null) {
+                                Image(
+                                    bitmap = appIconBitmap,
+                                    contentDescription = app.displayName,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.Download,
+                                    contentDescription = null,
+                                    tint = if (isSelected) colors.onPrimary else colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(7.dp))
                             Column {
                                 Text(
                                     text = app.displayName,
@@ -546,18 +569,18 @@ fun TorrentClientDispatchModal(
                                 imageVector = Icons.Default.Apps,
                                 contentDescription = null,
                                 tint = if (isSelected) colors.onPrimary else colors.textSecondary,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Column {
                                 Text(
-                                    text = "Any App",
+                                    text = stringResource(R.string.relay_any_app),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isSelected) colors.onPrimary else colors.textPrimary
                                 )
                                 Text(
-                                    text = "System Picker",
+                                    text = stringResource(R.string.relay_system_picker),
                                     fontSize = 9.sp,
                                     color = if (isSelected) colors.onPrimary.copy(alpha = 0.85f) else colors.textSecondary
                                 )
@@ -581,7 +604,10 @@ fun TorrentClientDispatchModal(
                         .fillMaxWidth()
                         .padding(bottom = 10.dp)
                 ) {
-                    listOf(0 to "Direct Relay (Auto)", 1 to "All-at-Once Batch").forEach { (tabIdx, tabLabel) ->
+                    listOf(
+                        0 to stringResource(R.string.relay_tab_direct),
+                        1 to stringResource(R.string.relay_tab_batch)
+                    ).forEach { (tabIdx, tabLabel) ->
                         val active = selectedBatchTab == tabIdx
                         Surface(
                             color = if (active) colors.primarySubtle else colors.surfaceVariant,
@@ -1138,12 +1164,40 @@ fun TorrentClientDispatchModal(
             Spacer(Modifier.height(12.dp))
 
             if (relayItems.size > 1) {
-                Text(
-                    text = "Individual Queue (${relayedIndices.size}/${relayItems.size} sent)",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textSecondary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Individual Queue (${relayedIndices.size}/${relayItems.size} sent)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textSecondary
+                    )
+                    if (relayedIndices.isNotEmpty()) {
+                        Surface(
+                            color = colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.clickable {
+                                autoAdvanceJob?.cancel()
+                                autoRelayActive = false
+                                waitingForExternalReturn = false
+                                relayedIndices.clear()
+                                statusBanner = "Queue reset — ready to re-send all ${relayItems.size}"
+                            }
+                        ) {
+                            Text(
+                                text = "Reset",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primary,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
 
                 Column(

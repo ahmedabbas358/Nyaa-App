@@ -5,7 +5,7 @@
     <string name="nav_home">الرئيسية</string>
     <string name="nav_search">البحث</string>
     <string name="nav_portal">البوابة</string>
-    <string name="nav_downloads">الوسيط</string>
+    <string name="nav_downloads">التحميلات</string>
     <string name="nav_library">المكتبة</string>
     <string name="nav_more">المزيد</string>
 
@@ -507,4 +507,26 @@
     <string name="broker_add_queue">إضافة لقائمة الوسيط</string>
     <string name="broker_relay_all_staged">تمرير جميع العناصر</string>
     <string name="broker_open_live_portal">فتح في بوابة Nyaa الحية</string>
+
+    <!-- v4.0 Cinema UI/UX & Relay Localization -->
+    <string name="home_spotlight_badge">مميز الآن</string>
+    <string name="home_trending_series">الأكثر رواجاً والسلاسل</string>
+    <string name="home_action_relay">إرسال</string>
+    <string name="home_action_stage">تجهيز</string>
+    <string name="home_action_inspect">تفاصيل</string>
+    <string name="home_action_paste">لصق</string>
+    <string name="home_staged_badge">مُجهَّز ✓</string>
+    <string name="relay_hub_title">مركز التحميل الجماعي</string>
+    <string name="relay_modal_title">التمرير الجماعي للتطبيقات</string>
+    <string name="relay_tab_direct">إرسال مباشر تلقائي</string>
+    <string name="relay_tab_batch">دفعة واحدة للكل</string>
+    <string name="relay_any_app">أي تطبيق</string>
+    <string name="relay_system_picker">اختيار النظام</string>
+    <string name="relay_target_header">تطبيق التحميل المستهدف</string>
+    <string name="portal_select_page">تحديد الصفحة</string>
+    <string name="portal_unselect">إلغاء التحديد</string>
+    <string name="portal_relay_all">إرسال الكل</string>
+    <string name="more_title">المزيد</string>
+    <string name="more_group_library">المكتبة والتحميل</string>
+    <string name="more_group_system">المظهر والخوادم والنظام</string>
 </resources>

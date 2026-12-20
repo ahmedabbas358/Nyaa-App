@@ -65,18 +65,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.domain.automation.model.AutomationAction
 import com.aniflow.domain.automation.model.AutomationDryRunResult
 import com.aniflow.domain.automation.model.AutomationExecution
@@ -120,6 +113,7 @@ fun AutomationDashboardScreen(
     val rules = remember { mutableStateListOf<AutomationRule>().apply { addAll(initialRules) } }
     val pendingReviews = remember { mutableStateListOf<ReviewItem>().apply { addAll(initialPendingReviews) } }
     val executionHistory = remember { mutableStateListOf<AutomationExecution>().apply { addAll(initialHistory) } }
+    val colors = AniFlowTheme.colors
 
     Scaffold(
         topBar = {
@@ -129,12 +123,12 @@ fun AutomationDashboardScreen(
                 onBack = onBack,
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextPrimary)
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = colors.textPrimary)
                     }
                 }
             )
         },
-        containerColor = DarkBackground
+        containerColor = colors.background
     ) { padding ->
         Column(
             modifier = modifier
@@ -169,12 +163,12 @@ fun AutomationDashboardScreen(
             val tabs = listOf("Rules (${rules.size})", "History (${executionHistory.size})")
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = DarkSurface,
-                contentColor = PrimaryIndigo,
+                containerColor = colors.surface,
+                contentColor = colors.primary,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        color = PrimaryIndigo
+                        color = colors.primary
                     )
                 }
             ) {
@@ -186,7 +180,7 @@ fun AutomationDashboardScreen(
                             Text(
                                 text = title,
                                 style = AppTypography.body,
-                                color = if (selectedTab == index) PrimaryIndigo else TextMuted
+                                color = if (selectedTab == index) colors.primary else colors.textMuted
                             )
                         }
                     )
@@ -271,17 +265,18 @@ private fun MasterKillSwitchBanner(
     isEnabled: Boolean,
     onToggle: (Boolean) -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
         colors = CardDefaults.cardColors(
-            containerColor = if (isEnabled) DarkSurfaceVariant else AppSemanticColors.Error.copy(alpha = 0.15f)
+            containerColor = if (isEnabled) colors.surfaceVariant else AppSemanticColors.Error.copy(alpha = 0.15f)
         ),
         shape = RoundedCornerShape(AppShapes.sm),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (isEnabled) DarkCardBorder else AppSemanticColors.Error
+            if (isEnabled) colors.border else AppSemanticColors.Error
         )
     ) {
         Row(
@@ -295,22 +290,22 @@ private fun MasterKillSwitchBanner(
                 Text(
                     text = if (isEnabled) "Global Automation Active" else "Global Automation PAUSED",
                     style = AppTypography.body.copy(fontWeight = FontWeight.Bold),
-                    color = if (isEnabled) TextPrimary else AppSemanticColors.Error
+                    color = if (isEnabled) colors.textPrimary else AppSemanticColors.Error
                 )
                 Text(
                     text = if (isEnabled) "Rules evaluate triggers and schedules normally." else "All background triggers & auto-downloads are stopped.",
                     style = AppTypography.caption,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
             Switch(
                 checked = isEnabled,
                 onCheckedChange = onToggle,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = PrimaryIndigo,
-                    checkedTrackColor = PrimaryIndigo.copy(alpha = 0.5f),
+                    checkedThumbColor = colors.primary,
+                    checkedTrackColor = colors.primary.copy(alpha = 0.5f),
                     uncheckedThumbColor = AppSemanticColors.Error,
-                    uncheckedTrackColor = DarkBackground
+                    uncheckedTrackColor = colors.background
                 )
             )
         }
@@ -322,6 +317,7 @@ private fun ReviewQueueBanner(
     pendingCount: Int,
     onClick: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -347,12 +343,12 @@ private fun ReviewQueueBanner(
                     Text(
                         text = "$pendingCount Items Need Your Review",
                         style = AppTypography.body.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "Ambiguous titles or large batches held safely.",
                         style = AppTypography.caption,
-                        color = TextMuted
+                        color = colors.textMuted
                     )
                 }
             }
@@ -382,16 +378,17 @@ private fun AutomationStatsOverviewRow(
 
 @Composable
 private fun StatCard(modifier: Modifier = Modifier, label: String, value: String) {
+    val colors = AniFlowTheme.colors
     Card(
         modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.sm)) {
-            Text(label, style = AppTypography.caption, color = TextMuted, maxLines = 1)
+            Text(label, style = AppTypography.caption, color = colors.textMuted, maxLines = 1)
             Spacer(Modifier.height(2.dp))
-            Text(value, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+            Text(value, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
         }
     }
 }
@@ -401,11 +398,12 @@ private fun AutomationRuleCard(
     rule: AutomationRule,
     onToggle: (Boolean) -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(AppShapes.md),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
             Row(
@@ -414,19 +412,19 @@ private fun AutomationRuleCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(rule.name, style = AppTypography.headline.copy(fontSize = 16.sp), color = TextPrimary)
+                    Text(rule.name, style = AppTypography.headline.copy(fontSize = 16.sp), color = colors.textPrimary)
                     Spacer(Modifier.height(2.dp))
-                    Text("Priority ${rule.priority} • Cooldown ${rule.cooldown.scope}", style = AppTypography.caption, color = TextMuted)
+                    Text("Priority ${rule.priority} • Cooldown ${rule.cooldown.scope}", style = AppTypography.caption, color = colors.textMuted)
                 }
                 Switch(
                     checked = rule.enabled,
                     onCheckedChange = onToggle,
-                    colors = SwitchDefaults.colors(checkedThumbColor = PrimaryIndigo, checkedTrackColor = PrimaryIndigo.copy(alpha = 0.5f))
+                    colors = SwitchDefaults.colors(checkedThumbColor = colors.primary, checkedTrackColor = colors.primary.copy(alpha = 0.5f))
                 )
             }
             Spacer(Modifier.height(AppSpacing.sm))
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
-                BadgeChip(label = "Trigger: ${rule.trigger::class.simpleName}", color = PrimaryIndigo)
+                BadgeChip(label = "Trigger: ${rule.trigger::class.simpleName}", color = colors.primary)
                 BadgeChip(label = "Action: ${rule.actions.firstOrNull()?.let { it::class.simpleName } ?: "Queue"}", color = AppSemanticColors.Success)
             }
         }
@@ -438,20 +436,21 @@ private fun AutomationExecutionCard(
     execution: AutomationExecution,
     onClick: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     val statusColor = when (execution.state) {
         AutomationExecutionState.Completed -> AppSemanticColors.Success
         AutomationExecutionState.Blocked -> AppSemanticColors.Warning
         AutomationExecutionState.Failed -> AppSemanticColors.Error
-        else -> TextMuted
+        else -> colors.textMuted
     }
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
     ) {
         Row(
             modifier = Modifier
@@ -461,7 +460,7 @@ private fun AutomationExecutionCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(execution.targetIdentity, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                Text(execution.targetIdentity, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "Status: ${execution.state.name} • ${execution.result?.let { it::class.simpleName } ?: ""}",
@@ -469,7 +468,7 @@ private fun AutomationExecutionCard(
                     color = statusColor
                 )
             }
-            Icon(Icons.Default.Info, contentDescription = "Explainability Detail", tint = TextMuted)
+            Icon(Icons.Default.Info, contentDescription = "Explainability Detail", tint = colors.textMuted)
         }
     }
 }
@@ -493,22 +492,23 @@ private fun ExplainabilityBottomSheet(
     execution: AutomationExecution,
     onDismiss: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = DarkSurface
+        containerColor = colors.surfaceElevated
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(AppSpacing.lg)
         ) {
-            Text("Decision Trace & Explainability", style = AppTypography.headline, color = TextPrimary)
+            Text("Decision Trace & Explainability", style = AppTypography.headline, color = colors.textPrimary)
             Spacer(Modifier.height(AppSpacing.xs))
-            Text("Target: ${execution.targetIdentity}", style = AppTypography.body, color = PrimaryIndigo)
+            Text("Target: ${execution.targetIdentity}", style = AppTypography.body, color = colors.primary)
             Spacer(Modifier.height(AppSpacing.md))
 
-            Text("Trace Log:", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = TextMuted)
+            Text("Trace Log:", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
             Spacer(Modifier.height(AppSpacing.xs))
 
             execution.explainabilityLog.forEach { step ->
@@ -519,16 +519,16 @@ private fun ExplainabilityBottomSheet(
                     horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                 ) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, tint = AppSemanticColors.Success, modifier = Modifier.size(16.dp))
-                    Text(step, style = AppTypography.body.copy(fontSize = 13.sp), color = TextSecondary)
+                    Text(step, style = AppTypography.body.copy(fontSize = 13.sp), color = colors.textSecondary)
                 }
             }
             Spacer(Modifier.height(AppSpacing.lg))
             Button(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
             ) {
-                Text("Close")
+                Text("Close", fontWeight = FontWeight.Bold, color = colors.onPrimary)
             }
         }
     }
@@ -540,10 +540,11 @@ private fun SimulationResultBottomSheet(
     result: AutomationDryRunResult,
     onDismiss: () -> Unit
 ) {
+    val colors = AniFlowTheme.colors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = DarkSurface
+        containerColor = colors.surfaceElevated
     ) {
         Column(
             modifier = Modifier
@@ -554,39 +555,39 @@ private fun SimulationResultBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = PrimaryIndigo)
-                Text("Dry Run Simulation Result", style = AppTypography.headline, color = TextPrimary)
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = colors.primary)
+                Text("Dry Run Simulation Result", style = AppTypography.headline, color = colors.textPrimary)
             }
             Spacer(Modifier.height(AppSpacing.sm))
             Text(
                 "Simulated without modifying library, files, or queue side-effects.",
                 style = AppTypography.caption,
-                color = TextMuted
+                color = colors.textMuted
             )
             Spacer(Modifier.height(AppSpacing.md))
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Matches found: ${result.matchesCount}", style = AppTypography.body, color = TextSecondary)
+                Text("Matches found: ${result.matchesCount}", style = AppTypography.body, color = colors.textSecondary)
                 Text("Would Download: ${result.wouldDownloadCount}", style = AppTypography.body, color = AppSemanticColors.Success)
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Needs Review: ${result.wouldReviewCount}", style = AppTypography.body, color = AppSemanticColors.Warning)
-                Text("Would Skip: ${result.wouldSkipCount}", style = AppTypography.body, color = TextMuted)
+                Text("Would Skip: ${result.wouldSkipCount}", style = AppTypography.body, color = colors.textMuted)
             }
             Spacer(Modifier.height(AppSpacing.md))
-            Text("Actions Preview:", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = TextMuted)
+            Text("Actions Preview:", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
             Spacer(Modifier.height(AppSpacing.xs))
             result.actionsPreview.forEach { action ->
-                Text("• $action", style = AppTypography.body.copy(fontSize = 13.sp), color = TextSecondary)
+                Text("• $action", style = AppTypography.body.copy(fontSize = 13.sp), color = colors.textSecondary)
             }
 
             Spacer(Modifier.height(AppSpacing.lg))
             Button(
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)
             ) {
-                Text("Done")
+                Text("Done", fontWeight = FontWeight.Bold, color = colors.onPrimary)
             }
         }
     }

@@ -42,17 +42,11 @@ import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniDialog
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.AniStatusBadge
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 enum class SearchHistoryPeriod {
     Today,
@@ -85,6 +79,7 @@ fun SearchHistoryScreen(
 ) {
     var historyItems by remember { mutableStateOf<List<SearchHistoryItemUiModel>>(emptyList()) }
     var showClearConfirmation by remember { mutableStateOf(false) }
+    val colors = AniFlowTheme.colors
 
     val groupedItems = historyItems.groupBy { it.period }
 
@@ -107,7 +102,7 @@ fun SearchHistoryScreen(
                 }
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { padding ->
         if (historyItems.isEmpty()) {
@@ -134,7 +129,7 @@ fun SearchHistoryScreen(
                             Text(
                                 text = period.name,
                                 style = AppTypography.SectionTitle,
-                                color = TextPrimary,
+                                color = colors.textPrimary,
                                 modifier = Modifier.padding(vertical = AppSpacing.xs)
                             )
                         }
@@ -179,10 +174,11 @@ private fun SearchHistoryRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.small,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -199,7 +195,7 @@ private fun SearchHistoryRow(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = null,
-                    tint = TextMuted,
+                    tint = colors.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(AppSpacing.sm))
@@ -207,19 +203,19 @@ private fun SearchHistoryRow(
                     Text(
                         text = item.query,
                         style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Medium),
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = item.timestampFormatted,
                             style = AppTypography.Caption,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                         Spacer(modifier = Modifier.width(AppSpacing.xs))
                         Text(
                             text = "• ${item.scope}",
                             style = AppTypography.Caption,
-                            color = PrimaryIndigo
+                            color = colors.primary
                         )
                     }
                 }
@@ -230,14 +226,14 @@ private fun SearchHistoryRow(
                     Icon(
                         imageVector = Icons.Default.BookmarkBorder,
                         contentDescription = "Save Search",
-                        tint = TextSecondary
+                        tint = colors.textSecondary
                     )
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Remove item",
-                        tint = TextMuted
+                        tint = colors.textMuted
                     )
                 }
             }

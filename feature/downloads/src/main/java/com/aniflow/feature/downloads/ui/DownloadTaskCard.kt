@@ -7,12 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.aniflow.core.ui.components.AnimePosterImage
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -96,7 +98,9 @@ fun DownloadTaskCard(
         else -> colors.primary
     }
 
-    val torrentUrl = task.torrentUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
+    val torrentUrl = remember(task.torrentUrl, task.sourceUrlOrMagnet, context) {
+        TorrentClientBridge.resolveTorrentUrlOrNull(context, task.torrentUrl ?: task.sourceUrlOrMagnet)
+    }
     val primaryLink = task.sourceUrlOrMagnet ?: torrentUrl
     val accessibilityDesc = "${task.title}, $statusLabel"
 
@@ -231,17 +235,32 @@ fun DownloadTaskCard(
 
             Spacer(Modifier.height(8.dp))
 
-            Text(
-                text = task.title,
-                style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                color = colors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            task.errorMessage?.takeIf { isFailed && it.isNotBlank() }?.let { err ->
-                Spacer(Modifier.height(4.dp))
-                Text(text = err, fontSize = 11.sp, color = ErrorRose, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                AnimePosterImage(
+                    rawTitle = task.animeTitle.ifBlank { task.title },
+                    cornerRadius = 10.dp,
+                    showScoreBadge = false,
+                    modifier = Modifier
+                        .width(48.dp)
+                        .aspectRatio(2f / 3f)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = task.title,
+                        style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.5.sp),
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    task.errorMessage?.takeIf { isFailed && it.isNotBlank() }?.let { err ->
+                        Spacer(Modifier.height(3.dp))
+                        Text(text = err, fontSize = 11.sp, color = ErrorRose, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
 
             Spacer(Modifier.height(10.dp))

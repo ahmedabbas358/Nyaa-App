@@ -89,13 +89,13 @@ val PrimaryIndigoVariant = VibrantLavender
 val SecondaryTeal = SoftLavender
 val AccentCyan = VibrantLavender
 
-// Dark Theme Surfaces — Refined Layered Obsidian Slate Canvas
-val DarkBackground = Color(0xFF0A0C12)          // Deep Obsidian Slate canvas
-val DarkSurface = Color(0xFF12151F)             // Surface container / cards
-val DarkSurfaceElevated = Color(0xFF181C2A)     // Elevated bottom sheet, chrome & menus
-val DarkSurfaceVariant = Color(0xFF202536)      // Chips, inputs, nested tiles
-val DarkCardBorder = Color(0xFF293047)          // Crisp hairline card stroke
-val DarkCardBorderSubtle = Color(0xFF1B2030)
+// Dark Theme Surfaces — Refined Deep OLED Obsidian Cinema Canvas
+val DarkBackground = Color(0xFF090B12)          // Deep Obsidian Cinema canvas
+val DarkSurface = Color(0xFF121622)             // Surface container / cards
+val DarkSurfaceElevated = Color(0xFF181D2D)     // Elevated bottom sheet, chrome & menus
+val DarkSurfaceVariant = Color(0xFF1E2438)      // Chips, inputs, nested tiles
+val DarkCardBorder = Color(0xFF283049)          // Crisp hairline card stroke
+val DarkCardBorderSubtle = Color(0xFF191F30)
 
 // Light Theme Surfaces — Crisp Daylight Alabaster Canvas
 val LightBackground = Color(0xFFF5F7FB)         // Cool alabaster canvas
@@ -200,12 +200,19 @@ fun createAniFlowColorScheme(
             ThemeAccent.EmeraldMint -> Color(0xFF122C24)
             ThemeAccent.CrimsonCyber -> Color(0xFF322510)
         }
+        val heroSurface = when (accent) {
+            ThemeAccent.ObsidianLime -> Color(0xFF1C2314)
+            ThemeAccent.MidnightIndigo -> Color(0xFF1A1F38)
+            ThemeAccent.SakuraRose -> Color(0xFF2B1522)
+            ThemeAccent.EmeraldMint -> Color(0xFF102620)
+            ThemeAccent.CrimsonCyber -> Color(0xFF291F11)
+        }
         val heroEnd = when (accent) {
-            ThemeAccent.ObsidianLime -> Color(0xFFAAD834)
-            ThemeAccent.MidnightIndigo -> Color(0xFF6366F1)
-            ThemeAccent.SakuraRose -> Color(0xFFF43F5E)
-            ThemeAccent.EmeraldMint -> Color(0xFF10B981)
-            ThemeAccent.CrimsonCyber -> Color(0xFFF59E0B)
+            ThemeAccent.ObsidianLime -> Color(0xFF12170D)
+            ThemeAccent.MidnightIndigo -> Color(0xFF121628)
+            ThemeAccent.SakuraRose -> Color(0xFF1A0F17)
+            ThemeAccent.EmeraldMint -> Color(0xFF0C1A16)
+            ThemeAccent.CrimsonCyber -> Color(0xFF1A150C)
         }
         val secondary = accent.secondarySwatch
         val tertiary = when (accent) {
@@ -262,12 +269,12 @@ fun createAniFlowColorScheme(
             textMuted = TextMuted,
             isDark = true,
             accentHex = accent.darkAccentHex,
-            heroSurface = primary,
+            heroSurface = heroSurface,
             heroGradientEnd = heroEnd,
-            heroOnSurface = InkOnAccent,
-            heroPillSurface = Color(0xFF141620),
-            dockContainer = Color(0xFF10131C),
-            dockBorder = Color(0xFF23293E),
+            heroOnSurface = TextPrimary,
+            heroPillSurface = primary.copy(alpha = 0.22f),
+            dockContainer = Color(0xFF0E111B),
+            dockBorder = Color(0xFF20263B),
             dockItemSurface = Color(0x00000000),
             dockInactiveIcon = Color(0xFF8B93AE),
             dockActiveContainer = primary.copy(alpha = 0.20f),

@@ -156,7 +156,7 @@ fun AboutScreen(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = "Version $installedVersion (Build 310)",
+                            text = "Version $installedVersion (Build 400)",
                             style = AppTypography.Caption,
                             color = colors.primary,
                             fontWeight = FontWeight.Bold,

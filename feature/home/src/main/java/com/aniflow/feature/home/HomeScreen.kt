@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.widget.Toast
@@ -83,6 +85,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1008,16 +1011,20 @@ private fun HomeDashboardContent(
     val multiSeriesGroups = remember(state.groupedAnime) {
         state.groupedAnime.filter { it.releases.size >= 2 }
     }
-    val featuredRelease = remember(releasesToDisplay) {
-        releasesToDisplay.maxByOrNull { it.seeders + (if (it.isTrusted) 250 else 0) }
+    val featuredSlides = remember(releasesToDisplay) {
+        releasesToDisplay
+            .sortedByDescending { it.seeders + (if (it.isTrusted) 250 else 0) }
+            .distinctBy { it.animeTitle.ifBlank { it.title }.lowercase() }
+            .take(5)
     }
-    val unifiedCarousel = remember(releasesToDisplay, multiSeriesGroups) {
+    val featuredIds = remember(featuredSlides) { featuredSlides.map { it.id }.toSet() }
+    val unifiedCarousel = remember(releasesToDisplay, multiSeriesGroups, featuredIds) {
         val groupedIds = multiSeriesGroups.flatMap { grp -> grp.releases.map { it.id } }.toSet()
         val seriesItems = multiSeriesGroups.take(6).map { grp ->
             Pair<SearchResultItem.GroupedAnimeResult?, ReleaseUiModel?>(grp, null)
         }
         val singleSpotlights = releasesToDisplay
-            .filter { it.id !in groupedIds && it.id != featuredRelease?.id }
+            .filter { it.id !in groupedIds && it.id !in featuredIds }
             .sortedByDescending { it.seeders }
             .distinctBy { it.animeTitle.ifBlank { it.title }.lowercase() }
             .take(10)
@@ -1047,9 +1054,9 @@ private fun HomeDashboardContent(
             }
         }
 
-        // 1. Cinematic Featured Spotlight Hero (Anime Cloud / Slayer caliber!) + Slim Utility Strip
-        if (featuredRelease != null) {
-            item(key = "home_featured_hero") {
+        // 1. Cinematic Full-Bleed Backdrop Spotlight Pager (top 5) + Slim Utility Strip
+        if (featuredSlides.isNotEmpty()) {
+            item(key = "home_featured_hero_pager") {
                 val minutes = state.syncCountdownSeconds / 60
                 val seconds = state.syncCountdownSeconds % 60
                 val formattedTime = String.format("%02d:%02d", minutes, seconds)
@@ -1058,127 +1065,16 @@ private fun HomeDashboardContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.padding(horizontal = AppSpacing.md)
                 ) {
-                    Surface(
-                        color = colors.surface,
-                        shape = RoundedCornerShape(22.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onReleaseClick(featuredRelease.id) }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(colors.primarySubtle, colors.surface)
-                                    )
-                                )
-                                .padding(12.dp)
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                AnimePosterImage(
-                                    rawTitle = featuredRelease.animeTitle.ifBlank { featuredRelease.title },
-                                    cornerRadius = 14.dp,
-                                    showScoreBadge = true,
-                                    modifier = Modifier
-                                        .width(82.dp)
-                                        .aspectRatio(2f / 3f)
-                                )
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Surface(
-                                            color = colors.primary,
-                                            shape = RoundedCornerShape(50)
-                                        ) {
-                                            Text(
-                                                text = "SPOTLIGHT",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = colors.onPrimary,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        Surface(
-                                            color = colors.surfaceVariant,
-                                            shape = RoundedCornerShape(50),
-                                            modifier = Modifier.clickable(enabled = !state.isSyncing, onClick = onTriggerSync)
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            ) {
-                                                Icon(Icons.Default.Refresh, contentDescription = "Sync", tint = colors.primary, modifier = Modifier.size(11.dp))
-                                                Spacer(Modifier.width(3.dp))
-                                                Text(formattedTime, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                                            }
-                                        }
-                                    }
-                                    Text(
-                                        text = featuredRelease.animeTitle.ifBlank { featuredRelease.title },
-                                        fontSize = 15.5.sp,
-                                        lineHeight = 19.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = colors.textPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "▲${featuredRelease.seeders} • ${featuredRelease.resolution.ifBlank { "HD" }} • ${featuredRelease.sizeFormatted} • ${featuredRelease.uploader}",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    ) {
-                                        Surface(
-                                            color = colors.primary,
-                                            shape = RoundedCornerShape(50),
-                                            modifier = Modifier.clickable { onRelayRelease(featuredRelease) }
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            ) {
-                                                Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(13.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
-                                            }
-                                        }
-                                        Surface(
-                                            color = colors.surfaceVariant,
-                                            shape = RoundedCornerShape(50),
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
-                                            modifier = Modifier.clickable { onReleaseClick(featuredRelease.id) }
-                                        ) {
-                                            Text(
-                                                text = "Inspect",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = colors.textPrimary,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    HomeSpotlightPager(
+                        slides = featuredSlides,
+                        formattedSyncTime = formattedTime,
+                        isSyncing = state.isSyncing,
+                        favoriteReleaseIds = favoriteReleaseIds,
+                        onTriggerSync = onTriggerSync,
+                        onReleaseClick = onReleaseClick,
+                        onRelayRelease = onRelayRelease,
+                        onToggleFavorite = onToggleFavorite
+                    )
 
                     // Slim Quick Utility Strip (Search + Portal + Batch Paste + Relay Hub)
                     Row(
@@ -1187,25 +1083,25 @@ private fun HomeDashboardContent(
                     ) {
                         HomeQuickActionChip(
                             icon = Icons.Default.Search,
-                            label = "Search",
+                            label = stringResource(R.string.nav_search),
                             onClick = onNavigateToSearch,
                             modifier = Modifier.weight(1f)
                         )
                         HomeQuickActionChip(
                             icon = Icons.Default.Public,
-                            label = "Portal",
+                            label = stringResource(R.string.nav_portal),
                             onClick = onOpenPortal,
                             modifier = Modifier.weight(1f)
                         )
                         HomeQuickActionChip(
                             icon = Icons.Default.PlaylistAdd,
-                            label = "Paste",
+                            label = stringResource(R.string.home_action_paste),
                             onClick = onNavigateToImport,
                             modifier = Modifier.weight(1f)
                         )
                         HomeQuickActionChip(
                             icon = Icons.Default.Launch,
-                            label = if (stagedCount > 0) "Relay ($stagedCount)" else "Relay",
+                            label = if (stagedCount > 0) "${stringResource(R.string.home_action_relay)} ($stagedCount)" else stringResource(R.string.home_action_relay),
                             highlighted = stagedCount > 0,
                             onClick = onNavigateToDownloads,
                             modifier = Modifier.weight(1.1f)
@@ -1298,7 +1194,7 @@ private fun HomeDashboardContent(
         if (unifiedCarousel.isNotEmpty()) {
             item(key = "home_trending_carousel_header") {
                 AniSectionHeader(
-                    title = "Trending & Series",
+                    title = stringResource(R.string.home_trending_series),
                     subtitle = if (multiSeriesGroups.isNotEmpty()) {
                         "${multiSeriesGroups.size} multi-ep series • top-seeded now"
                     } else {
@@ -1431,6 +1327,214 @@ private fun HomeDashboardContent(
                     onActionClick = onOpenPortal,
                     icon = Icons.Default.Public
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeSpotlightPager(
+    slides: List<ReleaseUiModel>,
+    formattedSyncTime: String,
+    isSyncing: Boolean,
+    favoriteReleaseIds: Set<String>,
+    onTriggerSync: () -> Unit,
+    onReleaseClick: (String) -> Unit,
+    onRelayRelease: (ReleaseUiModel) -> Unit,
+    onToggleFavorite: (ReleaseUiModel) -> Unit
+) {
+    val colors = AniFlowTheme.colors
+    val pagerState = rememberPagerState(initialPage = 0) { slides.size }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalPager(
+            state = pagerState,
+            pageSpacing = 10.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) { page ->
+            val release = slides[page]
+            val isFav = favoriteReleaseIds.contains(release.id)
+            Surface(
+                color = colors.surface,
+                shape = RoundedCornerShape(24.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    width = 1.dp,
+                    color = colors.primary.copy(alpha = if (colors.isDark) 0.25f else 0.18f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
+                    .clickable { onReleaseClick(release.id) }
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // Atmospheric Full-Bleed Poster Backdrop
+                    AnimePosterImage(
+                        rawTitle = release.animeTitle.ifBlank { release.title },
+                        cornerRadius = 0.dp,
+                        showScoreBadge = false,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(if (colors.isDark) 0.28f else 0.16f)
+                    )
+                    // Scrim Gradient ensuring crisp contrast across Obsidian & Daylight
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        colors.heroSurface.copy(alpha = if (colors.isDark) 0.94f else 0.92f),
+                                        colors.surface.copy(alpha = if (colors.isDark) 0.72f else 0.78f)
+                                    )
+                                )
+                            )
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(14.dp)
+                    ) {
+                        AnimePosterImage(
+                            rawTitle = release.animeTitle.ifBlank { release.title },
+                            cornerRadius = 14.dp,
+                            showScoreBadge = true,
+                            allowTapToZoom = true,
+                            highRes = true,
+                            modifier = Modifier
+                                .width(92.dp)
+                                .aspectRatio(2f / 3f)
+                        )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    color = colors.primary,
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_spotlight_badge),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = colors.onPrimary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = colors.surfaceVariant.copy(alpha = 0.85f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clickable(enabled = !isSyncing, onClick = onTriggerSync)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Icon(Icons.Default.Refresh, contentDescription = "Sync", tint = colors.primary, modifier = Modifier.size(11.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(formattedSyncTime, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                    }
+                                }
+                            }
+                            Text(
+                                text = release.animeTitle.ifBlank { release.title },
+                                fontSize = 15.5.sp,
+                                lineHeight = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "▲${release.seeders} • ${release.resolution.ifBlank { "HD" }} • ${release.sizeFormatted}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Surface(
+                                    color = colors.primary,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clickable { onRelayRelease(release) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = stringResource(R.string.home_action_relay),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.onPrimary
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = colors.surfaceVariant.copy(alpha = 0.9f),
+                                    shape = RoundedCornerShape(50),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier.clickable { onReleaseClick(release.id) }
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_action_inspect),
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onToggleFavorite(release) },
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceVariant.copy(alpha = 0.85f))
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                        contentDescription = "Favorite",
+                                        tint = if (isFav) colors.error else colors.textPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Compact Animated Page Indicator Dots
+        if (slides.size > 1) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                repeat(slides.size) { idx ->
+                    val active = pagerState.currentPage == idx
+                    Box(
+                        modifier = Modifier
+                            .height(5.dp)
+                            .width(if (active) 20.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(if (active) colors.primary else colors.border)
+                    )
+                }
             }
         }
     }
@@ -1620,7 +1724,7 @@ private fun HomeBrokerReleaseCard(
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
-                                        text = "Staged ✓",
+                                        text = stringResource(R.string.home_staged_badge),
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = colors.success,
