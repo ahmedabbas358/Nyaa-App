@@ -1,7 +1,8 @@
 package com.aniflow.feature.settings
 
+import android.text.format.DateUtils
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,9 +24,9 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,20 +40,22 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
-import com.aniflow.core.ui.components.AniStatusBadge
+import com.aniflow.core.ui.settings.ActivityCategory
+import com.aniflow.core.ui.settings.AppActivityLogStore
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
@@ -61,8 +64,8 @@ import com.aniflow.core.ui.theme.AppTypography
 enum class NotificationCategory(val label: String) {
     All("All"),
     Downloads("Downloads"),
-    Anime("Anime"),
-    Automation("Automation"),
+    Anime("Portal & Search"),
+    Automation("Relays"),
     System("System")
 }
 
@@ -77,9 +80,7 @@ data class AniNotificationItem(
 )
 
 /**
- * NotificationsScreen (Section 83).
- * Categorized Notification Center: Downloads, Anime, Automation, System.
- * Actions: Open, Mark Read, Clear.
+ * NotificationsScreen — Real categorized alerts backed by persisted [AppActivityLogStore].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,11 +89,36 @@ fun NotificationsScreen(
     onNavigateRoute: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val activityStore = remember { AppActivityLogStore.getInstance(context) }
+    val activityEntries by activityStore.state.collectAsState()
+
     var selectedCategoryIndex by remember { mutableIntStateOf(0) }
     val categories = NotificationCategory.entries.toTypedArray()
 
-    // Real list populated from domain state (empty by default)
-    var notifications by remember { mutableStateOf<List<AniNotificationItem>>(emptyList()) }
+    val notifications = remember(activityEntries) {
+        activityEntries.map { entry ->
+            val category = when (entry.category) {
+                ActivityCategory.DOWNLOAD -> NotificationCategory.Downloads
+                ActivityCategory.RELAY -> NotificationCategory.Automation
+                ActivityCategory.PORTAL, ActivityCategory.SEARCH -> NotificationCategory.Anime
+                ActivityCategory.SYSTEM -> NotificationCategory.System
+            }
+            AniNotificationItem(
+                id = entry.id,
+                title = entry.title,
+                message = entry.subtitle,
+                timestampFormatted = DateUtils.getRelativeTimeSpanString(
+                    entry.timestampMs,
+                    System.currentTimeMillis(),
+                    DateUtils.MINUTE_IN_MILLIS
+                ).toString(),
+                category = category,
+                isRead = entry.isRead,
+                deepLinkRoute = entry.route
+            )
+        }
+    }
 
     val activeCategory = categories[selectedCategoryIndex]
     val filteredNotifications = if (activeCategory == NotificationCategory.All) {
@@ -100,26 +126,25 @@ fun NotificationsScreen(
     } else {
         notifications.filter { it.category == activeCategory }
     }
+    val unreadCount = notifications.count { !it.isRead }
     val colors = AniFlowTheme.colors
 
     Scaffold(
         topBar = {
             AniAppBar(
                 title = "Notifications",
-                subtitle = "App alerts & updates",
+                subtitle = if (unreadCount > 0) "$unreadCount unread alert(s)" else "All caught up",
                 onBack = onBack,
                 actions = {
                     if (notifications.isNotEmpty()) {
-                        IconButton(onClick = {
-                            notifications = notifications.map { it.copy(isRead = true) }
-                        }) {
+                        IconButton(onClick = { activityStore.markAllRead() }) {
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Mark all as read",
                                 tint = colors.primary
                             )
                         }
-                        IconButton(onClick = { notifications = emptyList() }) {
+                        IconButton(onClick = { activityStore.clearAll() }) {
                             Icon(
                                 imageVector = Icons.Default.ClearAll,
                                 contentDescription = "Clear all notifications",
@@ -170,7 +195,7 @@ fun NotificationsScreen(
             if (filteredNotifications.isEmpty()) {
                 AniEmptyState(
                     title = "No notifications",
-                    description = "When downloads finish, automation executes, or new episodes arrive, alerts will appear here.",
+                    description = "When relays complete, images save, or mirror checks run, alerts will appear here.",
                     icon = Icons.Default.NotificationsNone,
                     modifier = Modifier.weight(1f)
                 )
@@ -184,13 +209,8 @@ fun NotificationsScreen(
                         NotificationCard(
                             item = item,
                             onClick = {
-                                notifications = notifications.map {
-                                    if (it.id == item.id) it.copy(isRead = true) else it
-                                }
+                                activityStore.markRead(item.id)
                                 item.deepLinkRoute?.let { onNavigateRoute(it) }
-                            },
-                            onDismiss = {
-                                notifications = notifications.filter { it.id != item.id }
                             }
                         )
                     }
@@ -204,13 +224,12 @@ fun NotificationsScreen(
 private fun NotificationCard(
     item: AniNotificationItem,
     onClick: () -> Unit,
-    onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = AniFlowTheme.colors
     val categoryIcon = when (item.category) {
         NotificationCategory.Downloads -> Icons.Default.Download
-        NotificationCategory.Anime -> Icons.Default.Movie
+        NotificationCategory.Anime -> Icons.Default.Public
         NotificationCategory.Automation -> Icons.Default.AutoAwesome
         NotificationCategory.System -> Icons.Default.Settings
         NotificationCategory.All -> Icons.Default.Notifications
@@ -221,7 +240,7 @@ private fun NotificationCard(
             containerColor = if (item.isRead) colors.surface else colors.surfaceElevated
         ),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(
+        border = BorderStroke(
             1.dp,
             if (!item.isRead) colors.primary.copy(alpha = 0.5f) else colors.border
         ),
@@ -261,8 +280,12 @@ private fun NotificationCard(
                         style = AppTypography.Subtitle.copy(
                             fontWeight = if (!item.isRead) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = colors.textPrimary
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    Spacer(modifier = Modifier.width(AppSpacing.xs))
                     Text(
                         text = item.timestampFormatted,
                         style = AppTypography.Caption,

@@ -72,6 +72,30 @@ object AppElevation {
 }
 
 /**
+ * Documented Z-Index layering scale preventing dropdowns, selection trays, bottom bars,
+ * modals, and fullscreen lightboxes from overlapping unpredictably.
+ */
+object AppZIndex {
+    const val Base: Float = 0f
+    const val StickyHeader: Float = 10f
+    const val BottomBar: Float = 20f
+    const val FloatingAction: Float = 30f
+    const val SelectionTray: Float = 35f
+    const val Dropdown: Float = 40f
+    const val ModalSheet: Float = 50f
+    const val Lightbox: Float = 60f
+    const val Toast: Float = 70f
+}
+
+/**
+ * Accessible touch-target size tokens (WCAG / Material 3 guidelines).
+ */
+object AppTouchTarget {
+    val Minimum: Dp = 48.dp
+    val Compact: Dp = 44.dp
+}
+
+/**
  * Semantic status colors (Section 5, Section 124).
  */
 object AppSemanticColors {

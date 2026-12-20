@@ -25,10 +25,10 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Settings
@@ -217,7 +217,7 @@ fun MoreScreen(
                         metricBadge = "IMPORT",
                         containerColor = colors.pastelCardB,
                         contentColor = colors.onPastelCardB,
-                        icon = Icons.Default.PlaylistAdd,
+                        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                         onClick = onNavigateToImport,
                         modifier = Modifier.weight(1f)
                     )
@@ -242,7 +242,7 @@ fun MoreScreen(
                                 title = "Relay Hub",
                                 description = "Staged links, verified .torrents, and Aria2/qBittorrent dispatch",
                                 currentValue = "$installedClientsCount app${if (installedClientsCount == 1) "" else "s"}",
-                                icon = Icons.Default.Launch,
+                                icon = Icons.AutoMirrored.Filled.Launch,
                                 onClick = onNavigateToRelay
                             )
                             AniSettingRow(

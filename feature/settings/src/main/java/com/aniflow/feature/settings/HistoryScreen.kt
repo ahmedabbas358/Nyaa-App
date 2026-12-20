@@ -1,32 +1,33 @@
 package com.aniflow.feature.settings
 
+import android.text.format.DateUtils
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Launch
+import androidx.compose.material.icons.filled.ClearAll
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
@@ -34,30 +35,35 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
-import com.aniflow.core.ui.components.AniStatusBadge
+import com.aniflow.core.ui.settings.ActivityCategory
+import com.aniflow.core.ui.settings.AppActivityLogStore
+import com.aniflow.core.ui.settings.UserCollectionsStore
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 
-enum class HistoryTab(val label: String, val icon: ImageVector) {
-    Watch("Watch", Icons.Default.PlayCircle),
-    Search("Search", Icons.Default.Search),
-    Downloads("Downloads", Icons.Default.Download),
-    Automation("Automation", Icons.Default.AutoAwesome),
-    Organization("Organization", Icons.Default.Folder)
+enum class HistoryTab(val label: String, val icon: ImageVector, val category: ActivityCategory?) {
+    All("All", Icons.Default.Download, null),
+    Relays("Relays", Icons.AutoMirrored.Filled.Launch, ActivityCategory.RELAY),
+    Downloads("Downloads", Icons.Default.Download, ActivityCategory.DOWNLOAD),
+    Search("Search", Icons.Default.Search, ActivityCategory.SEARCH),
+    Portal("Portal", Icons.Default.Public, ActivityCategory.PORTAL),
+    System("System", Icons.Default.Settings, ActivityCategory.SYSTEM)
 }
 
 data class UnifiedHistoryItemUiModel(
@@ -70,10 +76,8 @@ data class UnifiedHistoryItemUiModel(
 )
 
 /**
- * HistoryScreen (Section 82).
- * Unified multi-tab history center:
- * Tabs: Watch, Search, Downloads, Automation, Organization.
- * Deep links to relevant entity (Anime, Release, Download, Rule, File).
+ * HistoryScreen — Live multi-tab activity center backed by persisted [AppActivityLogStore]
+ * and [UserCollectionsStore] (zero mock records).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,22 +86,76 @@ fun HistoryScreen(
     onNavigateDestination: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val activityStore = remember { AppActivityLogStore.getInstance(context) }
+    val activityEntries by activityStore.state.collectAsState()
+    val collections by remember { UserCollectionsStore.getInstance(context) }.state.collectAsState()
+
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     val tabs = HistoryTab.entries.toTypedArray()
-
-    // Real list populated from domain watch, search, download & automation stores (empty by default)
-    var allHistoryItems by remember { mutableStateOf<List<UnifiedHistoryItemUiModel>>(emptyList()) }
-
     val activeTab = tabs[selectedTabIndex]
-    val tabItems = allHistoryItems.filter { it.tab == activeTab }
+
+    val tabItems = remember(activityEntries, collections, activeTab) {
+        val logItems = activityEntries
+            .filter { activeTab.category == null || it.category == activeTab.category }
+            .map { entry ->
+                val tab = when (entry.category) {
+                    ActivityCategory.RELAY -> HistoryTab.Relays
+                    ActivityCategory.DOWNLOAD -> HistoryTab.Downloads
+                    ActivityCategory.SEARCH -> HistoryTab.Search
+                    ActivityCategory.PORTAL -> HistoryTab.Portal
+                    ActivityCategory.SYSTEM -> HistoryTab.System
+                }
+                val relTime = DateUtils.getRelativeTimeSpanString(
+                    entry.timestampMs,
+                    System.currentTimeMillis(),
+                    DateUtils.MINUTE_IN_MILLIS
+                ).toString()
+                UnifiedHistoryItemUiModel(
+                    id = entry.id,
+                    title = entry.title,
+                    subtitle = entry.subtitle,
+                    timestampFormatted = relTime,
+                    tab = tab,
+                    entityDestination = entry.route
+                )
+            }
+        val savedSearchItems = if (activeTab == HistoryTab.Search || activeTab == HistoryTab.All) {
+            collections.savedSearches.map { s ->
+                UnifiedHistoryItemUiModel(
+                    id = "saved_${s.id}",
+                    title = "Saved: ${s.name}",
+                    subtitle = "Query: ${s.query} • Category ${s.categoryCode}",
+                    timestampFormatted = DateUtils.getRelativeTimeSpanString(
+                        s.createdAtMs,
+                        System.currentTimeMillis(),
+                        DateUtils.MINUTE_IN_MILLIS
+                    ).toString(),
+                    tab = HistoryTab.Search
+                )
+            }
+        } else emptyList()
+
+        (logItems + savedSearchItems).distinctBy { it.id }
+    }
     val colors = AniFlowTheme.colors
 
     Scaffold(
         topBar = {
             AniAppBar(
                 title = "Activity History",
-                subtitle = "Comprehensive activity log",
-                onBack = onBack
+                subtitle = "${tabItems.size} recorded event(s)",
+                onBack = onBack,
+                actions = {
+                    if (activityEntries.isNotEmpty()) {
+                        IconButton(onClick = {
+                            val cat = activeTab.category
+                            if (cat != null) activityStore.clearCategory(cat) else activityStore.clearAll()
+                        }) {
+                            Icon(Icons.Default.ClearAll, contentDescription = "Clear history", tint = colors.textMuted)
+                        }
+                    }
+                }
             )
         },
         containerColor = colors.background,
@@ -149,7 +207,7 @@ fun HistoryScreen(
             if (tabItems.isEmpty()) {
                 AniEmptyState(
                     title = "No ${activeTab.label.lowercase()} history",
-                    description = "Activity in this category will appear here chronologically with deep links to records.",
+                    description = "Searches, batch relays, saved images, portal opens, and system checks will be recorded here automatically.",
                     icon = activeTab.icon,
                     modifier = Modifier.weight(1f)
                 )
@@ -183,13 +241,15 @@ private fun HistoryCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.small,
-        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+        border = BorderStroke(1.dp, colors.border),
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = item.entityDestination != null, onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -204,20 +264,25 @@ private fun HistoryCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(AppSpacing.sm))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.title,
                         style = AppTypography.Subtitle.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.textPrimary
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = item.subtitle,
                         style = AppTypography.Caption,
-                        color = colors.textSecondary
+                        color = colors.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
+            Spacer(modifier = Modifier.width(AppSpacing.xs))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.timestampFormatted,
@@ -227,7 +292,7 @@ private fun HistoryCard(
                 if (item.entityDestination != null) {
                     Spacer(modifier = Modifier.width(AppSpacing.xs))
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "Open item",
                         tint = colors.textMuted,
                         modifier = Modifier.size(16.dp)

@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -62,13 +62,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.identity.ProfileId
 import com.aniflow.domain.profile.model.ProfileTemplateType
 import com.aniflow.domain.profile.model.UserProfile
@@ -110,16 +104,16 @@ fun ProfileManagementScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Download Profiles", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("Download Profiles", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AniFlowTheme.colors.textPrimary)
                     }
                 },
                 actions = {
                     Button(
                         onClick = { showTemplateDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                        colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                         shape = AppShapes.pill,
                         modifier = Modifier.padding(end = AppSpacing.sm)
                     ) {
@@ -128,11 +122,11 @@ fun ProfileManagementScreen(
                         Text("New Profile", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AniFlowTheme.colors.background)
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = DarkBackground,
+        containerColor = AniFlowTheme.colors.background,
         modifier = modifier
     ) { padding ->
         LazyColumn(
@@ -146,7 +140,7 @@ fun ProfileManagementScreen(
                 Text(
                     text = "Control Plane Profiles define how AniFlow evaluates releases, resolves qualities, and routes downloads. Exactly one profile is designated as global default.",
                     style = AppTypography.caption,
-                    color = TextMuted,
+                    color = AniFlowTheme.colors.textMuted,
                     modifier = Modifier.padding(bottom = AppSpacing.xs)
                 )
             }
@@ -194,17 +188,17 @@ fun ProfileManagementScreen(
     if (showTemplateDialog) {
         AlertDialog(
             onDismissRequest = { showTemplateDialog = false },
-            title = { Text("Choose Profile Template", style = AppTypography.headline, color = TextPrimary) },
+            title = { Text("Choose Profile Template", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
                     Text(
                         "Templates serve as blueprints with pre-configured targets and constraints.",
                         style = AppTypography.bodySmall,
-                        color = TextSecondary
+                        color = AniFlowTheme.colors.textSecondary
                     )
                     ProfileTemplateType.values().forEach { type ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                            colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                             shape = AppShapes.card,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -218,7 +212,7 @@ fun ProfileManagementScreen(
                                 }
                         ) {
                             Column(modifier = Modifier.padding(AppSpacing.sm)) {
-                                Text(type.name, style = AppTypography.subheadline, color = TextPrimary, fontWeight = FontWeight.Bold)
+                                Text(type.name, style = AppTypography.subheadline, color = AniFlowTheme.colors.textPrimary, fontWeight = FontWeight.Bold)
                                 Text(
                                     when (type) {
                                         ProfileTemplateType.Balanced -> "1080p HEVC, 500MB-2.5GB, Japanese Audio + English/Arabic subs"
@@ -228,7 +222,7 @@ fun ProfileManagementScreen(
                                         ProfileTemplateType.Mobile -> "720p, Wi-Fi Only, Low Battery & Low Storage Protections"
                                     },
                                     style = AppTypography.caption,
-                                    color = TextMuted
+                                    color = AniFlowTheme.colors.textMuted
                                 )
                             }
                         }
@@ -237,10 +231,10 @@ fun ProfileManagementScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showTemplateDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = AniFlowTheme.colors.textSecondary)
                 }
             },
-            containerColor = DarkSurface
+            containerColor = AniFlowTheme.colors.surface
         )
     }
 
@@ -248,12 +242,12 @@ fun ProfileManagementScreen(
     deleteCandidate?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text("Delete Profile?", style = AppTypography.headline, color = TextPrimary) },
+            title = { Text("Delete Profile?", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary) },
             text = {
                 Text(
                     "Are you sure you want to delete '${target.name}'? This action cannot be undone.",
                     style = AppTypography.body,
-                    color = TextSecondary
+                    color = AniFlowTheme.colors.textSecondary
                 )
             },
             confirmButton = {
@@ -272,10 +266,10 @@ fun ProfileManagementScreen(
             },
             dismissButton = {
                 TextButton(onClick = { deleteCandidate = null }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = AniFlowTheme.colors.textSecondary)
                 }
             },
-            containerColor = DarkSurface
+            containerColor = AniFlowTheme.colors.surface
         )
     }
 }
@@ -291,11 +285,11 @@ private fun ProfileCard(
     var menuExpanded by remember { mutableStateOf(false) }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
         shape = AppShapes.card,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (profile.isDefault) PrimaryIndigo else DarkCardBorder
+            if (profile.isDefault) AniFlowTheme.colors.primary else AniFlowTheme.colors.border
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -312,19 +306,19 @@ private fun ProfileCard(
                         text = profile.name,
                         style = AppTypography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = TextPrimary
+                        color = AniFlowTheme.colors.textPrimary
                     )
                     if (profile.isDefault) {
                         Spacer(modifier = Modifier.width(AppSpacing.sm))
                         Box(
                             modifier = Modifier
-                                .background(PrimaryIndigo.copy(alpha = 0.2f), shape = AppShapes.pill)
+                                .background(AniFlowTheme.colors.primary.copy(alpha = 0.2f), shape = AppShapes.pill)
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "DEFAULT",
                                 style = AppTypography.caption,
-                                color = PrimaryIndigo,
+                                color = AniFlowTheme.colors.primary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -333,7 +327,7 @@ private fun ProfileCard(
 
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = TextSecondary)
+                        Icon(Icons.Default.MoreVert, contentDescription = "Options", tint = AniFlowTheme.colors.textSecondary)
                     }
                     DropdownMenu(
                         expanded = menuExpanded,
@@ -373,7 +367,7 @@ private fun ProfileCard(
 
             profile.description?.let { desc ->
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(desc, style = AppTypography.bodySmall, color = TextMuted)
+                Text(desc, style = AppTypography.bodySmall, color = AniFlowTheme.colors.textMuted)
             }
 
             Spacer(modifier = Modifier.height(AppSpacing.sm))
@@ -396,10 +390,10 @@ private fun ProfileCard(
 private fun SummaryBadge(text: String) {
     Box(
         modifier = Modifier
-            .background(DarkBackground, shape = AppShapes.pill)
-            .border(1.dp, DarkCardBorder, shape = AppShapes.pill)
+            .background(AniFlowTheme.colors.background, shape = AppShapes.pill)
+            .border(1.dp, AniFlowTheme.colors.border, shape = AppShapes.pill)
             .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
-        Text(text = text, style = AppTypography.caption, color = TextSecondary, fontSize = 11.sp)
+        Text(text = text, style = AppTypography.caption, color = AniFlowTheme.colors.textSecondary, fontSize = 11.sp)
     }
 }

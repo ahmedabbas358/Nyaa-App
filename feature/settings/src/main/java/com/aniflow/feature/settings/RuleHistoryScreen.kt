@@ -56,13 +56,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 
 enum class RuleExecutionOutcome(val label: String) {
     All("All"),
@@ -122,7 +116,7 @@ fun RuleHistoryScreen(
                 onBack = onBack
             )
         },
-        containerColor = DarkBackground,
+        containerColor = AniFlowTheme.colors.background,
         modifier = modifier
     ) { padding ->
         Column(
@@ -132,13 +126,13 @@ fun RuleHistoryScreen(
         ) {
             ScrollableTabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = DarkSurface,
-                contentColor = TextPrimary,
+                containerColor = AniFlowTheme.colors.surface,
+                contentColor = AniFlowTheme.colors.textPrimary,
                 edgePadding = AppSpacing.md,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                        color = PrimaryIndigo
+                        color = AniFlowTheme.colors.primary
                     )
                 }
             ) {
@@ -188,18 +182,18 @@ private fun RuleExecutionCard(
     var isExpanded by remember { mutableStateOf(false) }
 
     val outcomeColor = when (record.outcome) {
-        RuleExecutionOutcome.Matched -> PrimaryIndigo
+        RuleExecutionOutcome.Matched -> AniFlowTheme.colors.primary
         RuleExecutionOutcome.Completed -> AppSemanticColors.Success
         RuleExecutionOutcome.Skipped -> AppSemanticColors.Neutral
         RuleExecutionOutcome.Blocked -> AppSemanticColors.Warning
         RuleExecutionOutcome.Failed -> AppSemanticColors.Error
-        RuleExecutionOutcome.All -> PrimaryIndigo
+        RuleExecutionOutcome.All -> AniFlowTheme.colors.primary
     }
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
         modifier = modifier
             .fillMaxWidth()
             .clickable { isExpanded = !isExpanded }
@@ -219,7 +213,7 @@ private fun RuleExecutionCard(
                     Text(
                         text = record.timestampFormatted,
                         style = AppTypography.Caption,
-                        color = TextMuted
+                        color = AniFlowTheme.colors.textMuted
                     )
                 }
 
@@ -230,7 +224,7 @@ private fun RuleExecutionCard(
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                         contentDescription = if (isExpanded) "Collapse" else "Expand details",
-                        tint = TextSecondary
+                        tint = AniFlowTheme.colors.textSecondary
                     )
                 }
             }
@@ -240,12 +234,12 @@ private fun RuleExecutionCard(
             Text(
                 text = record.ruleName,
                 style = AppTypography.Title.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
+                color = AniFlowTheme.colors.textPrimary
             )
             Text(
                 text = "Trigger: ${record.triggerName} • Candidate: ${record.releaseTitle}",
                 style = AppTypography.Caption,
-                color = TextSecondary
+                color = AniFlowTheme.colors.textSecondary
             )
 
             AnimatedVisibility(visible = isExpanded) {
@@ -253,7 +247,7 @@ private fun RuleExecutionCard(
                     Text(
                         text = "Why did this happen?",
                         style = AppTypography.Overline,
-                        color = PrimaryIndigo
+                        color = AniFlowTheme.colors.primary
                     )
                     Spacer(modifier = Modifier.height(AppSpacing.xs))
 
@@ -275,12 +269,12 @@ private fun RuleExecutionCard(
                                 Text(
                                     text = decision.conditionName,
                                     style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Medium),
-                                    color = TextPrimary
+                                    color = AniFlowTheme.colors.textPrimary
                                 )
                                 Text(
                                     text = decision.explanation,
                                     style = AppTypography.Caption,
-                                    color = TextSecondary
+                                    color = AniFlowTheme.colors.textSecondary
                                 )
                             }
                         }

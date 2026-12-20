@@ -13,7 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
@@ -41,13 +41,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.automation.model.ReviewItem
 import com.aniflow.domain.identity.AutomationExecutionId
 import com.aniflow.domain.identity.ReviewItemId
@@ -70,16 +64,16 @@ fun ReviewQueueScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Automation Review Queue", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("Automation Review Queue", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AniFlowTheme.colors.textPrimary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AniFlowTheme.colors.background)
             )
         },
-        containerColor = DarkBackground
+        containerColor = AniFlowTheme.colors.background
     ) { padding ->
         if (reviewItems.isEmpty()) {
             Column(
@@ -90,9 +84,9 @@ fun ReviewQueueScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(Icons.Default.Check, contentDescription = null, tint = AppSemanticColors.Success, modifier = Modifier.padding(16.dp))
-                Text("Review Queue is Clean", style = AppTypography.headline, color = TextPrimary)
+                Text("Review Queue is Clean", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary)
                 Spacer(Modifier.height(AppSpacing.xs))
-                Text("No ambiguous releases or unconfirmed batches pending.", style = AppTypography.body, color = TextMuted)
+                Text("No ambiguous releases or unconfirmed batches pending.", style = AppTypography.body, color = AniFlowTheme.colors.textMuted)
             }
         } else {
             LazyColumn(
@@ -122,9 +116,9 @@ private fun ReviewItemCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
         shape = RoundedCornerShape(AppShapes.md),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
             Row(
@@ -132,14 +126,14 @@ private fun ReviewItemCard(
                 horizontalArrangement = Arrangement.spacedBy(AppSpacing.sm)
             ) {
                 Icon(Icons.Default.Warning, contentDescription = null, tint = AppSemanticColors.Warning)
-                Text(item.issue, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                Text(item.issue, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.textPrimary)
             }
             Spacer(Modifier.height(AppSpacing.sm))
-            Text(item.candidateReleaseTitle, style = AppTypography.body.copy(fontSize = 13.sp), color = PrimaryIndigo)
+            Text(item.candidateReleaseTitle, style = AppTypography.body.copy(fontSize = 13.sp), color = AniFlowTheme.colors.primary)
             Spacer(Modifier.height(AppSpacing.xs))
-            Text("Reason: ${item.reason}", style = AppTypography.caption, color = TextSecondary)
+            Text("Reason: ${item.reason}", style = AppTypography.caption, color = AniFlowTheme.colors.textSecondary)
             Spacer(Modifier.height(2.dp))
-            Text("Recommendation: ${item.recommendedAction}", style = AppTypography.caption, color = TextMuted)
+            Text("Recommendation: ${item.recommendedAction}", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
 
             Spacer(Modifier.height(AppSpacing.md))
             Row(
@@ -157,7 +151,7 @@ private fun ReviewItemCard(
                 Button(
                     onClick = onApprove,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                    colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                     shape = RoundedCornerShape(AppShapes.sm)
                 ) {
                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.padding(end = 4.dp))

@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Notifications
@@ -54,12 +54,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.watchlist.model.WatchlistItem
 import com.aniflow.domain.watchlist.model.WatchlistPolicy
 import com.aniflow.domain.watchlist.model.WatchlistState
@@ -92,7 +87,7 @@ fun WatchlistScreen(
                 onBack = onBack
             )
         },
-        containerColor = DarkBackground
+        containerColor = AniFlowTheme.colors.background
     ) { padding ->
         Column(
             modifier = modifier
@@ -101,12 +96,12 @@ fun WatchlistScreen(
         ) {
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = DarkSurface,
-                contentColor = PrimaryIndigo,
+                containerColor = AniFlowTheme.colors.surface,
+                contentColor = AniFlowTheme.colors.primary,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        color = PrimaryIndigo
+                        color = AniFlowTheme.colors.primary
                     )
                 }
             ) {
@@ -118,7 +113,7 @@ fun WatchlistScreen(
                             Text(
                                 text = title,
                                 style = AppTypography.body,
-                                color = if (selectedTab == index) PrimaryIndigo else TextMuted
+                                color = if (selectedTab == index) AniFlowTheme.colors.primary else AniFlowTheme.colors.textMuted
                             )
                         }
                     )
@@ -173,9 +168,9 @@ private fun WatchlistCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
         shape = RoundedCornerShape(AppShapes.md),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
             Row(
@@ -184,7 +179,7 @@ private fun WatchlistCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(item.title, style = AppTypography.headline.copy(fontSize = 16.sp), color = TextPrimary)
+                    Text(item.title, style = AppTypography.headline.copy(fontSize = 16.sp), color = AniFlowTheme.colors.textPrimary)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = "Coverage: ${item.coveredEpisodesCount}/${item.knownEpisodesCount} episodes",
@@ -196,7 +191,7 @@ private fun WatchlistCard(
                     Icon(
                         imageVector = if (item.state == WatchlistState.Watching) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = "Toggle Watching",
-                        tint = PrimaryIndigo
+                        tint = AniFlowTheme.colors.primary
                     )
                 }
             }
@@ -211,11 +206,11 @@ private fun WatchlistCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                     WatchlistChip(
                         label = item.state.name,
-                        color = if (item.state == WatchlistState.Watching) AppSemanticColors.Success else TextMuted
+                        color = if (item.state == WatchlistState.Watching) AppSemanticColors.Success else AniFlowTheme.colors.textMuted
                     )
                     WatchlistChip(
                         label = "Type: ${item.targetType.name}",
-                        color = PrimaryIndigo
+                        color = AniFlowTheme.colors.primary
                     )
                 }
 

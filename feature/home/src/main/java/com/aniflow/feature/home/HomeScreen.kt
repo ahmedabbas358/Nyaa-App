@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -40,12 +40,12 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -53,7 +53,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -696,7 +696,7 @@ fun HomeScreen(
                         val viewIcon = when (brokerSettings.feedDisplayMode) {
                             FeedDisplayMode.PosterCards -> Icons.Default.ViewAgenda
                             FeedDisplayMode.PosterGrid -> Icons.Default.GridView
-                            FeedDisplayMode.CompactList -> Icons.Default.ViewList
+                            FeedDisplayMode.CompactList -> Icons.AutoMirrored.Filled.ViewList
                         }
                         Icon(
                             imageVector = viewIcon,
@@ -884,7 +884,7 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(horizontal = 12.dp)
                                     ) {
-                                        Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("Stage", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                     }
@@ -896,7 +896,7 @@ fun HomeScreen(
                                     contentPadding = PaddingValues(horizontal = 14.dp),
                                     modifier = Modifier.height(36.dp)
                                 ) {
-                                    Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(5.dp))
                                     Text("Relay", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -1094,13 +1094,13 @@ private fun HomeDashboardContent(
                             modifier = Modifier.weight(1f)
                         )
                         HomeQuickActionChip(
-                            icon = Icons.Default.PlaylistAdd,
+                            icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                             label = stringResource(R.string.home_action_paste),
                             onClick = onNavigateToImport,
                             modifier = Modifier.weight(1f)
                         )
                         HomeQuickActionChip(
-                            icon = Icons.Default.Launch,
+                            icon = Icons.AutoMirrored.Filled.Launch,
                             label = if (stagedCount > 0) "${stringResource(R.string.home_action_relay)} ($stagedCount)" else stringResource(R.string.home_action_relay),
                             highlighted = stagedCount > 0,
                             onClick = onNavigateToDownloads,
@@ -1473,7 +1473,7 @@ private fun HomeSpotlightPager(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
-                                        Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(13.dp))
+                                        Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(13.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             text = stringResource(R.string.home_action_relay),
@@ -1820,7 +1820,7 @@ private fun HomeBrokerReleaseCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.PlaylistAdd, contentDescription = "Stage", tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Stage", tint = colors.textPrimary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                         }
@@ -1834,7 +1834,7 @@ private fun HomeBrokerReleaseCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(13.dp))
+                            Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                         }
@@ -1934,7 +1934,7 @@ private fun HomePosterGridCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(vertical = 6.dp)
                     ) {
-                        Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(12.dp))
+                        Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                     }
@@ -2011,7 +2011,7 @@ private fun HomeCompactReleaseRow(
                     .clip(CircleShape)
                     .background(colors.primary)
             ) {
-                Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -2467,7 +2467,7 @@ private fun HomeDownloadsWidget(
                 Spacer(modifier = Modifier.weight(1f))
 
                 Icon(
-                    imageVector = Icons.Default.ArrowForward,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
                     tint = colors.textMuted,
                     modifier = Modifier.size(16.dp)

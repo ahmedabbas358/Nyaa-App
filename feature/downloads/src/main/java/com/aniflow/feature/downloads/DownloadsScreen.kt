@@ -33,9 +33,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.Button
@@ -303,7 +303,7 @@ fun DownloadsScreen(
                                 metricBadge = "PASTE",
                                 containerColor = colors.pastelCardA,
                                 contentColor = colors.onPastelCardA,
-                                icon = Icons.Default.PlaylistAdd,
+                                icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                                 onClick = onNavigateToImport,
                                 modifier = Modifier.weight(1f)
                             )
@@ -376,7 +376,7 @@ fun DownloadsScreen(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                             modifier = Modifier.height(34.dp)
                                         ) {
-                                            Icon(Icons.Default.Launch, contentDescription = null, tint = colors.heroSurface, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, tint = colors.heroSurface, modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.heroSurface)
                                         }

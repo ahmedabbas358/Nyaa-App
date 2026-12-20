@@ -18,14 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
@@ -70,14 +70,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.DarkSurfaceVariant
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.feature.downloads.model.DownloadEngineBadge
 import com.aniflow.feature.downloads.model.DownloadFileUiModel
 import com.aniflow.feature.downloads.model.DownloadTaskUiModel
@@ -106,23 +99,23 @@ fun DownloadDetailsScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(task.title, style = AppTypography.headline.copy(fontSize = 16.sp), color = TextPrimary, maxLines = 1)
+                        Text(task.title, style = AppTypography.headline.copy(fontSize = 16.sp), color = AniFlowTheme.colors.textPrimary, maxLines = 1)
                         Text(
                             text = "${task.state.displayName} • ${task.engineBadge.displayName} • ${task.speedFormatted}",
                             style = AppTypography.caption,
-                            color = PrimaryIndigo
+                            color = AniFlowTheme.colors.primary
                         )
                     }
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AniFlowTheme.colors.textPrimary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AniFlowTheme.colors.background)
             )
         },
-        containerColor = DarkBackground
+        containerColor = AniFlowTheme.colors.background
     ) { padding ->
         Column(
             modifier = modifier
@@ -132,12 +125,12 @@ fun DownloadDetailsScreen(
             // Tab Header Row
             TabRow(
                 selectedTabIndex = selectedTabIndex,
-                containerColor = DarkSurface,
-                contentColor = PrimaryIndigo,
+                containerColor = AniFlowTheme.colors.surface,
+                contentColor = AniFlowTheme.colors.primary,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                        color = PrimaryIndigo
+                        color = AniFlowTheme.colors.primary
                     )
                 }
             ) {
@@ -150,7 +143,7 @@ fun DownloadDetailsScreen(
                                 text = title,
                                 style = AppTypography.body.copy(fontSize = 13.sp),
                                 fontWeight = if (selectedTabIndex == index) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTabIndex == index) PrimaryIndigo else TextMuted
+                                color = if (selectedTabIndex == index) AniFlowTheme.colors.primary else AniFlowTheme.colors.textMuted
                             )
                         }
                     )
@@ -184,9 +177,9 @@ private fun OverviewTab(
         // Progress Card
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                 shape = RoundedCornerShape(AppShapes.sm),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -195,14 +188,14 @@ private fun OverviewTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${task.progressPercent}% Downloaded", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                        Text("${task.progressPercent}% Downloaded", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.textPrimary)
                         Text(task.speedFormatted, style = AppTypography.numericSpeed, color = AppSemanticColors.Info)
                     }
                     Spacer(Modifier.height(8.dp))
                     LinearProgressIndicator(
                         progress = { (task.progressPercent.toFloat() / 100f).coerceIn(0f, 1f) },
-                        color = PrimaryIndigo,
-                        trackColor = DarkCardBorder,
+                        color = AniFlowTheme.colors.primary,
+                        trackColor = AniFlowTheme.colors.border,
                         strokeCap = StrokeCap.Round,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -213,8 +206,8 @@ private fun OverviewTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("${task.downloadedBytesFormatted} of ${task.totalBytesFormatted}", style = AppTypography.caption, color = TextSecondary)
-                        Text("ETA: ${task.etaFormatted}", style = AppTypography.caption, color = TextMuted)
+                        Text("${task.downloadedBytesFormatted} of ${task.totalBytesFormatted}", style = AppTypography.caption, color = AniFlowTheme.colors.textSecondary)
+                        Text("ETA: ${task.etaFormatted}", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
                     }
                 }
             }
@@ -223,19 +216,19 @@ private fun OverviewTab(
         // Why This Download Exists (Section 130, 131)
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
+                colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surfaceVariant),
                 shape = RoundedCornerShape(AppShapes.sm),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(AppSpacing.md)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Info, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Info, contentDescription = null, tint = AniFlowTheme.colors.primary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Why This Download Exists", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = PrimaryIndigo)
+                        Text("Why This Download Exists", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.primary)
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(task.whyCreatedReason, style = AppTypography.body.copy(fontSize = 13.sp), color = TextPrimary)
+                    Text(task.whyCreatedReason, style = AppTypography.body.copy(fontSize = 13.sp), color = AniFlowTheme.colors.textPrimary)
                 }
             }
         }
@@ -243,9 +236,9 @@ private fun OverviewTab(
         // Details Key-Value List
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                 shape = RoundedCornerShape(AppShapes.sm),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
@@ -273,13 +266,13 @@ private fun FilesTab(task: DownloadTaskUiModel) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(Icons.Default.Folder, contentDescription = null, tint = TextMuted, modifier = Modifier.size(48.dp))
+            Icon(Icons.Default.Folder, contentDescription = null, tint = AniFlowTheme.colors.textMuted, modifier = Modifier.size(48.dp))
             Spacer(Modifier.height(AppSpacing.sm))
-            Text("Single File Task", style = AppTypography.headline.copy(fontSize = 16.sp), color = TextPrimary)
+            Text("Single File Task", style = AppTypography.headline.copy(fontSize = 16.sp), color = AniFlowTheme.colors.textPrimary)
             Spacer(Modifier.height(AppSpacing.xs))
-            Text(task.title, style = AppTypography.body, color = TextSecondary)
+            Text(task.title, style = AppTypography.body, color = AniFlowTheme.colors.textSecondary)
             Spacer(Modifier.height(AppSpacing.xs))
-            Text("${task.downloadedBytesFormatted} / ${task.totalBytesFormatted}", style = AppTypography.caption, color = TextMuted)
+            Text("${task.downloadedBytesFormatted} / ${task.totalBytesFormatted}", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
         }
         return
     }
@@ -295,8 +288,8 @@ private fun FilesTab(task: DownloadTaskUiModel) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("Selected: $selectedCount files", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                Text("Total: ${ByteSizeFormatter.format(selectedBytes)}", style = AppTypography.caption, color = TextSecondary)
+                Text("Selected: $selectedCount files", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.textPrimary)
+                Text("Total: ${ByteSizeFormatter.format(selectedBytes)}", style = AppTypography.caption, color = AniFlowTheme.colors.textSecondary)
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
@@ -328,9 +321,9 @@ private fun FilesTab(task: DownloadTaskUiModel) {
         ) {
             items(files, key = { it.id }) { file ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = RoundedCornerShape(AppShapes.sm),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -347,18 +340,18 @@ private fun FilesTab(task: DownloadTaskUiModel) {
                                         files[idx] = file.copy(isSelected = checked)
                                     }
                                 },
-                                colors = CheckboxDefaults.colors(checkedColor = PrimaryIndigo)
+                                colors = CheckboxDefaults.colors(checkedColor = AniFlowTheme.colors.primary)
                             )
                             Column {
-                                Text(file.filename, style = AppTypography.body.copy(fontSize = 13.sp), color = TextPrimary, maxLines = 1)
+                                Text(file.filename, style = AppTypography.body.copy(fontSize = 13.sp), color = AniFlowTheme.colors.textPrimary, maxLines = 1)
                                 Text(
                                     text = "${ByteSizeFormatter.format(file.downloadedBytes)} / ${ByteSizeFormatter.format(file.totalSizeBytes)} • ${file.state}",
                                     style = AppTypography.caption,
-                                    color = if (file.state == "Completed") AppSemanticColors.Success else TextMuted
+                                    color = if (file.state == "Completed") AppSemanticColors.Success else AniFlowTheme.colors.textMuted
                                 )
                             }
                         }
-                        Text("${file.progressPercent}%", style = AppTypography.numericProgress.copy(fontSize = 12.sp), color = PrimaryIndigo)
+                        Text("${file.progressPercent}%", style = AppTypography.numericProgress.copy(fontSize = 12.sp), color = AniFlowTheme.colors.primary)
                     }
                 }
             }
@@ -376,9 +369,9 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
         if (task.engineBadge == DownloadEngineBadge.HTTP) {
             // HTTP Parallel Segments (Section 19, 20)
             item {
-                Text("HTTP Multi-Segment Stream (8 Parallel Connections)", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+                Text("HTTP Multi-Segment Stream (8 Parallel Connections)", style = AppTypography.headline.copy(fontSize = 15.sp), color = AniFlowTheme.colors.textPrimary)
                 Spacer(Modifier.height(AppSpacing.xs))
-                Text("Byte-range parallel socket connections verified with remote server.", style = AppTypography.caption, color = TextMuted)
+                Text("Byte-range parallel socket connections verified with remote server.", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
             }
 
             val segments = task.segments.ifEmpty {
@@ -397,21 +390,21 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
 
             items(segments) { seg ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = RoundedCornerShape(AppShapes.sm),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.sm)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Segment #${seg.index}", style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp), color = TextPrimary)
+                            Text("Segment #${seg.index}", style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp), color = AniFlowTheme.colors.textPrimary)
                             Text(seg.speedFormatted, style = AppTypography.caption, color = AppSemanticColors.Info)
                         }
                         Spacer(Modifier.height(4.dp))
                         LinearProgressIndicator(
                             progress = { (seg.progressPercent.toFloat() / 100f).coerceIn(0f, 1f) },
-                            color = if (seg.isCompleted) AppSemanticColors.Success else PrimaryIndigo,
-                            trackColor = DarkCardBorder,
+                            color = if (seg.isCompleted) AppSemanticColors.Success else AniFlowTheme.colors.primary,
+                            trackColor = AniFlowTheme.colors.border,
                             strokeCap = StrokeCap.Round,
                             modifier = Modifier.fillMaxWidth().height(4.dp)
                         )
@@ -419,7 +412,7 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
                         Text(
                             text = "${ByteSizeFormatter.format(seg.downloadedBytes)} / ${ByteSizeFormatter.format(seg.totalBytes)} (${seg.progressPercent}%)",
                             style = AppTypography.caption.copy(fontSize = 10.sp),
-                            color = TextMuted
+                            color = AniFlowTheme.colors.textMuted
                         )
                     }
                 }
@@ -427,13 +420,13 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
         } else {
             // Torrent Swarm Connections (Section 21, 22, 24)
             item {
-                Text("BitTorrent Swarm & Peer Health", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+                Text("BitTorrent Swarm & Peer Health", style = AppTypography.headline.copy(fontSize = 15.sp), color = AniFlowTheme.colors.textPrimary)
             }
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = RoundedCornerShape(AppShapes.sm),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
@@ -449,16 +442,16 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
 
             // 1DM / FDM Piece Map Grid (Dynamic Pieces Matrix)
             item {
-                Text("Torrent Piece Map (Realtime Verification Grid)", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+                Text("Torrent Piece Map (Realtime Verification Grid)", style = AppTypography.headline.copy(fontSize = 15.sp), color = AniFlowTheme.colors.textPrimary)
                 Spacer(Modifier.height(4.dp))
-                Text("64 Pieces • 2.0 MB / Piece • Verified piece allocation", style = AppTypography.caption, color = TextMuted)
+                Text("64 Pieces • 2.0 MB / Piece • Verified piece allocation", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
             }
 
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = RoundedCornerShape(AppShapes.sm),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -477,12 +470,12 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(modifier = Modifier.size(8.dp).background(AppSemanticColors.Success, RoundedCornerShape(2.dp)))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Verified", style = AppTypography.caption.copy(fontSize = 10.sp), color = TextMuted)
+                                    Text("Verified", style = AppTypography.caption.copy(fontSize = 10.sp), color = AniFlowTheme.colors.textMuted)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(modifier = Modifier.size(8.dp).background(PrimaryIndigo, RoundedCornerShape(2.dp)))
+                                    Box(modifier = Modifier.size(8.dp).background(AniFlowTheme.colors.primary, RoundedCornerShape(2.dp)))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Downloading", style = AppTypography.caption.copy(fontSize = 10.sp), color = TextMuted)
+                                    Text("Downloading", style = AppTypography.caption.copy(fontSize = 10.sp), color = AniFlowTheme.colors.textMuted)
                                 }
                             }
                         }
@@ -500,8 +493,8 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
                                     val pieceIdx = row * 8 + col
                                     val pieceColor = when {
                                         pieceIdx < verifiedLimit -> AppSemanticColors.Success
-                                        pieceIdx == verifiedLimit && task.state.isActive -> PrimaryIndigo
-                                        else -> DarkCardBorder
+                                        pieceIdx == verifiedLimit && task.state.isActive -> AniFlowTheme.colors.primary
+                                        else -> AniFlowTheme.colors.border
                                     }
                                     Box(
                                         modifier = Modifier
@@ -521,9 +514,9 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
             // Sequential Download & Instant Stream Mode (1DM / FDM Feature)
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surfaceVariant),
                     shape = RoundedCornerShape(AppShapes.sm),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -533,12 +526,12 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Sequential Download (Stream Mode)", style = AppTypography.headline.copy(fontSize = 14.sp), color = TextPrimary)
-                                Text("Prioritizes first and last video pieces to enable instant streaming before completion.", style = AppTypography.caption, color = TextSecondary)
+                                Text("Sequential Download (Stream Mode)", style = AppTypography.headline.copy(fontSize = 14.sp), color = AniFlowTheme.colors.textPrimary)
+                                Text("Prioritizes first and last video pieces to enable instant streaming before completion.", style = AppTypography.caption, color = AniFlowTheme.colors.textSecondary)
                             }
                             Button(
                                 onClick = { /* Triggers ExoPlayer stream coordinator */ },
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                                colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                                 shape = RoundedCornerShape(AppShapes.sm),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                             ) {
@@ -553,7 +546,7 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
 
             // Peer Swarm Inspection List
             item {
-                Text("Connected Swarm Peers", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+                Text("Connected Swarm Peers", style = AppTypography.headline.copy(fontSize = 15.sp), color = AniFlowTheme.colors.textPrimary)
             }
 
             val mockPeers = listOf(
@@ -565,9 +558,9 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
 
             items(mockPeers) { (ip, client, speed) ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = RoundedCornerShape(AppShapes.sm),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -576,8 +569,8 @@ private fun ConnectionsTab(task: DownloadTaskUiModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(ip, style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = TextPrimary)
-                            Text("Client: $client • Encrypted (μTP)", style = AppTypography.caption, color = TextMuted)
+                            Text(ip, style = AppTypography.body.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp), color = AniFlowTheme.colors.textPrimary)
+                            Text("Client: $client • Encrypted (μTP)", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
                         }
                         Text(speed, style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = AppSemanticColors.Info)
                     }
@@ -596,17 +589,17 @@ private fun SpeedControlsTab(task: DownloadTaskUiModel) {
         modifier = Modifier.fillMaxSize().padding(AppSpacing.md),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
-        Text("Task-Level Bandwidth Throttle", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
-        Text("Limit bandwidth for this specific download to prioritize streaming or gaming.", style = AppTypography.caption, color = TextMuted)
+        Text("Task-Level Bandwidth Throttle", style = AppTypography.headline.copy(fontSize = 15.sp), color = AniFlowTheme.colors.textPrimary)
+        Text("Limit bandwidth for this specific download to prioritize streaming or gaming.", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = DarkSurface),
+            colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
             shape = RoundedCornerShape(AppShapes.sm),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+            border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(AppSpacing.md)) {
-                Text("Select Max Speed", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                Text("Select Max Speed", style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.textPrimary)
                 Spacer(Modifier.height(AppSpacing.sm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -626,20 +619,20 @@ private fun SpeedControlsTab(task: DownloadTaskUiModel) {
 
         // Bandwidth Scheduler Integration (Section 27)
         Card(
-            colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
+            colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surfaceVariant),
             shape = RoundedCornerShape(AppShapes.sm),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+            border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(AppSpacing.md)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Speed, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Speed, contentDescription = null, tint = AniFlowTheme.colors.primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Global Bandwidth Policy Active", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = PrimaryIndigo)
+                    Text("Global Bandwidth Policy Active", style = AppTypography.caption.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.primary)
                 }
                 Spacer(Modifier.height(4.dp))
-                Text("Night Window (01:00 - 07:00): Unlimited speed", style = AppTypography.body.copy(fontSize = 13.sp), color = TextPrimary)
-                Text("Day Window (07:00 - 01:00): Capped at 15 MB/s", style = AppTypography.body.copy(fontSize = 13.sp), color = TextSecondary)
+                Text("Night Window (01:00 - 07:00): Unlimited speed", style = AppTypography.body.copy(fontSize = 13.sp), color = AniFlowTheme.colors.textPrimary)
+                Text("Day Window (07:00 - 01:00): Capped at 15 MB/s", style = AppTypography.body.copy(fontSize = 13.sp), color = AniFlowTheme.colors.textSecondary)
             }
         }
     }
@@ -657,14 +650,14 @@ private fun MetadataTab(
         verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
         item {
-            Text("Release & Anime Intelligence", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+            Text("Release & Anime Intelligence", style = AppTypography.headline.copy(fontSize = 15.sp), color = AniFlowTheme.colors.textPrimary)
         }
 
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                 shape = RoundedCornerShape(AppShapes.sm),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(AppSpacing.md), verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)) {
@@ -685,10 +678,10 @@ private fun MetadataTab(
                     Button(
                         onClick = { onOpenAnime(id.value) },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                        colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                         shape = RoundedCornerShape(AppShapes.sm)
                     ) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Open Anime", style = AppTypography.caption)
                     }
@@ -742,7 +735,7 @@ private fun DiagnosticsLogsTab(task: DownloadTaskUiModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Diagnostic Timeline", style = AppTypography.headline.copy(fontSize = 15.sp), color = TextPrimary)
+            Text("Diagnostic Timeline", style = AppTypography.headline.copy(fontSize = 15.sp), color = AniFlowTheme.colors.textPrimary)
             OutlinedButton(
                 onClick = { /* Export logs without secrets */ },
                 shape = RoundedCornerShape(AppShapes.sm)
@@ -756,14 +749,14 @@ private fun DiagnosticsLogsTab(task: DownloadTaskUiModel) {
         Spacer(Modifier.height(AppSpacing.sm))
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = DarkBackground),
+            colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.background),
             shape = RoundedCornerShape(AppShapes.sm),
-            border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+            border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
             modifier = Modifier.fillMaxWidth().weight(1f)
         ) {
             LazyColumn(modifier = Modifier.padding(AppSpacing.sm)) {
                 items(logs) { log ->
-                    Text(log, style = AppTypography.caption.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp), color = TextSecondary)
+                    Text(log, style = AppTypography.caption.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp), color = AniFlowTheme.colors.textSecondary)
                     Spacer(Modifier.height(4.dp))
                 }
             }
@@ -778,7 +771,7 @@ private fun DetailKeyValue(label: String, value: String) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = AppTypography.caption, color = TextMuted)
-        Text(value, style = AppTypography.body.copy(fontSize = 13.sp), color = TextPrimary, maxLines = 1)
+        Text(label, style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
+        Text(value, style = AppTypography.body.copy(fontSize = 13.sp), color = AniFlowTheme.colors.textPrimary, maxLines = 1)
     }
 }

@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -64,14 +64,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.InkOnAccent
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.identity.ProfileId
 import com.aniflow.domain.profile.model.BatchMode
 import com.aniflow.domain.profile.model.DubPreference
@@ -115,10 +108,10 @@ fun ProfileDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(profile.name, style = AppTypography.headline, color = TextPrimary) },
+                title = { Text(profile.name, style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AniFlowTheme.colors.textPrimary)
                     }
                 },
                 actions = {
@@ -135,7 +128,7 @@ fun ProfileDetailScreen(
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                        colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                         shape = AppShapes.pill,
                         modifier = Modifier.padding(end = AppSpacing.sm)
                     ) {
@@ -144,11 +137,11 @@ fun ProfileDetailScreen(
                         Text("Save", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AniFlowTheme.colors.background)
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = DarkBackground,
+        containerColor = AniFlowTheme.colors.background,
         modifier = modifier
     ) { padding ->
         Column(
@@ -175,12 +168,12 @@ fun ProfileDetailScreen(
 
             TabRow(
                 selectedTabIndex = selectedTab,
-                containerColor = DarkBackground,
-                contentColor = PrimaryIndigo,
+                containerColor = AniFlowTheme.colors.background,
+                contentColor = AniFlowTheme.colors.primary,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
-                        color = PrimaryIndigo
+                        color = AniFlowTheme.colors.primary
                     )
                 }
             ) {
@@ -193,7 +186,7 @@ fun ProfileDetailScreen(
                                 title,
                                 style = AppTypography.bodySmall,
                                 fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selectedTab == index) PrimaryIndigo else TextSecondary
+                                color = if (selectedTab == index) AniFlowTheme.colors.primary else AniFlowTheme.colors.textSecondary
                             )
                         }
                     )
@@ -215,10 +208,10 @@ fun ProfileDetailScreen(
                                 label = { Text("Profile Name") },
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryIndigo,
-                                    unfocusedBorderColor = DarkCardBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
+                                    focusedBorderColor = AniFlowTheme.colors.primary,
+                                    unfocusedBorderColor = AniFlowTheme.colors.border,
+                                    focusedTextColor = AniFlowTheme.colors.textPrimary,
+                                    unfocusedTextColor = AniFlowTheme.colors.textPrimary
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -229,17 +222,17 @@ fun ProfileDetailScreen(
                                 onValueChange = { profile = profile.copy(description = it) },
                                 label = { Text("Description") },
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryIndigo,
-                                    unfocusedBorderColor = DarkCardBorder,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
+                                    focusedBorderColor = AniFlowTheme.colors.primary,
+                                    unfocusedBorderColor = AniFlowTheme.colors.border,
+                                    focusedTextColor = AniFlowTheme.colors.textPrimary,
+                                    unfocusedTextColor = AniFlowTheme.colors.textPrimary
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
                         item {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                                 shape = AppShapes.card,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -251,13 +244,13 @@ fun ProfileDetailScreen(
                                         .padding(AppSpacing.md)
                                 ) {
                                     Column {
-                                        Text("Enabled", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                        Text("Active for selection & download engines", style = AppTypography.caption, color = TextMuted)
+                                        Text("Enabled", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
+                                        Text("Active for selection & download engines", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
                                     }
                                     Switch(
                                         checked = profile.enabled,
                                         onCheckedChange = { profile = profile.copy(enabled = it) },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = PrimaryIndigo)
+                                        colors = SwitchDefaults.colors(checkedThumbColor = AniFlowTheme.colors.primary)
                                     )
                                 }
                             }
@@ -266,7 +259,7 @@ fun ProfileDetailScreen(
                     1 -> {
                         // Quality & Codec
                         item {
-                            Text("Resolution Preferences", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Resolution Preferences", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
                             Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 listOf(Resolution.R1080p, Resolution.R720p, Resolution.R2160p).forEach { res ->
@@ -283,15 +276,15 @@ fun ProfileDetailScreen(
                                         },
                                         label = { Text(res.displayName) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = InkOnAccent
+                                            selectedContainerColor = AniFlowTheme.colors.primary,
+                                            selectedLabelColor = AniFlowTheme.colors.onPrimary
                                         )
                                     )
                                 }
                             }
                         }
                         item {
-                            Text("Preferred Codec", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Preferred Codec", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
                             Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 listOf(VideoCodec.HEVC, VideoCodec.AVC, VideoCodec.AV1).forEach { cdc ->
@@ -308,15 +301,15 @@ fun ProfileDetailScreen(
                                         },
                                         label = { Text(cdc.displayName) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = InkOnAccent
+                                            selectedContainerColor = AniFlowTheme.colors.primary,
+                                            selectedLabelColor = AniFlowTheme.colors.onPrimary
                                         )
                                     )
                                 }
                             }
                         }
                         item {
-                            Text("Batch Preference", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Batch Preference", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
                             Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 BatchMode.values().forEach { mode ->
@@ -332,8 +325,8 @@ fun ProfileDetailScreen(
                                         },
                                         label = { Text(mode.name) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = InkOnAccent
+                                            selectedContainerColor = AniFlowTheme.colors.primary,
+                                            selectedLabelColor = AniFlowTheme.colors.onPrimary
                                         )
                                     )
                                 }
@@ -343,7 +336,7 @@ fun ProfileDetailScreen(
                     2 -> {
                         // Audio & Subtitles
                         item {
-                            Text("Audio Language", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Audio Language", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
                             Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 listOf(LanguageCode.JAPANESE, LanguageCode.ENGLISH, LanguageCode.MULTI).forEach { lang ->
@@ -359,15 +352,15 @@ fun ProfileDetailScreen(
                                         },
                                         label = { Text(lang.code.uppercase()) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = InkOnAccent
+                                            selectedContainerColor = AniFlowTheme.colors.primary,
+                                            selectedLabelColor = AniFlowTheme.colors.onPrimary
                                         )
                                     )
                                 }
                             }
                         }
                         item {
-                            Text("Subtitle Requirement", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Subtitle Requirement", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
                             Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 SubtitleRequirement.values().forEach { req ->
@@ -383,8 +376,8 @@ fun ProfileDetailScreen(
                                         },
                                         label = { Text(req.name) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = InkOnAccent
+                                            selectedContainerColor = AniFlowTheme.colors.primary,
+                                            selectedLabelColor = AniFlowTheme.colors.onPrimary
                                         )
                                     )
                                 }
@@ -394,7 +387,7 @@ fun ProfileDetailScreen(
                     3 -> {
                         // Network & Storage Policies
                         item {
-                            Text("Network Policy", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
+                            Text("Network Policy", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
                             Spacer(modifier = Modifier.height(AppSpacing.xs))
                             Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 listOf(NetworkPolicyMode.WiFiOnly, NetworkPolicyMode.AnyNetwork).forEach { mode ->
@@ -408,8 +401,8 @@ fun ProfileDetailScreen(
                                         },
                                         label = { Text(mode.name) },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = PrimaryIndigo,
-                                            selectedLabelColor = InkOnAccent
+                                            selectedContainerColor = AniFlowTheme.colors.primary,
+                                            selectedLabelColor = AniFlowTheme.colors.onPrimary
                                         )
                                     )
                                 }
@@ -417,7 +410,7 @@ fun ProfileDetailScreen(
                         }
                         item {
                             Card(
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                                 shape = AppShapes.card,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -429,8 +422,8 @@ fun ProfileDetailScreen(
                                         .padding(AppSpacing.md)
                                 ) {
                                     Column {
-                                        Text("Auto-Download", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                        Text("Queue approved releases automatically", style = AppTypography.caption, color = TextMuted)
+                                        Text("Auto-Download", style = AppTypography.subheadline, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
+                                        Text("Queue approved releases automatically", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
                                     }
                                     Switch(
                                         checked = profile.automationPolicy.autoDownload,
@@ -439,7 +432,7 @@ fun ProfileDetailScreen(
                                                 automationPolicy = profile.automationPolicy.copy(autoDownload = it)
                                             )
                                         },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = PrimaryIndigo)
+                                        colors = SwitchDefaults.colors(checkedThumbColor = AniFlowTheme.colors.primary)
                                     )
                                 }
                             }

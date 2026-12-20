@@ -54,16 +54,19 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.theme.AniFlowTheme
+import com.aniflow.core.ui.theme.AppZIndex
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
 
 enum class WindowWidthSize {
@@ -257,7 +260,9 @@ private fun PrecisionDockedBottomBar(
     Surface(
         color = colors.dockContainer,
         shadowElevation = if (colors.isDark) 0.dp else 6.dp,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .zIndex(AppZIndex.BottomBar)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(color = colors.dockBorder, thickness = 1.dp)
@@ -310,6 +315,7 @@ private fun PrecisionDockedBottomBar(
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = null,
+                                role = Role.Tab,
                                 onClick = { onSelect(dest) }
                             )
                             .semantics { contentDescription = title }

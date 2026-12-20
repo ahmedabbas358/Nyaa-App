@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.sp
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -39,11 +39,6 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,7 +77,7 @@ fun CollectionsScreen(
                 onBack = onBack
             )
         },
-        containerColor = DarkBackground,
+        containerColor = AniFlowTheme.colors.background,
         modifier = modifier
     ) { paddingValues ->
         if (state.collections.isEmpty()) {
@@ -109,9 +104,9 @@ fun CollectionsScreen(
             ) {
             items(state.collections, key = { it.id }) { item ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = AppShapes.medium,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onCollectionClick(item.id) }
@@ -123,20 +118,20 @@ fun CollectionsScreen(
                         Icon(
                             imageVector = if (item.isSmartCollection) Icons.Default.AutoAwesome else Icons.Default.FolderSpecial,
                             contentDescription = null,
-                            tint = if (item.isSmartCollection) AppSemanticColors.Accent else PrimaryIndigo,
+                            tint = if (item.isSmartCollection) AppSemanticColors.Accent else AniFlowTheme.colors.primary,
                             modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.width(AppSpacing.md))
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(item.name, style = AppTypography.title, color = TextPrimary)
+                                Text(item.name, style = AppTypography.title, color = AniFlowTheme.colors.textPrimary)
                                 if (item.isSmartCollection) {
                                     Spacer(modifier = Modifier.width(AppSpacing.xs))
                                     Text("SMART", color = AppSemanticColors.Accent, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                 }
                             }
                             item.description?.let {
-                                Text(it, style = AppTypography.caption, color = TextSecondary, maxLines = 1)
+                                Text(it, style = AppTypography.caption, color = AniFlowTheme.colors.textSecondary, maxLines = 1)
                             }
                             Text(
                                 "${item.downloadedCount} / ${item.itemCount} items downloaded",

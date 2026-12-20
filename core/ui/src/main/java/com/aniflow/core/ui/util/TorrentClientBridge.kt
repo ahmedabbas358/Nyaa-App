@@ -1485,35 +1485,11 @@ object TorrentClientBridge {
     }
 
     fun openWebPage(context: Context, url: String) {
-        try {
-            val resolved = resolveAgainstActiveMirror(context, url)
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(resolved)).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            postToast(context, "Cannot open browser: ${e.message}")
-        }
+        com.aniflow.core.ui.dispatch.ExternalLinkDispatcher.openExternalUrl(context, url)
     }
 
     fun shareText(context: Context, title: String, text: String) {
-        try {
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, title)
-                putExtra(Intent.EXTRA_TEXT, text)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            val chooser = excludeSelfFromChooser(
-                context,
-                Intent.createChooser(intent, "Share via…").apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-            )
-            context.startActivity(chooser)
-        } catch (e: Exception) {
-            postToast(context, "Unable to share text")
-        }
+        com.aniflow.core.ui.dispatch.ExternalLinkDispatcher.shareTextSafely(context, title, text)
     }
 
     private fun sanitizeFileName(raw: String, fallback: String = "release"): String {

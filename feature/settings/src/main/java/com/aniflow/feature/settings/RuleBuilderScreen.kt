@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Button
@@ -50,13 +50,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.model.aggregate.organization.RuleScope
 
 data class VisualConditionItem(
@@ -92,16 +86,16 @@ fun RuleBuilderScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Visual Rule Builder", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("Visual Rule Builder", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AniFlowTheme.colors.textPrimary)
                     }
                 },
                 actions = {
                     Button(
                         onClick = onSaveRule,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                        colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                         shape = AppShapes.pill,
                         modifier = Modifier.padding(end = AppSpacing.sm)
                     ) {
@@ -110,10 +104,10 @@ fun RuleBuilderScreen(
                         Text("Save Rule")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AniFlowTheme.colors.background)
             )
         },
-        containerColor = DarkBackground,
+        containerColor = AniFlowTheme.colors.background,
         modifier = modifier
     ) { paddingValues ->
         LazyColumn(
@@ -135,12 +129,12 @@ fun RuleBuilderScreen(
                     onValueChange = { ruleName = it },
                     label = { Text("Rule Name") },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryIndigo,
-                        unfocusedBorderColor = DarkCardBorder,
-                        focusedContainerColor = DarkSurface,
-                        unfocusedContainerColor = DarkSurface,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = AniFlowTheme.colors.primary,
+                        unfocusedBorderColor = AniFlowTheme.colors.border,
+                        focusedContainerColor = AniFlowTheme.colors.surface,
+                        unfocusedContainerColor = AniFlowTheme.colors.surface,
+                        focusedTextColor = AniFlowTheme.colors.textPrimary,
+                        unfocusedTextColor = AniFlowTheme.colors.textPrimary
                     ),
                     shape = AppShapes.medium,
                     modifier = Modifier.fillMaxWidth()
@@ -150,7 +144,7 @@ fun RuleBuilderScreen(
             // Scope Selector
             item {
                 Column {
-                    Text("Rule Scope", style = AppTypography.title, color = TextPrimary)
+                    Text("Rule Scope", style = AppTypography.title, color = AniFlowTheme.colors.textPrimary)
                     Spacer(modifier = Modifier.height(AppSpacing.xs))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                         items(RuleScope.values()) { scope ->
@@ -167,23 +161,23 @@ fun RuleBuilderScreen(
             // IF Block (Conditions)
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = AppShapes.medium,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryIndigo.copy(alpha = 0.4f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.primary.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.md)) {
                         Text(
                             text = "IF (Match All Conditions)",
                             style = AppTypography.title,
-                            color = PrimaryIndigo,
+                            color = AniFlowTheme.colors.primary,
                             fontWeight = FontWeight.Bold
                         )
                         if (conditions.isEmpty()) {
                             Text(
                                 text = "No conditions defined. Click 'Add Condition' to define trigger criteria.",
                                 style = AppTypography.caption,
-                                color = TextMuted,
+                                color = AniFlowTheme.colors.textMuted,
                                 modifier = Modifier.padding(vertical = AppSpacing.xs)
                             )
                         } else {
@@ -197,14 +191,14 @@ fun RuleBuilderScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Surface(
-                                        color = DarkCardBorder,
+                                        color = AniFlowTheme.colors.border,
                                         shape = AppShapes.small
                                     ) {
                                         Text(
                                             text = if (index == 0) "WHERE" else "AND",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = TextSecondary,
+                                            color = AniFlowTheme.colors.textSecondary,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -212,7 +206,7 @@ fun RuleBuilderScreen(
                                     Text(
                                         text = "${cond.field} ${cond.operator} \"${cond.value}\"",
                                         style = AppTypography.body,
-                                        color = TextPrimary
+                                        color = AniFlowTheme.colors.textPrimary
                                     )
                                 }
                                 IconButton(
@@ -228,7 +222,7 @@ fun RuleBuilderScreen(
                         Spacer(modifier = Modifier.height(AppSpacing.sm))
                         Button(
                             onClick = { conditions.add(VisualConditionItem("Seeders", ">=", "5")) },
-                            colors = ButtonDefaults.buttonColors(containerColor = DarkCardBorder),
+                            colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.border),
                             shape = AppShapes.small
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -242,7 +236,7 @@ fun RuleBuilderScreen(
             // THEN Block (Actions)
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = AppShapes.medium,
                     border = androidx.compose.foundation.BorderStroke(1.dp, AppSemanticColors.Success.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
@@ -262,7 +256,7 @@ fun RuleBuilderScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
                             ) {
-                                Text("• $action", style = AppTypography.body, color = TextPrimary)
+                                Text("• $action", style = AppTypography.body, color = AniFlowTheme.colors.textPrimary)
                                 IconButton(
                                     onClick = { actions.removeAt(index) },
                                     modifier = Modifier.size(24.dp)
@@ -275,7 +269,7 @@ fun RuleBuilderScreen(
                         Spacer(modifier = Modifier.height(AppSpacing.sm))
                         Button(
                             onClick = { actions.add("Notify User") },
-                            colors = ButtonDefaults.buttonColors(containerColor = DarkCardBorder),
+                            colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.border),
                             shape = AppShapes.small
                         ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))

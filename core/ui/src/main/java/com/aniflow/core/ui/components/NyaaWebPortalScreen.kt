@@ -9,7 +9,9 @@ import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -41,15 +43,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -93,8 +96,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.aniflow.core.network.NyaaSessionCookieStore
 import com.aniflow.core.ui.R
+import com.aniflow.core.ui.dispatch.ExternalLinkDispatcher
 import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AniFlowTheme
+import com.aniflow.core.ui.util.BidiFormatter
 import com.aniflow.core.ui.util.TorrentClientBridge
 import org.json.JSONArray
 import java.net.URLEncoder
@@ -126,6 +131,8 @@ internal interface NyaaPortalCallbacks {
     fun onNavState(canBack: Boolean, canForward: Boolean)
     fun onInterceptLink(title: String, link: String, isTorrent: Boolean)
     fun onSyncComplete()
+    fun onPageError(code: Int, message: String, failingUrl: String)
+    fun onClearPageError()
     fun shouldApplyDarkCss(): Boolean
     fun shouldApplyMobileFit(): Boolean
     fun shouldApplyMultiSelect(): Boolean
@@ -322,6 +329,7 @@ object NyaaWebViewPool {
 
             webViewClient = object : WebViewClient() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    callbacks?.onClearPageError()
                     if (!url.isNullOrBlank()) {
                         currentUrl = url
                         callbacks?.onUrlChanged(url)
@@ -330,6 +338,39 @@ object NyaaWebViewPool {
                     canGoForward = view?.canGoForward() == true
                     callbacks?.onNavState(canGoBack, canGoForward)
                     callbacks?.onProgress(12)
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    if (request?.isForMainFrame == true) {
+                        val failUrl = request.url?.toString().orEmpty().ifBlank { currentUrl }
+                        val code = error?.errorCode ?: -1
+                        val desc = error?.description?.toString().orEmpty().ifBlank { "Network error" }
+                        callbacks?.onFirstPaint()
+                        callbacks?.onPageError(code, desc, failUrl)
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?
+                ) {
+                    val statusCode = errorResponse?.statusCode ?: return
+                    if (request?.isForMainFrame == true && statusCode >= 400) {
+                        val failUrl = request.url?.toString().orEmpty().ifBlank { currentUrl }
+                        val hint = when (statusCode) {
+                            403, 503 -> "HTTP $statusCode — Site protection, anti-bot challenge, or mirror unavailable"
+                            429 -> "HTTP 429 — Rate limited by mirror; try another mirror or wait"
+                            404 -> "HTTP 404 — Page not found on this mirror"
+                            else -> "HTTP $statusCode — Unable to load page"
+                        }
+                        callbacks?.onFirstPaint()
+                        callbacks?.onPageError(statusCode, hint, failUrl)
+                    }
                 }
 
                 override fun onPageCommitVisible(view: WebView?, url: String?) {
@@ -397,6 +438,10 @@ object NyaaWebViewPool {
                         val id = url.substringAfterLast("/").substringBefore(".torrent")
                         val label = "Nyaa #$id"
                         callbacks?.onInterceptLink(label, url, true)
+                        return true
+                    }
+                    if (lower.startsWith("intent://") || (!lower.startsWith("http://") && !lower.startsWith("https://") && !lower.startsWith("about:"))) {
+                        ExternalLinkDispatcher.openExternalUrl(context, url)
                         return true
                     }
                     return false
@@ -540,6 +585,7 @@ fun NyaaWebPortalScreen(
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var lastAppliedInitialUrl by remember { mutableStateOf(initialUrl) }
+    var pageError by remember { mutableStateOf<Triple<Int, String, String>?>(null) }
 
     val callbackBridge = remember {
         object : NyaaPortalCallbacks {
@@ -605,6 +651,14 @@ fun NyaaWebPortalScreen(
 
             override fun onSyncComplete() {
                 onSyncComplete()
+            }
+
+            override fun onPageError(code: Int, message: String, failingUrl: String) {
+                pageError = Triple(code, message, failingUrl)
+            }
+
+            override fun onClearPageError() {
+                pageError = null
             }
 
             override fun shouldApplyDarkCss(): Boolean = brokerSettings.webPortalDarkCss
@@ -807,7 +861,7 @@ fun NyaaWebPortalScreen(
                                 Icon(Icons.Default.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = "$activeHost • ${pageTitle.removeSuffix(" :: Nyaa").ifBlank { "Browse" }}",
+                                    text = "${BidiFormatter.isolateLtr(activeHost)} • ${pageTitle.removeSuffix(" :: Nyaa").ifBlank { "Browse" }}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.textPrimary,
@@ -917,7 +971,7 @@ fun NyaaWebPortalScreen(
                                     leadingIcon = { Icon(Icons.Default.OpenInBrowser, contentDescription = null) },
                                     onClick = {
                                         overflowExpanded = false
-                                        TorrentClientBridge.openWebPage(context, currentUrl)
+                                        ExternalLinkDispatcher.openExternalUrl(context, currentUrl, pageTitle)
                                     }
                                 )
                             }
@@ -1085,6 +1139,136 @@ fun NyaaWebPortalScreen(
                     AniSkeletonList(count = 6)
                 }
             }
+
+            // Native Error / Anti-Bot / Frame-Block Recovery Overlay
+            pageError?.let { (errCode, errMessage, failUrl) ->
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.background.copy(alpha = 0.96f))
+                        .padding(20.dp)
+                ) {
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(20.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudOff,
+                                contentDescription = null,
+                                tint = colors.error,
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Text(
+                                text = "Page Unavailable ($errCode)",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.textPrimary
+                            )
+                            Text(
+                                text = errMessage,
+                                fontSize = 12.5.sp,
+                                color = colors.textSecondary
+                            )
+                            Text(
+                                text = BidiFormatter.isolateLtr(failUrl),
+                                fontSize = 10.5.sp,
+                                color = colors.textMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = {
+                                        pageError = null
+                                        webViewRef?.reload()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.primary,
+                                        contentColor = colors.onPrimary
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Retry", fontWeight = FontWeight.Bold)
+                                }
+                                Surface(
+                                    color = colors.surfaceVariant,
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clickable {
+                                            ExternalLinkDispatcher.openExternalUrl(context, failUrl, pageTitle)
+                                        }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 8.dp)
+                                    ) {
+                                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text("Browser", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "Switch Mirror",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textSecondary
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                contentPadding = PaddingValues(horizontal = 2.dp)
+                            ) {
+                                listOf(
+                                    "https://nyaa.si/",
+                                    "https://nyaa.land/",
+                                    "https://nyaa.net/",
+                                    "https://nyaa.iss.one/"
+                                ).forEach { mirror ->
+                                    item(key = "err_mirror_$mirror") {
+                                        val host = mirror.removePrefix("https://").trimEnd('/')
+                                        Surface(
+                                            color = colors.primarySubtle,
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.clickable {
+                                                pageError = null
+                                                prefs.setNyaaMirror(mirror)
+                                                currentUrl = mirror
+                                                webViewRef?.loadUrl(mirror)
+                                            }
+                                        ) {
+                                            Text(
+                                                text = BidiFormatter.isolateLtr(host),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.primary,
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Docked Multi-Select Action Tray (zero overlap with content or bottom bar!)
@@ -1155,7 +1339,7 @@ fun NyaaWebPortalScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(horizontal = 12.dp)
                                     ) {
-                                        Icon(Icons.Default.PlaylistAdd, contentDescription = "Stage", tint = colors.primary, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Stage", tint = colors.primary, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text("Stage", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                     }
@@ -1182,7 +1366,7 @@ fun NyaaWebPortalScreen(
                                 contentPadding = PaddingValues(horizontal = 14.dp),
                                 modifier = Modifier.height(36.dp)
                             ) {
-                                Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(5.dp))
                                 Text(stringResource(R.string.portal_relay_all), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             }
@@ -1360,6 +1544,7 @@ private fun buildMobileFitCssJs(isDark: Boolean, accentHex: String): String {
     nav.navbar { display: none !important; }
     html, body {
       width: 100% !important; max-width: 100% !important; overflow-x: hidden !important;
+      overscroll-behavior-x: none !important; touch-action: pan-y pinch-zoom !important;
       margin: 0 !important; padding: 6px 0 20px 0 !important; -webkit-text-size-adjust: 100% !important;
     }
     .container { width: 100% !important; max-width: 100% !important; padding: 0 10px !important; margin: 0 !important; background: transparent !important; }

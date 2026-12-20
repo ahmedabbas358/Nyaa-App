@@ -34,4 +34,24 @@ object BidiFormatter {
     fun formatTechnicalTag(tag: String): String {
         return isolateLtr(tag)
     }
+
+    /**
+     * Isolates URLs and hostnames cleanly inside Arabic RTL text.
+     */
+    fun formatUrl(url: String): String = isolateLtr(url)
+
+    /**
+     * Isolates file sizes (e.g. "1.42 GB") inside Arabic RTL text.
+     */
+    fun formatSize(size: String): String = isolateLtr(size)
+
+    /**
+     * Isolates torrent swarm metrics (e.g. "S: 120 / L: 14") inside Arabic RTL text.
+     */
+    fun formatSwarm(seeders: Int, leechers: Int): String = isolateLtr("S:$seeders L:$leechers")
+
+    /**
+     * Isolates BitTorrent InfoHash strings inside Arabic RTL text.
+     */
+    fun formatHash(hash: String): String = isolateLtr(hash)
 }

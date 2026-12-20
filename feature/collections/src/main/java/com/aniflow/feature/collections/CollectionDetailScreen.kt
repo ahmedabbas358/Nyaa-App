@@ -54,13 +54,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 
 data class CollectionItemUiModel(
     val animeId: String,
@@ -103,13 +97,13 @@ fun CollectionDetailScreen(
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = "Play Collection",
-                            tint = PrimaryIndigo
+                            tint = AniFlowTheme.colors.primary
                         )
                     }
                 }
             )
         },
-        containerColor = DarkBackground,
+        containerColor = AniFlowTheme.colors.background,
         modifier = modifier
     ) { padding ->
         LazyColumn(
@@ -122,9 +116,9 @@ fun CollectionDetailScreen(
             // Header card
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = AppShapes.medium,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -136,12 +130,12 @@ fun CollectionDetailScreen(
                             Text(
                                 text = collectionName,
                                 style = AppTypography.Title.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary
+                                color = AniFlowTheme.colors.textPrimary
                             )
                             if (isSmartCollection) {
                                 AniStatusBadge(
                                     label = "Dynamic",
-                                    color = PrimaryIndigo
+                                    color = AniFlowTheme.colors.primary
                                 )
                             }
                         }
@@ -151,7 +145,7 @@ fun CollectionDetailScreen(
                         Text(
                             text = collectionDescription,
                             style = AppTypography.Body,
-                            color = TextSecondary
+                            color = AniFlowTheme.colors.textSecondary
                         )
 
                         if (isSmartCollection && smartCriteriaExplanation != null) {
@@ -160,20 +154,20 @@ fun CollectionDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(DarkBackground, AppShapes.small)
+                                    .background(AniFlowTheme.colors.background, AppShapes.small)
                                     .padding(AppSpacing.sm)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AutoAwesome,
                                     contentDescription = null,
-                                    tint = PrimaryIndigo,
+                                    tint = AniFlowTheme.colors.primary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(AppSpacing.xs))
                                 Text(
                                     text = smartCriteriaExplanation,
                                     style = AppTypography.Caption,
-                                    color = TextMuted
+                                    color = AniFlowTheme.colors.textMuted
                                 )
                             }
                         }
@@ -192,12 +186,12 @@ fun CollectionDetailScreen(
                             Text(
                                 text = "${items.size} Series • $totalDownloaded/$totalEps Episodes",
                                 style = AppTypography.Caption,
-                                color = TextSecondary
+                                color = AniFlowTheme.colors.textSecondary
                             )
                             Text(
                                 text = "${(fraction * 100).toInt()}% Downloaded",
                                 style = AppTypography.Caption,
-                                color = if (fraction >= 1f) AppSemanticColors.Success else PrimaryIndigo
+                                color = if (fraction >= 1f) AppSemanticColors.Success else AniFlowTheme.colors.primary
                             )
                         }
 
@@ -205,8 +199,8 @@ fun CollectionDetailScreen(
 
                         LinearProgressIndicator(
                             progress = { fraction },
-                            color = PrimaryIndigo,
-                            trackColor = DarkBackground,
+                            color = AniFlowTheme.colors.primary,
+                            trackColor = AniFlowTheme.colors.background,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(4.dp)
@@ -221,7 +215,7 @@ fun CollectionDetailScreen(
                         ) {
                             Button(
                                 onClick = onPlayCollection,
-                                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                                colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                                 shape = AppShapes.small,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -237,7 +231,7 @@ fun CollectionDetailScreen(
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Download Missing", style = AppTypography.Caption, color = PrimaryIndigo)
+                                Text("Download Missing", style = AppTypography.Caption, color = AniFlowTheme.colors.primary)
                             }
                         }
                     }
@@ -255,9 +249,9 @@ fun CollectionDetailScreen(
             } else {
                 items(items, key = { it.animeId }) { anime ->
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                         shape = AppShapes.medium,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onAnimeClick(anime.animeId) }
@@ -271,12 +265,12 @@ fun CollectionDetailScreen(
                                 Text(
                                     text = anime.title,
                                     style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
+                                    color = AniFlowTheme.colors.textPrimary
                                 )
                                 Text(
                                     text = "${anime.downloadedEpisodes}/${anime.totalEpisodes} Episodes • ${anime.statusText}",
                                     style = AppTypography.Caption,
-                                    color = TextSecondary
+                                    color = AniFlowTheme.colors.textSecondary
                                 )
                             }
                             IconButton(onClick = {
@@ -285,7 +279,7 @@ fun CollectionDetailScreen(
                                 Icon(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = "Remove from collection",
-                                    tint = TextMuted
+                                    tint = AniFlowTheme.colors.textMuted
                                 )
                             }
                         }

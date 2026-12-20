@@ -24,10 +24,10 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -245,7 +245,7 @@ fun SearchResultRow(
                                 .weight(1f)
                                 .height(34.dp)
                         ) {
-                            Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
+                            Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(stringResource(R.string.home_action_relay), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                         }
@@ -260,7 +260,7 @@ fun SearchResultRow(
                                 .weight(0.9f)
                                 .height(34.dp)
                         ) {
-                            Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(5.dp))
                             Text(stringResource(R.string.home_action_stage), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                         }
@@ -323,7 +323,7 @@ fun SearchPosterGridItem(
                         .size(20.dp)
                 )
                 Text(
-                    text = "▲${item.seeders} • ${item.sizeFormatted}",
+                    text = com.aniflow.core.ui.util.BidiFormatter.isolateLtr("▲${item.seeders} • ${item.sizeFormatted}"),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -358,7 +358,7 @@ fun SearchPosterGridItem(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(vertical = 6.dp)
                     ) {
-                        Icon(Icons.Default.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(12.dp))
+                        Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(12.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                     }
@@ -490,7 +490,7 @@ fun GroupedAnimeCard(
                 contentPadding = PaddingValues(vertical = 9.dp)
             ) {
                 Icon(
-                    Icons.Default.Launch,
+                    Icons.AutoMirrored.Filled.Launch,
                     contentDescription = null,
                     modifier = Modifier.size(15.dp),
                     tint = colors.onPrimary

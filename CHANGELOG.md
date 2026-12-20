@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.0.0] - 2026-12-20
+
+### Principal Architecture Upgrade: BatchTransferEngine, ExternalLinkDispatcher, Full Lightbox Controls, Web Portal Recovery, RTL/Bidi Polish & Real Secondary Telemetry
+- **Pure-Kotlin Transfer Validation & Backoff Core (`TransferLinkValidator` + `ExponentialBackoffPolicy` in `:core:common`)**: Added strict sanitization (strips control & zero-width chars, rejects unsafe schemes like `javascript:`, `file:`, `data:`, `content:`, `intent:`), BitTorrent `btih` validation (40-hex & 32-base32), mirror-aware normalization, order-preserving batch deduplication report, and exponential backoff curve with retryable HTTP status handling — covered by comprehensive JUnit tests (`TransferLinkValidatorTest`).
+- **Coroutine-Backed `BatchTransferEngine` (`:core:ui`)**: Replaced one-shot batch pre-fetching with a stateful queue manager featuring configurable concurrency pool (`Semaphore`), true Pause/Resume gate, clean Cancellation, Exponential Backoff + per-request timeout, targeted **Retry Failed** & per-item **Retry**, live bytes transferred & speed estimate, deduplication summary badges, and seamless integration into `TorrentClientDispatchModal`.
+- **Centralized `ExternalLinkDispatcher` (`:core:ui`)**: Unified single/batch link validation, sanitization, URI encoding, and a guaranteed 3-tier fallback chain (`Direct App / Platform Intent -> External Browser -> Auto-Clipboard Copy + Clear Guidance Toast`) returning typed `DispatchOutcome` results and recording activity automatically.
+- **Full-Featured Image Lightbox (`AnimePosterImage`)**: Upgraded `ImageGalleryLightboxDialog` so single-tap toggles chrome toolbar cleanly (explicit Close & BackHandler dismiss), added **Save Image to Gallery (`MediaStore.Images`)**, **Image Info panel** (dimensions, host, index, Copy URL), loading spinner, explicit **Error Fallback with Retry & Open in Browser**, and keyboard Left/Right/Escape support for tablets/desktops.
+- **Embedded Web Portal Error Recovery (`NyaaWebPortalScreen`)**: Added `onReceivedError` and `onReceivedHttpError` handling with a sleek native recovery overlay (**Retry**, **Switch Mirror**, **Open in External Browser**), safe `intent://` / non-HTTP URL handoff through `ExternalLinkDispatcher`, `overscroll-behavior-x: none` horizontal lock, and `BidiFormatter` isolation on hostnames/URLs.
+- **RTL, Bidi & Design Token Architecture (`DesignTokens`, `BidiFormatter`, `AppShell`, 11 Core Screens)**: Added documented `AppZIndex` layering scale and `AppTouchTarget` tokens, expanded `BidiFormatter` (`formatUrl`, `formatSize`, `formatSwarm`, `formatHash`), migrated deprecated directional icons to `Icons.AutoMirrored.Filled.*` across core screens, and added `Role.Tab` + `zIndex` on `PrecisionDockedBottomBar`.
+- **Real Telemetry & Complete Secondary Theme Sweep**: Created persistent `AppActivityLogStore` powering live `HistoryScreen` & `NotificationsScreen`, replaced hardcoded mocks in `DiagnosticsScreen` with real `StatFs` storage stats, installed client discovery, live OkHttp mirror latency ping, and redacted report export, wired real `StatFs` + `NyaaFlow` export/cache breakdown & cleanup into `StorageScreen`, wired `SearchUiEvent.SaveAsPreset` to persisted `UserCollectionsStore` presets, and swept 12 remaining hardcoded-dark secondary screens (`DownloadDetailsScreen`, `ProfileManagementScreen`, `ProfileDetailScreen`, `RuleListScreen`, `RuleBuilderScreen`, `RuleHistoryScreen`, `RuleSimulationDialog`, `CollectionsScreen`, `CollectionDetailScreen`, `WatchlistScreen`, `AutomationSettingsScreen`, `ReviewQueueScreen`) to reactive `AniFlowTheme.colors`.
+
+---
+
 ## [4.0.0] - 2026-12-20
 
 ### Flagship Cinema UI/UX, Full Arabic/English Localization, Animated Dock, Swipe Lightbox, Real App Icons & Full-App Theme Sweep

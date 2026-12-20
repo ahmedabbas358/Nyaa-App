@@ -51,14 +51,14 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Launch
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -284,7 +284,7 @@ fun SearchScreen(
                         val viewIcon = when (brokerSettings.feedDisplayMode) {
                             FeedDisplayMode.PosterCards -> Icons.Default.ViewAgenda
                             FeedDisplayMode.PosterGrid -> Icons.Default.GridView
-                            FeedDisplayMode.CompactList -> Icons.Default.ViewList
+                            FeedDisplayMode.CompactList -> Icons.AutoMirrored.Filled.ViewList
                         }
                         Icon(viewIcon, contentDescription = "Cycle View Mode", tint = colors.textPrimary, modifier = Modifier.size(19.dp))
                     }
@@ -833,7 +833,7 @@ fun SearchScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     modifier = Modifier.padding(horizontal = 12.dp)
                                                 ) {
-                                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                                                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
                                                     Spacer(Modifier.width(4.dp))
                                                     Text(stringResource(R.string.home_action_stage), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                                 }
@@ -846,7 +846,7 @@ fun SearchScreen(
                                                 contentPadding = PaddingValues(horizontal = 14.dp),
                                                 modifier = Modifier.height(36.dp)
                                             ) {
-                                                Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
+                                                Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(5.dp))
                                                 Text(stringResource(R.string.home_action_relay), fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                                             }
@@ -919,7 +919,38 @@ fun SearchScreen(
             AdvancedFilterBuilderSheet(
                 initialSelection = uiState.filterSelection,
                 onApply = { viewModel.onEvent(SearchUiEvent.ApplyFilters(it)) },
-                onSaveAsPreset = { viewModel.onEvent(SearchUiEvent.SaveAsPreset(it)) },
+                onSaveAsPreset = { filterSel ->
+                    val presetQuery = uiState.query.trim().ifBlank {
+                        listOfNotNull(filterSel.resolution, filterSel.codec, filterSel.source, if (filterSel.isBatchOnly) "Batch" else null)
+                            .joinToString(" ")
+                            .ifBlank { "1080p" }
+                    }
+                    val filterMode = when {
+                        filterSel.isTrustedOnly -> "2"
+                        filterSel.excludeRemakes -> "1"
+                        else -> uiState.nyaaFilterMode
+                    }
+                    val presetName = buildString {
+                        append(presetQuery)
+                        filterSel.resolution?.takeIf { !presetQuery.contains(it, ignoreCase = true) }?.let { append(" • $it") }
+                        filterSel.codec?.takeIf { !presetQuery.contains(it, ignoreCase = true) }?.let { append(" • $it") }
+                        if (filterSel.isTrustedOnly) append(" • Trusted")
+                    }
+                    collectionsStore.addSavedSearch(
+                        query = presetQuery,
+                        categoryCode = uiState.nyaaCategoryCode,
+                        filterMode = filterMode,
+                        name = presetName
+                    )
+                    com.aniflow.core.ui.settings.AppActivityLogStore.getInstance(context).record(
+                        com.aniflow.core.ui.settings.ActivityCategory.SEARCH,
+                        "Saved preset: $presetName",
+                        "Category ${uiState.nyaaCategoryCode}"
+                    )
+                    android.widget.Toast.makeText(context, "Saved filter preset: $presetName", android.widget.Toast.LENGTH_SHORT).show()
+                    viewModel.onEvent(SearchUiEvent.SaveAsPreset(filterSel))
+                    viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(false))
+                },
                 onDismiss = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(false)) }
             )
         }

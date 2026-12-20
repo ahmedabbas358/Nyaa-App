@@ -26,9 +26,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
@@ -36,9 +38,10 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,7 +63,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,12 +83,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.aniflow.core.ui.dispatch.DispatchOutcome
+import com.aniflow.core.ui.dispatch.ExternalLinkDispatcher
+import com.aniflow.core.ui.settings.ActivityCategory
+import com.aniflow.core.ui.settings.AppActivityLogStore
 import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AniFlowTheme
+import com.aniflow.core.ui.transfer.BatchItemStatus
+import com.aniflow.core.ui.transfer.BatchTransferEngine
+import com.aniflow.core.ui.transfer.BatchTransferPhase
+import com.aniflow.core.ui.util.BidiFormatter
 import com.aniflow.core.ui.util.PreparedTorrentBatch
 import com.aniflow.core.ui.util.RelayDispatchItem
 import com.aniflow.core.ui.util.RemoteServerRelay
 import com.aniflow.core.ui.util.TorrentClientBridge
+import com.aniflow.core.ui.util.UiFormatters
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -147,13 +158,15 @@ fun TorrentClientDispatchModal(
                 ?: SYSTEM_PICKER_PACKAGE
         )
     }
+    val transferEngine = remember(items, torrentFallbackItems) { BatchTransferEngine(scope) }
+    val transferState by transferEngine.state.collectAsState()
+    DisposableEffect(transferEngine) {
+        onDispose { transferEngine.dispose() }
+    }
+
     var isWorking by remember { mutableStateOf(false) }
     var progressRatio by remember { mutableFloatStateOf(0f) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
-    var preparedBatch by remember(items, torrentFallbackItems) {
-        mutableStateOf<PreparedTorrentBatch?>(null)
-    }
-    val relayedIndices = remember(items) { mutableStateListOf<Int>() }
     var autoRelayActive by remember(items) { mutableStateOf(false) }
     var autoNextOnReturn by remember { mutableStateOf(true) }
     var waitingForExternalReturn by remember(items) { mutableStateOf(false) }
@@ -162,8 +175,15 @@ fun TorrentClientDispatchModal(
     var selectedBatchTab by remember { mutableIntStateOf(0) } // 0 = Direct Relay (Auto), 1 = All-at-Once Batch
     val colors = AniFlowTheme.colors
 
-    val torrentDispatchItems = remember(relayItems) {
-        relayItems.mapNotNull { item ->
+    val effectiveItems = remember(transferState.items, relayItems) {
+        if (transferState.items.isNotEmpty()) transferState.items.map { it.item } else relayItems
+    }
+    val relayedIndices = remember(transferState.items) {
+        transferState.items.filter { it.relayed }.map { it.index }.toSet()
+    }
+
+    val torrentDispatchItems = remember(effectiveItems) {
+        effectiveItems.mapNotNull { item ->
             item.torrentUrl?.takeIf { it.isNotBlank() }?.let { item.title to it }
         }
     }
@@ -174,38 +194,39 @@ fun TorrentClientDispatchModal(
     val selectedApp = installedApps.find { it.packageName == effectiveTargetPackage }
 
     // Smart default tab: clipboard batch downloaders (1DM+, ADM, FDM, PikPak) open straight on Tab 1
-    LaunchedEffect(selectedAppPackage, relayItems.size) {
-        if (relayItems.size > 1 && selectedApp?.isClipboardBatchDownloader == true) {
+    LaunchedEffect(selectedAppPackage, effectiveItems.size) {
+        if (effectiveItems.size > 1 && selectedApp?.isClipboardBatchDownloader == true) {
             selectedBatchTab = 1
-        } else if (relayItems.size > 1 && selectedApp?.isClipboardBatchDownloader == false && selectedBatchTab == 1) {
+        } else if (effectiveItems.size > 1 && selectedApp?.isClipboardBatchDownloader == false && selectedBatchTab == 1) {
             selectedBatchTab = 0
         }
     }
 
     val ensureBatchPrepared: suspend () -> PreparedTorrentBatch = {
-        preparedBatch ?: TorrentClientBridge.prepareAllTorrentsForBatch(
-            context = context,
-            items = relayItems,
-            maxConcurrency = maxOf(brokerSettings.maxConcurrentRelays, 4)
-        ) { done, count, currentTitle ->
-            progressRatio = if (count > 0) done.toFloat() / count.toFloat() else 1f
-            statusBanner = "Pre-fetching $done / $count: $currentTitle"
-        }.also { preparedBatch = it }
+        val current = transferEngine.buildPreparedBatch()
+        if (current.successCount > 0 || !hasHttpTorrents) {
+            current
+        } else {
+            TorrentClientBridge.prepareAllTorrentsForBatch(
+                context = context,
+                items = effectiveItems,
+                maxConcurrency = maxOf(brokerSettings.maxConcurrentRelays, 4)
+            ) { done, count, currentTitle ->
+                progressRatio = if (count > 0) done.toFloat() / count.toFloat() else 1f
+                statusBanner = "Pre-fetching $done / $count: $currentTitle"
+            }
+        }
     }
 
-    // Automatically pre-fetch & hedged-verify .torrent files on modal open for 0ms dispatch!
+    // Automatically validate, deduplicate, and pre-fetch via BatchTransferEngine on modal open
     LaunchedEffect(relayItems) {
-        if (relayItems.size > 1 && hasHttpTorrents && preparedBatch == null) {
-            isWorking = true
-            statusBanner = "Pre-fetching ${torrentDispatchItems.size} .torrents across mirrors…"
-            val batch = ensureBatchPrepared()
-            isWorking = false
-            progressRatio = 1f
-            statusBanner = if (batch.successCount > 0) {
-                "Ready (0ms): ${batch.successCount}/${relayItems.size} verified & enriched"
-            } else {
-                "Could not pre-fetch .torrents — magnet links still work directly"
-            }
+        if (relayItems.isNotEmpty()) {
+            transferEngine.prepareBatch(
+                context = context,
+                batchTitle = batchTitle,
+                rawItems = relayItems,
+                maxConcurrency = maxOf(brokerSettings.maxConcurrentRelays, 4)
+            )
         }
     }
 
@@ -213,27 +234,34 @@ fun TorrentClientDispatchModal(
         dispatch@{ idx, item, dismissOnSingleSuccess ->
             val pkg = effectiveTargetPackage
             val app = selectedApp
-            val cachedFile = preparedBatch?.filesByTitle?.get(item.title)
+            val engineItem = transferState.items.firstOrNull { it.index == idx }
+            val cachedFile = engineItem?.cachedFile
             val effectiveMagnet = item.magnetUrl?.takeIf { it.isNotBlank() }
-                ?: preparedBatch?.synthesizedMagnetsByTitle?.get(item.title)
+                ?: engineItem?.synthesizedMagnet
             val magnetAllowed = app == null || app.handlesMagnet
 
             // 1. Instant 0ms local cached .torrent file launch if supported
             if (cachedFile != null && cachedFile.exists() && (app == null || app.handlesTorrentFile)) {
-                if (relayItems.size > 1 && autoRelayActive && autoNextOnReturn) {
+                if (effectiveItems.size > 1 && autoRelayActive && autoNextOnReturn) {
                     waitingForExternalReturn = true
                 }
                 val ok = TorrentClientBridge.openTorrentFileInExternalApp(context, cachedFile, pkg)
                 if (ok) {
-                    if (!relayedIndices.contains(idx)) relayedIndices.add(idx)
-                    statusBanner = "Relayed ${relayedIndices.size}/${relayItems.size}: ${item.title}"
-                    if (dismissOnSingleSuccess && relayItems.size == 1) {
+                    transferEngine.markRelayed(idx)
+                    AppActivityLogStore.getInstance(context).record(
+                        ActivityCategory.RELAY,
+                        item.title,
+                        "Sent .torrent to ${app?.displayName ?: "External App"}"
+                    )
+                    val newSent = (relayedIndices + idx).size
+                    statusBanner = "Relayed $newSent/${effectiveItems.size}: ${item.title}"
+                    if (dismissOnSingleSuccess && effectiveItems.size == 1) {
                         onRelayed(app?.displayName ?: "External App", 1)
                         onDismiss()
-                    } else if (relayedIndices.size >= relayItems.size) {
+                    } else if (newSent >= effectiveItems.size) {
                         autoRelayActive = false
                         waitingForExternalReturn = false
-                        onRelayed(app?.displayName ?: "External App", relayItems.size)
+                        onRelayed(app?.displayName ?: "External App", effectiveItems.size)
                     }
                     return@dispatch true
                 } else {
@@ -241,22 +269,29 @@ fun TorrentClientDispatchModal(
                 }
             }
 
-            // 2. Instant magnet handoff if available & supported
+            // 2. Instant magnet handoff via ExternalLinkDispatcher if available & supported
             if (!effectiveMagnet.isNullOrBlank() && magnetAllowed) {
-                if (relayItems.size > 1 && autoRelayActive && autoNextOnReturn) {
+                if (effectiveItems.size > 1 && autoRelayActive && autoNextOnReturn) {
                     waitingForExternalReturn = true
                 }
-                val ok = TorrentClientBridge.openMagnetInApp(context, effectiveMagnet, pkg, item.title)
+                val outcome = ExternalLinkDispatcher.dispatchMagnetOrTorrent(
+                    context = context,
+                    rawUri = effectiveMagnet,
+                    title = item.title,
+                    targetPackage = pkg
+                )
+                val ok = outcome is DispatchOutcome.SentDirect || outcome is DispatchOutcome.OpenedChooser
                 if (ok) {
-                    if (!relayedIndices.contains(idx)) relayedIndices.add(idx)
-                    statusBanner = "Relayed ${relayedIndices.size}/${relayItems.size}: ${item.title}"
-                    if (dismissOnSingleSuccess && relayItems.size == 1) {
+                    transferEngine.markRelayed(idx)
+                    val newSent = (relayedIndices + idx).size
+                    statusBanner = "Relayed $newSent/${effectiveItems.size}: ${item.title}"
+                    if (dismissOnSingleSuccess && effectiveItems.size == 1) {
                         onRelayed(app?.displayName ?: "External App", 1)
                         onDismiss()
-                    } else if (relayedIndices.size >= relayItems.size) {
+                    } else if (newSent >= effectiveItems.size) {
                         autoRelayActive = false
                         waitingForExternalReturn = false
-                        onRelayed(app?.displayName ?: "External App", relayItems.size)
+                        onRelayed(app?.displayName ?: "External App", effectiveItems.size)
                     }
                     return@dispatch true
                 } else {
@@ -271,7 +306,7 @@ fun TorrentClientDispatchModal(
                 progressRatio = 0.35f
                 statusBanner = "Fetching & verifying .torrent: ${item.title}…"
                 scope.launch {
-                    if (relayItems.size > 1 && autoRelayActive && autoNextOnReturn) {
+                    if (effectiveItems.size > 1 && autoRelayActive && autoNextOnReturn) {
                         waitingForExternalReturn = true
                     }
                     val (ok, msg) = TorrentClientBridge.fetchVerifyAndOpenTorrent(
@@ -284,14 +319,20 @@ fun TorrentClientDispatchModal(
                     progressRatio = 1f
                     statusBanner = msg
                     if (ok) {
-                        if (!relayedIndices.contains(idx)) relayedIndices.add(idx)
-                        if (dismissOnSingleSuccess && relayItems.size == 1) {
+                        transferEngine.markRelayed(idx)
+                        AppActivityLogStore.getInstance(context).record(
+                            ActivityCategory.RELAY,
+                            item.title,
+                            "Sent verified .torrent to ${app?.displayName ?: "External App"}"
+                        )
+                        val newSent = (relayedIndices + idx).size
+                        if (dismissOnSingleSuccess && effectiveItems.size == 1) {
                             onRelayed(app?.displayName ?: "External App", 1)
                             onDismiss()
-                        } else if (relayedIndices.size >= relayItems.size) {
+                        } else if (newSent >= effectiveItems.size) {
                             autoRelayActive = false
                             waitingForExternalReturn = false
-                            onRelayed(app?.displayName ?: "External App", relayItems.size)
+                            onRelayed(app?.displayName ?: "External App", effectiveItems.size)
                         }
                     } else {
                         waitingForExternalReturn = false
@@ -308,8 +349,8 @@ fun TorrentClientDispatchModal(
                 title = item.title
             )
             if (launched) {
-                if (!relayedIndices.contains(idx)) relayedIndices.add(idx)
-                if (dismissOnSingleSuccess && relayItems.size == 1) {
+                transferEngine.markRelayed(idx)
+                if (dismissOnSingleSuccess && effectiveItems.size == 1) {
                     onRelayed("System Picker", 1)
                     onDismiss()
                 }
@@ -320,24 +361,24 @@ fun TorrentClientDispatchModal(
         }
 
     // Auto-Next on Return foreground relay (guarded by waitingForExternalReturn so dialogs never double-fire!)
-    DisposableEffect(lifecycleOwner, autoRelayActive, autoNextOnReturn) {
+    DisposableEffect(lifecycleOwner, autoRelayActive, autoNextOnReturn, effectiveItems, relayedIndices) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && autoRelayActive && autoNextOnReturn && waitingForExternalReturn) {
                 waitingForExternalReturn = false
-                val nextIdx = relayItems.indices.firstOrNull { !relayedIndices.contains(it) }
+                val nextIdx = effectiveItems.indices.firstOrNull { !relayedIndices.contains(it) }
                 if (nextIdx == null) {
                     autoRelayActive = false
                     autoAdvanceWaiting = false
-                    statusBanner = "All ${relayItems.size} releases relayed!"
+                    statusBanner = "All ${effectiveItems.size} releases relayed!"
                 } else {
                     autoAdvanceJob?.cancel()
                     autoAdvanceWaiting = true
-                    statusBanner = "Returned — sending #${nextIdx + 1}/${relayItems.size} in 0.6s…"
+                    statusBanner = "Returned — sending #${nextIdx + 1}/${effectiveItems.size} in 0.6s…"
                     autoAdvanceJob = scope.launch {
                         delay(650L)
                         autoAdvanceWaiting = false
                         if (autoRelayActive && autoNextOnReturn && !relayedIndices.contains(nextIdx)) {
-                            dispatchOneItem(nextIdx, relayItems[nextIdx], false)
+                            dispatchOneItem(nextIdx, effectiveItems[nextIdx], false)
                         }
                     }
                 }
@@ -592,12 +633,164 @@ fun TorrentClientDispatchModal(
 
             Spacer(Modifier.height(12.dp))
 
-            val nextPendingIdx = relayItems.indices.firstOrNull { !relayedIndices.contains(it) } ?: 0
-            val supportsMultiTorrent = relayItems.size > 1 && hasHttpTorrents &&
+            // Live Batch Transfer Engine Telemetry & Controls Card (multi-item or active HTTP fetch)
+            AnimatedVisibility(visible = transferState.items.isNotEmpty() && (transferState.items.size > 1 || transferState.phase == BatchTransferPhase.RUNNING || transferState.failedCount > 0)) {
+                Surface(
+                    color = colors.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        when (transferState.phase) {
+                            BatchTransferPhase.PAUSED -> colors.warning.copy(alpha = 0.65f)
+                            BatchTransferPhase.CANCELLED -> colors.error.copy(alpha = 0.5f)
+                            BatchTransferPhase.RUNNING -> colors.primary.copy(alpha = 0.55f)
+                            else -> colors.border
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val pct = (transferState.progressFraction * 100f).toInt()
+                            Text(
+                                text = when (transferState.phase) {
+                                    BatchTransferPhase.RUNNING -> "Preparing Pool (${transferState.maxConcurrency}×) • $pct%"
+                                    BatchTransferPhase.PAUSED -> "Paused • ${transferState.completedCount}/${transferState.totalCount}"
+                                    BatchTransferPhase.CANCELLED -> "Cancelled • ${transferState.verifiedCount} ready"
+                                    BatchTransferPhase.COMPLETED -> "Ready • ${transferState.verifiedCount}/${transferState.totalCount} verified"
+                                    BatchTransferPhase.IDLE -> "Idle"
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            val speedLabel = if (transferState.phase == BatchTransferPhase.RUNNING && transferState.estimatedBytesPerSec > 0L) {
+                                BidiFormatter.isolateLtr("${UiFormatters.formatBytes(transferState.estimatedBytesPerSec)}/s")
+                            } else if (transferState.bytesTransferred > 0L) {
+                                BidiFormatter.isolateLtr(UiFormatters.formatBytes(transferState.bytesTransferred))
+                            } else ""
+                            if (speedLabel.isNotBlank()) {
+                                Text(
+                                    text = speedLabel,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primary
+                                )
+                            }
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { transferState.progressFraction },
+                            color = when (transferState.phase) {
+                                BatchTransferPhase.PAUSED -> colors.warning
+                                BatchTransferPhase.CANCELLED -> colors.error
+                                BatchTransferPhase.COMPLETED -> if (transferState.failedCount == 0) colors.success else colors.primary
+                                else -> colors.primary
+                            },
+                            trackColor = colors.surfaceVariant,
+                            strokeCap = StrokeCap.Round,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                        )
+
+                        if (transferState.removedDuplicates > 0 || transferState.rejectedInvalid > 0) {
+                            Text(
+                                text = buildString {
+                                    if (transferState.removedDuplicates > 0) append("${transferState.removedDuplicates} duplicate(s) removed")
+                                    if (transferState.removedDuplicates > 0 && transferState.rejectedInvalid > 0) append(" • ")
+                                    if (transferState.rejectedInvalid > 0) append("${transferState.rejectedInvalid} invalid skipped")
+                                },
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.warning
+                            )
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (transferState.phase == BatchTransferPhase.RUNNING) {
+                                OutlinedButton(
+                                    onClick = { transferEngine.pause() },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Pause, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Pause", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(
+                                    onClick = { transferEngine.cancel() },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Cancel", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            } else if (transferState.phase == BatchTransferPhase.PAUSED) {
+                                Button(
+                                    onClick = { transferEngine.resume() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Resume", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { transferEngine.cancel() },
+                                    shape = RoundedCornerShape(50),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Cancel, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Cancel", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            if (transferState.failedCount > 0 && transferState.phase != BatchTransferPhase.RUNNING) {
+                                OutlinedButton(
+                                    onClick = { transferEngine.retryFailed(context) },
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, colors.primary),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(32.dp)
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Retry Failed (${transferState.failedCount})", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val nextPendingIdx = effectiveItems.indices.firstOrNull { !relayedIndices.contains(it) } ?: 0
+            val supportsMultiTorrent = effectiveItems.size > 1 && hasHttpTorrents &&
                 (selectedApp?.handlesMultiTorrent == true || selectedAppPackage == SYSTEM_PICKER_PACKAGE)
 
             // Crisp 2-Tab Mode Switcher for Multi-Item Batches (Direct Auto-Relay vs All-at-Once Batch)
-            if (relayItems.size > 1) {
+            if (effectiveItems.size > 1) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
@@ -635,7 +828,7 @@ fun TorrentClientDispatchModal(
                 }
             }
 
-            if (relayItems.size == 1 || selectedBatchTab == 0) {
+            if (effectiveItems.size == 1 || selectedBatchTab == 0) {
                 // TAB 0: Direct Relay (works reliably with EVERY Android torrent & download app!)
                 if (supportsMultiTorrent) {
                     Button(
@@ -655,11 +848,14 @@ fun TorrentClientDispatchModal(
                                 isWorking = false
                                 progressRatio = 1f
                                 if (launchedMulti) {
-                                    for (i in relayItems.indices) {
-                                        if (!relayedIndices.contains(i)) relayedIndices.add(i)
-                                    }
+                                    transferEngine.markAllRelayed()
+                                    AppActivityLogStore.getInstance(context).record(
+                                        ActivityCategory.RELAY,
+                                        batchTitle,
+                                        "Sent ${batch.contentUris.size} .torrent files to ${selectedApp?.displayName ?: "Multi-.torrent"}"
+                                    )
                                     onRelayed(selectedApp?.displayName ?: "Multi-.torrent", batch.contentUris.size)
-                                    statusBanner = "Sent ${batch.contentUris.size}/${relayItems.size} .torrent files!"
+                                    statusBanner = "Sent ${batch.contentUris.size}/${effectiveItems.size} .torrent files!"
                                 } else {
                                     statusBanner = "Client rejected bundle — use Auto-Relay below."
                                 }
@@ -675,7 +871,7 @@ fun TorrentClientDispatchModal(
                             .height(48.dp)
                             .padding(bottom = 8.dp)
                     ) {
-                        Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "Send All ${torrentDispatchItems.size} .torrents Together",
@@ -686,7 +882,7 @@ fun TorrentClientDispatchModal(
                     }
                 }
 
-                if (relayItems.size > 1) {
+                if (effectiveItems.size > 1) {
                     Surface(
                         color = colors.surface,
                         shape = RoundedCornerShape(14.dp),
@@ -731,9 +927,9 @@ fun TorrentClientDispatchModal(
                                         onClick = {
                                             autoAdvanceJob?.cancel()
                                             autoAdvanceWaiting = false
-                                            val skipIdx = relayItems.indices.firstOrNull { !relayedIndices.contains(it) }
+                                            val skipIdx = effectiveItems.indices.firstOrNull { !relayedIndices.contains(it) }
                                             if (skipIdx != null) {
-                                                relayedIndices.add(skipIdx)
+                                                transferEngine.markRelayed(skipIdx)
                                                 statusBanner = "Skipped #${skipIdx + 1}"
                                             }
                                         },
@@ -749,7 +945,7 @@ fun TorrentClientDispatchModal(
                                             autoRelayActive = false
                                             autoAdvanceWaiting = false
                                             waitingForExternalReturn = false
-                                            statusBanner = "Auto-relay paused at ${relayedIndices.size}/${relayItems.size}"
+                                            statusBanner = "Auto-relay paused at ${relayedIndices.size}/${effectiveItems.size}"
                                         },
                                         contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
                                         shape = RoundedCornerShape(50),
@@ -778,15 +974,15 @@ fun TorrentClientDispatchModal(
                 }
 
                 Button(
-                    enabled = relayItems.isNotEmpty(),
+                    enabled = effectiveItems.isNotEmpty(),
                     onClick = {
-                        if (relayItems.size == 1) {
-                            dispatchOneItem(0, relayItems.first(), true)
-                        } else if (relayedIndices.size < relayItems.size) {
+                        if (effectiveItems.size == 1) {
+                            dispatchOneItem(0, effectiveItems.first(), true)
+                        } else if (relayedIndices.size < effectiveItems.size) {
                             autoRelayActive = autoNextOnReturn
-                            dispatchOneItem(nextPendingIdx, relayItems[nextPendingIdx], false)
+                            dispatchOneItem(nextPendingIdx, effectiveItems[nextPendingIdx], false)
                         } else {
-                            statusBanner = "All ${relayItems.size} releases already relayed."
+                            statusBanner = "All ${effectiveItems.size} releases already relayed."
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -798,15 +994,15 @@ fun TorrentClientDispatchModal(
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = when {
-                            relayItems.size > 1 -> {
+                            effectiveItems.size > 1 -> {
                                 val sentCount = relayedIndices.size
-                                if (sentCount >= relayItems.size) "All ${relayItems.size} Relayed ✓"
-                                else if (autoNextOnReturn) "Start Auto-Relay (${sentCount + 1}/${relayItems.size}) ⚡"
-                                else "Send Next (${sentCount + 1}/${relayItems.size})"
+                                if (sentCount >= effectiveItems.size) "All ${effectiveItems.size} Relayed ✓"
+                                else if (autoNextOnReturn) "Start Auto-Relay (${sentCount + 1}/${effectiveItems.size}) ⚡"
+                                else "Send Next (${sentCount + 1}/${effectiveItems.size})"
                             }
                             selectedApp != null -> "Open in ${selectedApp.displayName}"
                             else -> "Choose App (System Picker)"
@@ -824,14 +1020,14 @@ fun TorrentClientDispatchModal(
                         enabled = !isWorking,
                         onClick = {
                             isWorking = true
-                            statusBanner = "Enriching ${relayItems.size} links…"
+                            statusBanner = "Validating & enriching ${effectiveItems.size} links…"
                             scope.launch {
-                                val needSynth = relayItems.any { it.magnetUrl.isNullOrBlank() && !it.torrentUrl.isNullOrBlank() }
-                                val batch = if (needSynth) ensureBatchPrepared() else preparedBatch
-                                val enriched = relayItems.map { item ->
-                                    item.copy(magnetUrl = item.magnetUrl ?: batch?.synthesizedMagnetsByTitle?.get(item.title))
+                                val needSynth = effectiveItems.any { it.magnetUrl.isNullOrBlank() && !it.torrentUrl.isNullOrBlank() }
+                                val batch = if (needSynth) ensureBatchPrepared() else transferEngine.buildPreparedBatch()
+                                val enriched = effectiveItems.map { item ->
+                                    item.copy(magnetUrl = item.magnetUrl ?: batch.synthesizedMagnetsByTitle[item.title])
                                 }
-                                val launched = TorrentClientBridge.sendMultiLinksTextToApp(
+                                val outcome = ExternalLinkDispatcher.dispatchBatchLinks(
                                     context = context,
                                     items = enriched,
                                     targetPackage = effectiveTargetPackage,
@@ -839,10 +1035,12 @@ fun TorrentClientDispatchModal(
                                 )
                                 isWorking = false
                                 progressRatio = 1f
-                                statusBanner = if (launched) {
-                                    "Sent & copied ${enriched.size} links to ${selectedApp?.displayName ?: "chosen app"}"
-                                } else {
-                                    "Copied ${enriched.size} links to clipboard"
+                                statusBanner = when (outcome) {
+                                    is DispatchOutcome.SentDirect -> "Sent & copied ${outcome.count} links to ${selectedApp?.displayName ?: outcome.targetName}"
+                                    is DispatchOutcome.OpenedChooser -> "Opened picker with ${outcome.count} validated links"
+                                    is DispatchOutcome.CopiedFallback -> outcome.instruction
+                                    is DispatchOutcome.ValidationFailed -> outcome.reason
+                                    is DispatchOutcome.OpenedBrowser -> "Opened ${outcome.url}"
                                 }
                             }
                         },
@@ -858,7 +1056,7 @@ fun TorrentClientDispatchModal(
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "Copy ${relayItems.size} Links & Open ${selectedApp?.displayName ?: "App"}",
+                            text = "Copy ${effectiveItems.size} Links & Open ${selectedApp?.displayName ?: "App"}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
@@ -872,10 +1070,10 @@ fun TorrentClientDispatchModal(
                             isWorking = true
                             statusBanner = "Exporting clean .txt list…"
                             scope.launch {
-                                val needSynth = relayItems.any { it.magnetUrl.isNullOrBlank() && !it.torrentUrl.isNullOrBlank() }
-                                val batch = if (needSynth) ensureBatchPrepared() else preparedBatch
-                                val enriched = relayItems.map { item ->
-                                    item.copy(magnetUrl = item.magnetUrl ?: batch?.synthesizedMagnetsByTitle?.get(item.title))
+                                val needSynth = effectiveItems.any { it.magnetUrl.isNullOrBlank() && !it.torrentUrl.isNullOrBlank() }
+                                val batch = if (needSynth) ensureBatchPrepared() else transferEngine.buildPreparedBatch()
+                                val enriched = effectiveItems.map { item ->
+                                    item.copy(magnetUrl = item.magnetUrl ?: batch.synthesizedMagnetsByTitle[item.title])
                                 }
                                 val file = TorrentClientBridge.saveAndShareCleanBatchTextFile(
                                     context = context,
@@ -973,7 +1171,7 @@ fun TorrentClientDispatchModal(
                         Text(
                             text = msg,
                             fontSize = 11.sp,
-                            color = if (preparedBatch != null && !isWorking) colors.success else colors.textSecondary,
+                            color = if (transferState.verifiedCount > 0 && !isWorking) colors.success else colors.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1006,9 +1204,7 @@ fun TorrentClientDispatchModal(
                                     isWorking = false
                                     progressRatio = 1f
                                     statusBanner = if (res.isSuccess) {
-                                        for (i in relayItems.indices) {
-                                            if (!relayedIndices.contains(i)) relayedIndices.add(i)
-                                        }
+                                        transferEngine.markAllRelayed()
                                         onRelayed("Aria2 Server", res.acceptedCount)
                                         "Aria2 accepted ${res.acceptedCount} item(s)"
                                     } else {
@@ -1041,9 +1237,7 @@ fun TorrentClientDispatchModal(
                                     isWorking = false
                                     progressRatio = 1f
                                     statusBanner = if (res.isSuccess) {
-                                        for (i in relayItems.indices) {
-                                            if (!relayedIndices.contains(i)) relayedIndices.add(i)
-                                        }
+                                        transferEngine.markAllRelayed()
                                         onRelayed("qBittorrent Server", res.acceptedCount)
                                         "qBittorrent queued ${res.acceptedCount} item(s)"
                                     } else {
@@ -1071,9 +1265,10 @@ fun TorrentClientDispatchModal(
             ) {
                 OutlinedButton(
                     onClick = {
-                        val linksToCopy = relayItems.map { item ->
+                        val prepared = transferEngine.buildPreparedBatch()
+                        val linksToCopy = effectiveItems.map { item ->
                             item.magnetUrl?.takeIf { it.isNotBlank() }
-                                ?: preparedBatch?.synthesizedMagnetsByTitle?.get(item.title)
+                                ?: prepared.synthesizedMagnetsByTitle[item.title]
                                 ?: item.preferredUri
                         }
                         TorrentClientBridge.copyBatchMagnets(context, linksToCopy)
@@ -1089,9 +1284,10 @@ fun TorrentClientDispatchModal(
 
                 OutlinedButton(
                     onClick = {
-                        val exportItems = relayItems.map { item ->
+                        val prepared = transferEngine.buildPreparedBatch()
+                        val exportItems = effectiveItems.map { item ->
                             val best = item.magnetUrl?.takeIf { it.isNotBlank() }
-                                ?: preparedBatch?.synthesizedMagnetsByTitle?.get(item.title)
+                                ?: prepared.synthesizedMagnetsByTitle[item.title]
                                 ?: item.preferredUri
                             item.title to best
                         }
@@ -1129,7 +1325,7 @@ fun TorrentClientDispatchModal(
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
                     ) {
                         Icon(
-                            imageVector = if (preparedBatch != null) Icons.Default.Verified else Icons.Default.Bolt,
+                            imageVector = if (transferState.verifiedCount > 0) Icons.Default.Verified else Icons.Default.Bolt,
                             contentDescription = null,
                             modifier = Modifier.size(14.dp)
                         )
@@ -1163,14 +1359,14 @@ fun TorrentClientDispatchModal(
 
             Spacer(Modifier.height(12.dp))
 
-            if (relayItems.size > 1) {
+            if (effectiveItems.size > 1) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Individual Queue (${relayedIndices.size}/${relayItems.size} sent)",
+                        text = "Individual Queue (${relayedIndices.size}/${effectiveItems.size} sent)",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = colors.textSecondary
@@ -1184,8 +1380,8 @@ fun TorrentClientDispatchModal(
                                 autoAdvanceJob?.cancel()
                                 autoRelayActive = false
                                 waitingForExternalReturn = false
-                                relayedIndices.clear()
-                                statusBanner = "Queue reset — ready to re-send all ${relayItems.size}"
+                                transferEngine.resetRelayed()
+                                statusBanner = "Queue reset — ready to re-send all ${effectiveItems.size}"
                             }
                         ) {
                             Text(
@@ -1204,10 +1400,14 @@ fun TorrentClientDispatchModal(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    relayItems.forEachIndexed { idx, item ->
-                        val wasSent = relayedIndices.contains(idx)
+                    val queueEntries = transferState.items
+                    queueEntries.forEach { entry ->
+                        val idx = entry.index
+                        val item = entry.item
+                        val wasSent = entry.relayed
                         val isNext = !wasSent && idx == nextPendingIdx
-                        val isCached = preparedBatch?.filesByTitle?.containsKey(item.title) == true
+                        val status = entry.status
+                        val isFailed = status is BatchItemStatus.Failed || status is BatchItemStatus.Cancelled
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1217,6 +1417,7 @@ fun TorrentClientDispatchModal(
                                     width = if (isNext) 1.5.dp else 1.dp,
                                     color = when {
                                         wasSent -> colors.success.copy(alpha = 0.55f)
+                                        isFailed -> colors.error.copy(alpha = 0.6f)
                                         isNext -> colors.primary
                                         else -> colors.border
                                     },
@@ -1235,19 +1436,43 @@ fun TorrentClientDispatchModal(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val tag = when {
-                                    isCached -> "Verified .torrent ready (0ms)"
-                                    !item.magnetUrl.isNullOrBlank() && !item.torrentUrl.isNullOrBlank() -> "Magnet + .torrent"
-                                    !item.magnetUrl.isNullOrBlank() -> "Magnet link"
-                                    else -> ".torrent link"
+                                val (tag, tagColor) = when (status) {
+                                    is BatchItemStatus.Verified ->
+                                        "✓ Verified (${BidiFormatter.isolateLtr(UiFormatters.formatBytes(status.fileSizeBytes))} • ${status.filesInsideCount}f)" to colors.success
+                                    BatchItemStatus.MagnetReady -> "Magnet ready (enriched)" to colors.primary
+                                    BatchItemStatus.Fetching -> "Fetching across mirrors…" to colors.primary
+                                    is BatchItemStatus.Retrying -> "Retry ${status.attempt}/${status.maxAttempts} (${status.delayMs}ms backoff)" to colors.warning
+                                    is BatchItemStatus.Failed -> "Failed: ${status.reason}" to colors.error
+                                    BatchItemStatus.Cancelled -> "Cancelled" to colors.textMuted
+                                    BatchItemStatus.Queued -> "Queued" to colors.textMuted
                                 }
                                 Text(
                                     text = tag,
                                     fontSize = 9.5.sp,
-                                    color = if (isCached) colors.success else colors.textMuted
+                                    color = tagColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
+                            if (isFailed) {
+                                Surface(
+                                    color = colors.error.copy(alpha = 0.14f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.clickable {
+                                        transferEngine.retryItem(context, entry.id)
+                                    }
+                                ) {
+                                    Text(
+                                        text = "Retry",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.error,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                            }
                             Surface(
                                 color = if (wasSent) colors.success.copy(alpha = 0.18f) else colors.primarySubtle,
                                 shape = RoundedCornerShape(8.dp),

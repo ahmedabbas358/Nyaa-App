@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,13 +42,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 
 /**
  * AutomationSettingsScreen (Section 111, 118, 119, 120, 121, 170, 171, 174).
@@ -83,16 +77,16 @@ fun AutomationSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Automation Limits & Safety", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("Automation Limits & Safety", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = AniFlowTheme.colors.textPrimary)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AniFlowTheme.colors.background)
             )
         },
-        containerColor = DarkBackground
+        containerColor = AniFlowTheme.colors.background
     ) { padding ->
         LazyColumn(
             modifier = modifier
@@ -215,21 +209,21 @@ fun AutomationSettingsScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
                     shape = RoundedCornerShape(AppShapes.sm),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border)
                 ) {
                     Column(modifier = Modifier.padding(AppSpacing.md)) {
                         Text(
                             text = "Preferred Release Group / Uploader",
                             style = AppTypography.headline.copy(fontSize = 15.sp),
-                            color = TextPrimary
+                            color = AniFlowTheme.colors.textPrimary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "When multiple uploaders release the same episode, NyaaFlow prioritizes your preference based on file size and video encoding.",
                             style = AppTypography.caption,
-                            color = TextSecondary
+                            color = AniFlowTheme.colors.textSecondary
                         )
                         Spacer(modifier = Modifier.height(AppSpacing.sm))
                         Row(
@@ -243,10 +237,10 @@ fun AutomationSettingsScreen(
                                     onClick = { selectedUploaderPreference = uploader },
                                     label = { Text(uploader, style = AppTypography.caption) },
                                     colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = PrimaryIndigo,
-                                        selectedLabelColor = com.aniflow.core.ui.theme.InkOnAccent,
-                                        containerColor = DarkBackground,
-                                        labelColor = TextSecondary
+                                        selectedContainerColor = AniFlowTheme.colors.primary,
+                                        selectedLabelColor = com.aniflow.core.ui.theme.AniFlowTheme.colors.onPrimary,
+                                        containerColor = AniFlowTheme.colors.background,
+                                        labelColor = AniFlowTheme.colors.textSecondary
                                     )
                                 )
                             }
@@ -276,7 +270,7 @@ private fun SectionHeader(title: String) {
     Text(
         text = title,
         style = AppTypography.caption.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
-        color = PrimaryIndigo,
+        color = AniFlowTheme.colors.primary,
         modifier = Modifier.padding(top = AppSpacing.sm, bottom = 4.dp)
     )
 }
@@ -290,9 +284,9 @@ private fun ToggleSettingCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border)
     ) {
         Row(
             modifier = Modifier
@@ -302,14 +296,14 @@ private fun ToggleSettingCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                Text(title, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.textPrimary)
                 Spacer(Modifier.height(2.dp))
-                Text(subtitle, style = AppTypography.caption, color = TextMuted)
+                Text(subtitle, style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
             }
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
-                colors = SwitchDefaults.colors(checkedThumbColor = PrimaryIndigo, checkedTrackColor = PrimaryIndigo.copy(alpha = 0.5f))
+                colors = SwitchDefaults.colors(checkedThumbColor = AniFlowTheme.colors.primary, checkedTrackColor = AniFlowTheme.colors.primary.copy(alpha = 0.5f))
             )
         }
     }
@@ -327,17 +321,17 @@ private fun SliderSettingCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
         shape = RoundedCornerShape(AppShapes.sm),
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border)
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(title, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                Text(valueDisplay, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = PrimaryIndigo)
+                Text(title, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.textPrimary)
+                Text(valueDisplay, style = AppTypography.body.copy(fontWeight = FontWeight.Bold), color = AniFlowTheme.colors.primary)
             }
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = AppTypography.caption, color = TextMuted)
+            Text(subtitle, style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
             Spacer(Modifier.height(AppSpacing.sm))
             Slider(
                 value = value,
@@ -345,9 +339,9 @@ private fun SliderSettingCard(
                 valueRange = valueRange,
                 steps = steps,
                 colors = SliderDefaults.colors(
-                    thumbColor = PrimaryIndigo,
-                    activeTrackColor = PrimaryIndigo,
-                    inactiveTrackColor = DarkBackground
+                    thumbColor = AniFlowTheme.colors.primary,
+                    activeTrackColor = AniFlowTheme.colors.primary,
+                    inactiveTrackColor = AniFlowTheme.colors.background
                 )
             )
         }

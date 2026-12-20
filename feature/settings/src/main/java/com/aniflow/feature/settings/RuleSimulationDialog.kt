@@ -43,13 +43,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.controlplane.models.AdvancedRule
 import com.aniflow.domain.controlplane.service.CandidateReleaseContext
 import com.aniflow.domain.rules.simulation.RuleSimulator
@@ -80,9 +74,9 @@ fun RuleSimulationDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = PrimaryIndigo)
+                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = AniFlowTheme.colors.primary)
                 Spacer(modifier = Modifier.width(AppSpacing.xs))
-                Text("Rule Dry Run & Simulation", style = AppTypography.headline, color = TextPrimary)
+                Text("Rule Dry Run & Simulation", style = AppTypography.headline, color = AniFlowTheme.colors.textPrimary)
             }
         },
         text = {
@@ -95,13 +89,13 @@ fun RuleSimulationDialog(
                     Text(
                         text = "No candidate releases available for simulation. Search or open an anime release to evaluate this rule in real-time.",
                         style = AppTypography.body,
-                        color = TextMuted
+                        color = AniFlowTheme.colors.textMuted
                     )
                 } else {
                     Text(
                         text = "Testing '${rule.name}' on candidate release (Zero mutation):",
                         style = AppTypography.caption,
-                        color = TextMuted
+                        color = AniFlowTheme.colors.textMuted
                     )
 
                     Spacer(modifier = Modifier.height(AppSpacing.sm))
@@ -116,8 +110,8 @@ fun RuleSimulationDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(if (isSelected) PrimaryIndigo.copy(alpha = 0.2f) else DarkBackground, shape = AppShapes.pill)
-                                    .border(1.dp, if (isSelected) PrimaryIndigo else DarkCardBorder, shape = AppShapes.pill)
+                                    .background(if (isSelected) AniFlowTheme.colors.primary.copy(alpha = 0.2f) else AniFlowTheme.colors.background, shape = AppShapes.pill)
+                                    .border(1.dp, if (isSelected) AniFlowTheme.colors.primary else AniFlowTheme.colors.border, shape = AppShapes.pill)
                                     .clickable { selectedCandidateIndex = index }
                                     .padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center
@@ -125,7 +119,7 @@ fun RuleSimulationDialog(
                                 Text(
                                     text = "Candidate ${index + 1}",
                                     style = AppTypography.caption,
-                                    color = if (isSelected) PrimaryIndigo else TextSecondary,
+                                    color = if (isSelected) AniFlowTheme.colors.primary else AniFlowTheme.colors.textSecondary,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
                             }
@@ -138,10 +132,10 @@ fun RuleSimulationDialog(
                     Text(
                         text = candidates[selectedCandidateIndex.coerceIn(0, candidates.size - 1)].title,
                         style = AppTypography.caption,
-                        color = TextPrimary,
+                        color = AniFlowTheme.colors.textPrimary,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .background(DarkBackground, shape = AppShapes.badge)
+                            .background(AniFlowTheme.colors.background, shape = AppShapes.badge)
                             .padding(AppSpacing.sm)
                             .fillMaxWidth()
                     )
@@ -150,7 +144,7 @@ fun RuleSimulationDialog(
 
                     report?.let { rep ->
                         // Condition step results
-                        Text("Evaluated Conditions:", style = AppTypography.subheadline, color = TextSecondary, fontWeight = FontWeight.Bold)
+                        Text("Evaluated Conditions:", style = AppTypography.subheadline, color = AniFlowTheme.colors.textSecondary, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(AppSpacing.xs))
 
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -169,7 +163,7 @@ fun RuleSimulationDialog(
                                     Text(
                                         text = "${step.conditionDescription} (Expected: ${step.expectedValue}, Actual: ${step.actualValue})",
                                         style = AppTypography.caption,
-                                        color = if (step.matched) TextPrimary else TextMuted
+                                        color = if (step.matched) AniFlowTheme.colors.textPrimary else AniFlowTheme.colors.textMuted
                                     )
                                 }
                             }
@@ -179,7 +173,7 @@ fun RuleSimulationDialog(
 
                         // Safety Gate & Verdict
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = DarkBackground),
+                            colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.background),
                             shape = AppShapes.card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -202,7 +196,7 @@ fun RuleSimulationDialog(
                                 Text(
                                     text = rep.explanation,
                                     style = AppTypography.caption,
-                                    color = TextSecondary,
+                                    color = AniFlowTheme.colors.textSecondary,
                                     modifier = Modifier.padding(top = 4.dp)
                                 )
                             }
@@ -214,11 +208,11 @@ fun RuleSimulationDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary)
             ) {
                 Text("Close", color = Color.White)
             }
         },
-        containerColor = DarkSurface
+        containerColor = AniFlowTheme.colors.surface
     )
 }

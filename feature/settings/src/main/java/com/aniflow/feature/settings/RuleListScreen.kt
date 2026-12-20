@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -52,13 +52,7 @@ import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.domain.controlplane.models.AdvancedRule
 import com.aniflow.domain.controlplane.models.AdvancedRuleAction
 import com.aniflow.domain.controlplane.models.AdvancedRuleCondition
@@ -103,7 +97,7 @@ fun RuleListScreen(
                 actions = {
                     Button(
                         onClick = onCreateNewRule,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                        colors = ButtonDefaults.buttonColors(containerColor = AniFlowTheme.colors.primary),
                         shape = AppShapes.pill,
                         modifier = Modifier.padding(end = AppSpacing.sm)
                     ) {
@@ -114,7 +108,7 @@ fun RuleListScreen(
                 }
             )
         },
-        containerColor = DarkBackground,
+        containerColor = AniFlowTheme.colors.background,
         modifier = modifier
     ) { padding ->
         if (rules.isEmpty()) {
@@ -147,7 +141,7 @@ fun RuleListScreen(
                     Text(
                         text = "Rules apply conditional logic (WHEN/IF/THEN) on top of profile preferences. Higher priority rules take precedence.",
                         style = AppTypography.caption,
-                        color = TextMuted
+                        color = AniFlowTheme.colors.textMuted
                     )
                 }
 
@@ -199,7 +193,7 @@ private fun ConflictWarningBanner(conflicts: List<RuleConflict>) {
                     Text(
                         conflict.description,
                         style = AppTypography.caption,
-                        color = TextPrimary,
+                        color = AniFlowTheme.colors.textPrimary,
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
@@ -216,9 +210,9 @@ private fun RuleCard(
     onEdit: () -> Unit
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = AniFlowTheme.colors.surface),
         shape = AppShapes.card,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AniFlowTheme.colors.border),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit)
@@ -230,13 +224,13 @@ private fun RuleCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
-                    Text(rule.name, style = AppTypography.titleMedium, fontWeight = FontWeight.Bold, color = TextPrimary)
-                    Text("Scope: ${rule.scope.name} • Priority: ${rule.customPriority}", style = AppTypography.caption, color = TextMuted)
+                    Text(rule.name, style = AppTypography.titleMedium, fontWeight = FontWeight.Bold, color = AniFlowTheme.colors.textPrimary)
+                    Text("Scope: ${rule.scope.name} • Priority: ${rule.customPriority}", style = AppTypography.caption, color = AniFlowTheme.colors.textMuted)
                 }
                 Switch(
                     checked = rule.enabled,
                     onCheckedChange = onToggleEnabled,
-                    colors = SwitchDefaults.colors(checkedThumbColor = PrimaryIndigo, checkedTrackColor = PrimaryIndigo.copy(alpha = 0.5f))
+                    colors = SwitchDefaults.colors(checkedThumbColor = AniFlowTheme.colors.primary, checkedTrackColor = AniFlowTheme.colors.primary.copy(alpha = 0.5f))
                 )
             }
 
@@ -251,16 +245,16 @@ private fun RuleCard(
                 Text(
                     text = "Actions: ${rule.actions.joinToString { it.javaClass.simpleName }}",
                     style = AppTypography.bodySmall,
-                    color = TextSecondary
+                    color = AniFlowTheme.colors.textSecondary
                 )
                 OutlinedButton(
                     onClick = onSimulate,
                     shape = AppShapes.pill,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp), tint = PrimaryIndigo)
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp), tint = AniFlowTheme.colors.primary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Test Dry Run", fontSize = 12.sp, color = PrimaryIndigo)
+                    Text("Test Dry Run", fontSize = 12.sp, color = AniFlowTheme.colors.primary)
                 }
             }
         }

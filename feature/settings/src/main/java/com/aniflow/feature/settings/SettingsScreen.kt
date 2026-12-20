@@ -25,7 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
@@ -34,7 +34,7 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -44,7 +44,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -239,7 +239,7 @@ fun SettingsScreen(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Navigate back", tint = colors.textPrimary)
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate back", tint = colors.textPrimary)
                         }
                     }
                 },
@@ -409,7 +409,7 @@ fun SettingsScreen(
                                     listOf(
                                         Triple(FeedDisplayMode.PosterCards, "Cards", Icons.Default.ViewAgenda),
                                         Triple(FeedDisplayMode.PosterGrid, "Grid", Icons.Default.GridView),
-                                        Triple(FeedDisplayMode.CompactList, "Compact", Icons.Default.ViewList)
+                                        Triple(FeedDisplayMode.CompactList, "Compact", Icons.AutoMirrored.Filled.ViewList)
                                     ).forEach { (mode, label, icon) ->
                                         val isSel = brokerState.feedDisplayMode == mode
                                         Surface(
@@ -568,7 +568,7 @@ fun SettingsScreen(
                                 title = "Pinned Downloader App",
                                 description = "${installedClients.size} compatible torrent/download apps detected",
                                 currentValue = pinnedClientName,
-                                icon = Icons.Default.Launch,
+                                icon = Icons.AutoMirrored.Filled.Launch,
                                 onClick = {
                                     val packages = listOf("") + installedClients.map { it.packageName }
                                     val idx = packages.indexOf(brokerState.preferredClientPackage).coerceAtLeast(0)
