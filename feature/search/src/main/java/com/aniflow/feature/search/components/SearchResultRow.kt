@@ -126,6 +126,7 @@ fun SearchResultRow(
                         rawTitle = artworkTitle,
                         cornerRadius = if (compactMode) 10.dp else 12.dp,
                         showScoreBadge = !compactMode,
+                        allowTapToZoom = !compactMode,
                         modifier = if (compactMode) {
                             Modifier.width(44.dp).aspectRatio(2f / 3f)
                         } else {

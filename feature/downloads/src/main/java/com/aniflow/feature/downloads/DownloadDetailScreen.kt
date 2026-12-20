@@ -25,12 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.feature.downloads.ui.DownloadDetailsScreen
 
 /**
@@ -48,6 +45,7 @@ fun DownloadDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val task = uiState.rawTasks.firstOrNull { it.id.value == taskId }
+    val colors = AniFlowTheme.colors
 
     if (task != null) {
         DownloadDetailsScreen(
@@ -59,16 +57,16 @@ fun DownloadDetailScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Download Details", style = AppTypography.headline, color = TextPrimary) },
+                    title = { Text("Download Details", style = AppTypography.headline, color = colors.textPrimary) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = colors.textPrimary)
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
                 )
             },
-            containerColor = DarkBackground,
+            containerColor = colors.background,
             modifier = modifier
         ) { padding ->
             Box(
@@ -85,20 +83,23 @@ fun DownloadDetailScreen(
                     Text(
                         text = "Task Not Found",
                         style = AppTypography.headline.copy(fontSize = 18.sp),
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Spacer(Modifier.height(AppSpacing.xs))
                     Text(
                         text = "The requested download task with ID '$taskId' does not exist or has been removed.",
                         style = AppTypography.body,
-                        color = TextMuted
+                        color = colors.textMuted
                     )
                     Spacer(Modifier.height(AppSpacing.md))
                     Button(
                         onClick = onBack,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        )
                     ) {
-                        Text("Return to Downloads")
+                        Text("Return to Relay Hub", color = colors.onPrimary)
                     }
                 }
             }

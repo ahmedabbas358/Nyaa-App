@@ -1,5 +1,10 @@
 package com.aniflow.core.ui.components
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,9 +21,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -59,6 +68,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1745,6 +1755,197 @@ fun AniDialog(
 }
 
 // =============================================================================
+// Unified Screen Header & Skeleton Loading Components (v3.0)
+// =============================================================================
+
+/**
+ * Consistent single-inset header across Home, Search, Portal, Relay, and More.
+ * Eliminates status-bar jumping, misaligned heights, and cramped RTL titles.
+ */
+@Composable
+fun AniScreenHeader(
+    title: String,
+    subtitle: String? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    subtitleContent: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomContent: (@Composable () -> Unit)? = null,
+    showDivider: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val colors = AniFlowTheme.colors
+    Surface(
+        color = colors.background,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 14.dp)
+            ) {
+                if (leadingContent != null) {
+                    leadingContent()
+                }
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = title,
+                        style = AppTypography.LargeTitle.copy(
+                            fontSize = 20.sp,
+                            lineHeight = 24.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (subtitleContent != null) {
+                        subtitleContent()
+                    } else if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = AppTypography.Caption.copy(fontSize = 11.5.sp),
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    content = actions
+                )
+            }
+            if (bottomContent != null) {
+                bottomContent()
+            }
+            if (showDivider) {
+                HorizontalDivider(color = colors.borderSubtle, thickness = 1.dp)
+            }
+        }
+    }
+}
+
+/**
+ * Smooth shimmer skeleton card eliminating dead black loading flashes.
+ */
+@Composable
+fun AniSkeletonCard(
+    modifier: Modifier = Modifier,
+    height: Dp = 108.dp,
+    showPoster: Boolean = true
+) {
+    val colors = AniFlowTheme.colors
+    val transition = rememberInfiniteTransition(label = "skeletonShimmer")
+    val offset by transition.animateFloat(
+        initialValue = -240f,
+        targetValue = 900f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "skeletonOffset"
+    )
+    val shimmer = Brush.linearGradient(
+        colors = listOf(
+            colors.surfaceVariant.copy(alpha = 0.72f),
+            colors.primary.copy(alpha = if (colors.isDark) 0.14f else 0.10f),
+            colors.surfaceVariant.copy(alpha = 0.72f)
+        ),
+        start = Offset(offset, 0f),
+        end = Offset(offset + 280f, 160f)
+    )
+
+    Surface(
+        color = colors.surface,
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.borderSubtle),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp)
+        ) {
+            if (showPoster) {
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(82.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(shimmer)
+                )
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.36f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(shimmer)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.92f)
+                        .height(14.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmer)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.68f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(shimmer)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.52f)
+                        .height(12.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(shimmer)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AniSkeletonList(
+    count: Int = 5,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        repeat(count) {
+            AniSkeletonCard()
+        }
+    }
+}
+
+// =============================================================================
 // Bento Design System Components (Multi-Palette Obsidian + Daylight)
 // =============================================================================
 
@@ -1766,14 +1967,14 @@ fun BentoHeroCard(
     val resolvedInk = if (accentColor == Color.Unspecified) colors.heroOnSurface else InkOnAccent
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(28.dp),
-        border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(22.dp),
+        border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f)),
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(Brush.linearGradient(listOf(resolvedBg, resolvedEnd)))
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1786,9 +1987,9 @@ fun BentoHeroCard(
                     Text(
                         text = eyebrow,
                         color = resolvedInk,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
                 }
                 if (!badgeText.isNullOrBlank()) {
@@ -1799,37 +2000,37 @@ fun BentoHeroCard(
                         Text(
                             text = badgeText,
                             color = if (colors.isDark) Color.White else resolvedInk,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = title,
                 color = resolvedInk,
-                fontSize = 20.sp,
-                lineHeight = 25.sp,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = subtitle,
-                    color = resolvedInk.copy(alpha = 0.78f),
-                    fontSize = 12.sp,
+                    color = resolvedInk.copy(alpha = 0.80f),
+                    fontSize = 11.5.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
             if (extraContent != null) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 extraContent()
             }
             if (!actionText.isNullOrBlank() && onActionClick != null) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     color = resolvedInk,
                     shape = RoundedCornerShape(50),
@@ -1837,12 +2038,12 @@ fun BentoHeroCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = actionText,
                             color = resolvedBg,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -1850,7 +2051,7 @@ fun BentoHeroCard(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
                             tint = resolvedBg,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -1864,21 +2065,36 @@ fun BentoPastelCard(
     title: String,
     subtitle: String,
     metricBadge: String,
-    containerColor: Color = SoftLavender,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
     icon: ImageVector? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = AniFlowTheme.colors
-    val cardInk = InkOnAccent
+    val resolvedBg = if (containerColor == Color.Unspecified) colors.pastelCardA else containerColor
+    val cardInk = if (contentColor == Color.Unspecified) {
+        if (containerColor == colors.pastelCardB) colors.onPastelCardB
+        else if (containerColor == colors.pastelCardA || containerColor == Color.Unspecified) colors.onPastelCardA
+        else InkOnAccent
+    } else contentColor
+    val badgeBg = if (contentColor == Color.Unspecified && containerColor != colors.pastelCardA && containerColor != colors.pastelCardB && containerColor != Color.Unspecified) {
+        Color.White
+    } else {
+        cardInk.copy(alpha = if (colors.isDark) 0.16f else 0.12f)
+    }
+
     Surface(
-        color = containerColor,
-        shape = RoundedCornerShape(24.dp),
-        border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
+        color = resolvedBg,
+        shape = RoundedCornerShape(20.dp),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = if (colors.isDark) colors.border else colors.border.copy(alpha = 0.7f)
+        ),
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(13.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -1887,12 +2103,12 @@ fun BentoPastelCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = PillActiveWhite,
+                    color = badgeBg,
                     shape = RoundedCornerShape(50)
                 ) {
                     Text(
                         text = metricBadge,
-                        color = cardInk,
+                        color = if (badgeBg == Color.White) InkOnAccent else cardInk,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -1903,7 +2119,7 @@ fun BentoPastelCard(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(cardInk.copy(alpha = 0.10f)),
+                            .background(cardInk.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1915,18 +2131,18 @@ fun BentoPastelCard(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = title,
                 color = cardInk,
-                fontSize = 14.sp,
+                fontSize = 13.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
-                color = cardInk.copy(alpha = 0.72f),
+                color = cardInk.copy(alpha = 0.78f),
                 fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

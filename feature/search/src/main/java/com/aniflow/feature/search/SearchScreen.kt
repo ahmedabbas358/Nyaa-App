@@ -32,11 +32,15 @@ import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import com.aniflow.core.ui.settings.UserCollectionsStore
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CompareArrows
@@ -61,6 +65,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -70,6 +75,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,8 +89,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniErrorState
+import com.aniflow.core.ui.components.AniSkeletonList
 import com.aniflow.core.ui.components.BentoPillChip
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.util.AnimeArtworkRepository
 import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
@@ -132,10 +140,25 @@ fun SearchScreen(
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
     val brokerPrefs = remember { AppBrokerPreferences.getInstance(context) }
+    val collectionsStore = remember { UserCollectionsStore.getInstance(context) }
     val brokerSettings by brokerPrefs.state.collectAsState()
     val colors = AniFlowTheme.colors
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val bottomDockPadding = LocalBottomBarPadding.current
+
+    LaunchedEffect(uiState.results) {
+        if (uiState.results.isNotEmpty() && brokerSettings.fetchAnimeArtwork) {
+            val titles = uiState.results.take(24).mapNotNull { item ->
+                when (item) {
+                    is SearchResultItem.ReleaseResult -> item.animeTitle?.takeIf { it.isNotBlank() } ?: item.title
+                    is SearchResultItem.GroupedAnimeResult -> item.title
+                    is SearchResultItem.AnimeResult -> item.title
+                    else -> null
+                }
+            }
+            AnimeArtworkRepository.prefetchTitles(context, titles)
+        }
+    }
     val hasActiveAdvancedFilters = remember(uiState.filterSelection) {
         val f = uiState.filterSelection
         !f.resolution.isNullOrBlank() || !f.codec.isNullOrBlank() || !f.audioLanguage.isNullOrBlank() ||
@@ -187,9 +210,23 @@ fun SearchScreen(
                             Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary, modifier = Modifier.size(18.dp))
                         },
                         trailingIcon = {
-                            if (uiState.query.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.onEvent(SearchUiEvent.ClearQuery) }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textMuted)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (uiState.query.trim().isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            collectionsStore.addSavedSearch(
+                                                query = uiState.query,
+                                                categoryCode = uiState.nyaaCategoryCode,
+                                                filterMode = uiState.nyaaFilterMode
+                                            )
+                                            Toast.makeText(context, "Saved search: ${uiState.query.trim()}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.BookmarkAdd, contentDescription = "Save Search", tint = colors.primary, modifier = Modifier.size(19.dp))
+                                    }
+                                    IconButton(onClick = { viewModel.onEvent(SearchUiEvent.ClearQuery) }) {
+                                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textMuted)
+                                    }
                                 }
                             }
                         },
@@ -452,16 +489,8 @@ fun SearchScreen(
                         )
                     }
                     (uiState.status is SearchStatus.SearchingLocal || uiState.status is SearchStatus.SearchingProvider) && uiState.results.isEmpty() -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(
-                                    color = colors.primary,
-                                    modifier = Modifier.size(34.dp),
-                                    strokeWidth = 3.dp
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                Text("Fetching live Nyaa index…", style = AppTypography.Caption, color = colors.textMuted)
-                            }
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AniSkeletonList(count = 6)
                         }
                     }
                     uiState.status is SearchStatus.Failed && uiState.results.isEmpty() -> {
@@ -543,9 +572,10 @@ fun SearchScreen(
                             }
 
                             if (!uiState.isGroupedView && brokerSettings.feedDisplayMode == FeedDisplayMode.PosterGrid) {
-                                val releaseItems = uiState.results.filterIsInstance<SearchResultItem.ReleaseResult>()
-                                val otherItems = uiState.results.filter { it !is SearchResultItem.ReleaseResult }
-                                items(otherItems, key = { it.id }) { item ->
+                                val uniqueResults = uiState.results.distinctBy { it.id }
+                                val releaseItems = uniqueResults.filterIsInstance<SearchResultItem.ReleaseResult>()
+                                val otherItems = uniqueResults.filter { it !is SearchResultItem.ReleaseResult }
+                                itemsIndexed(otherItems, key = { idx, item -> "other_${idx}_${item.id}" }) { _, item ->
                                     SearchResultRow(
                                         item = item,
                                         compactMode = false,
@@ -558,10 +588,10 @@ fun SearchScreen(
                                         }
                                     )
                                 }
-                                items(
+                                itemsIndexed(
                                     items = releaseItems.chunked(2),
-                                    key = { pair -> "grid_${pair.joinToString("_") { it.id }}" }
-                                ) { rowPair ->
+                                    key = { rowIdx, pair -> "grid_${rowIdx}_${pair.joinToString("_") { it.id }}" }
+                                ) { _, rowPair ->
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier.fillMaxWidth()
@@ -585,7 +615,8 @@ fun SearchScreen(
                                     }
                                 }
                             } else {
-                                items(uiState.results, key = { it.id }) { item ->
+                                val uniqueResults = uiState.results.distinctBy { it.id }
+                                itemsIndexed(uniqueResults, key = { idx, item -> "list_${idx}_${item.id}" }) { _, item ->
                                     val isBatchSelected = uiState.selectedBatchIds.contains(item.id)
                                     val isCompareSelected = uiState.selectedForCompareIds.contains(item.id)
                                     SearchResultRow(
@@ -636,84 +667,92 @@ fun SearchScreen(
                             }
                         }
 
-                        // Global Multi-Select Relay & Compare Action Bar (floats cleanly above dock)
+                        // Global Multi-Select Relay & Compare Action Bar (docked cleanly above bottom bar)
                         if (uiState.selectedBatchIds.isNotEmpty()) {
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .padding(start = 12.dp, end = 12.dp, bottom = bottomDockPadding + 10.dp),
-                                color = colors.heroSurface,
-                                shape = RoundedCornerShape(20.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
-                                shadowElevation = 12.dp
+                                    .fillMaxWidth(),
+                                color = colors.surfaceElevated,
+                                shadowElevation = 6.dp
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${uiState.selectedBatchIds.size} selected",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = colors.heroOnSurface
-                                        )
-                                        Text(
-                                            text = "Tap Clear to deselect",
-                                            fontSize = 10.sp,
-                                            color = colors.heroOnSurface.copy(alpha = 0.72f),
-                                            modifier = Modifier.clickable {
-                                                viewModel.onEvent(SearchUiEvent.ClearBatchSelection)
-                                                viewModel.onEvent(SearchUiEvent.ClearCompareSelection)
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    HorizontalDivider(color = colors.primary.copy(alpha = 0.45f), thickness = 1.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                            IconButton(
+                                                onClick = {
+                                                    viewModel.onEvent(SearchUiEvent.ClearBatchSelection)
+                                                    viewModel.onEvent(SearchUiEvent.ClearCompareSelection)
+                                                },
+                                                modifier = Modifier
+                                                    .size(30.dp)
+                                                    .clip(CircleShape)
+                                                    .background(colors.surfaceVariant)
+                                            ) {
+                                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textPrimary, modifier = Modifier.size(15.dp))
                                             }
-                                        )
-                                    }
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = "${uiState.selectedBatchIds.size} selected",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.textPrimary
+                                            )
+                                        }
 
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        if (uiState.selectedForCompareIds.size >= 2) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (uiState.selectedForCompareIds.size >= 2) {
+                                                Surface(
+                                                    color = colors.surfaceVariant,
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .height(36.dp)
+                                                        .clickable { viewModel.onEvent(SearchUiEvent.OpenCompareSheet) }
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.CompareArrows, contentDescription = "Compare", tint = colors.textPrimary, modifier = Modifier.size(15.dp))
+                                                    }
+                                                }
+                                            }
+
                                             Surface(
-                                                color = colors.surfaceElevated,
+                                                color = colors.primarySubtle,
                                                 shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.OpenCompareSheet) }
+                                                modifier = Modifier
+                                                    .height(36.dp)
+                                                    .clickable { viewModel.onEvent(SearchUiEvent.StageSelectedReleases) }
                                             ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                                    modifier = Modifier.padding(horizontal = 12.dp)
                                                 ) {
-                                                    Icon(Icons.Default.CompareArrows, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Stage", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                                 }
                                             }
-                                        }
 
-                                        Surface(
-                                            color = colors.surfaceElevated,
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.StageSelectedReleases) }
-                                        ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                            Button(
+                                                onClick = { showMultiRelayModal = true },
+                                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                                modifier = Modifier.height(36.dp)
                                             ) {
-                                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                                Icon(Icons.Default.Launch, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(5.dp))
+                                                Text("Relay", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                                             }
-                                        }
-
-                                        Button(
-                                            onClick = { showMultiRelayModal = true },
-                                            colors = ButtonDefaults.buttonColors(containerColor = colors.heroOnSurface, contentColor = colors.heroSurface),
-                                            shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            modifier = Modifier.height(34.dp)
-                                        ) {
-                                            Icon(Icons.Default.Launch, contentDescription = null, tint = colors.heroSurface, modifier = Modifier.size(14.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.heroSurface)
                                         }
                                     }
                                 }

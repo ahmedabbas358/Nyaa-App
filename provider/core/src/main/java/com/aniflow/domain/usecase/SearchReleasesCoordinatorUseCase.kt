@@ -35,6 +35,7 @@ import com.aniflow.provider.core.model.ProviderSearchFilters
 import com.aniflow.provider.core.model.ProviderSearchRequest
 import com.aniflow.provider.core.model.ProviderSort
 import com.aniflow.provider.core.model.ProviderSortField
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.time.Instant
@@ -107,8 +108,8 @@ class SearchReleasesCoordinatorUseCase(
             }
 
             // Normalize and parse remote releases into domain aggregates
-            val domainReleases = mergedResult.items.map { providerRelease ->
-                mapToDomainRelease(providerRelease)
+            val domainReleases = mergedResult.items.mapNotNull { providerRelease ->
+                runCatching { mapToDomainRelease(providerRelease) }.getOrNull()
             }
 
             // Section 13: Atomic Persistence into cache (non-fatal)
@@ -130,6 +131,8 @@ class SearchReleasesCoordinatorUseCase(
                     )
                 )
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             emit(
                 AniFlowResult.Error(

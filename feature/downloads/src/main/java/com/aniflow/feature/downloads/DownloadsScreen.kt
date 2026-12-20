@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.components.BentoHeroCard
 import com.aniflow.core.ui.components.BentoPastelCard
 import com.aniflow.core.ui.components.BentoPillChip
@@ -95,6 +96,7 @@ fun DownloadsScreen(
     onOpenStatistics: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onNavigateToImport: () -> Unit = {},
+    onOpenPortal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel?.uiState?.collectAsState() ?: remember { mutableStateOf(DownloadsUiState()) }
@@ -163,9 +165,9 @@ fun DownloadsScreen(
                     .weight(if (isTabletLandscape) 1.2f else 1f)
                     .fillMaxHeight(),
                 topBar = {
-                    TopAppBar(
-                        title = {
-                            if (isSearchVisible) {
+                    if (isSearchVisible) {
+                        TopAppBar(
+                            title = {
                                 OutlinedTextField(
                                     value = uiState.searchQuery,
                                     onValueChange = { viewModel?.setSearchQuery(it) },
@@ -187,70 +189,68 @@ fun DownloadsScreen(
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                            } else {
-                                Column {
-                                    Text("Relay Hub", style = AppTypography.headline, color = colors.textPrimary)
-                                    Text("${stagedTasks.size} staged • ${relayedTasks.size} relayed", style = AppTypography.caption, color = colors.textMuted)
-                                }
-                            }
-                        },
-                        actions = {
-                            if (!isSearchVisible) {
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
+                        )
+                    } else {
+                        AniScreenHeader(
+                            title = "Relay Hub",
+                            subtitle = "${stagedTasks.size} staged • ${relayedTasks.size} relayed",
+                            actions = {
                                 IconButton(onClick = { isSearchVisible = true }) {
-                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.textPrimary)
+                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.textPrimary, modifier = Modifier.size(21.dp))
                                 }
-                            }
-                            if (displayedTasks.isNotEmpty()) {
-                                IconButton(onClick = {
-                                    if (selectedBulkTasks.size == displayedTasks.size) {
-                                        selectedBulkTasks.clear()
-                                    } else {
-                                        selectedBulkTasks.clear()
-                                        selectedBulkTasks.addAll(displayedTasks.map { it.id })
+                                if (displayedTasks.isNotEmpty()) {
+                                    IconButton(onClick = {
+                                        if (selectedBulkTasks.size == displayedTasks.size) {
+                                            selectedBulkTasks.clear()
+                                        } else {
+                                            selectedBulkTasks.clear()
+                                            selectedBulkTasks.addAll(displayedTasks.map { it.id })
+                                        }
+                                    }) {
+                                        Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = colors.primary, modifier = Modifier.size(21.dp))
                                     }
-                                }) {
-                                    Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = colors.primary)
                                 }
-                            }
-                            Box {
-                                IconButton(onClick = { topMenuExpanded = true }) {
-                                    Icon(Icons.Default.MoreVert, contentDescription = "More Relay Options", tint = colors.textPrimary)
-                                }
-                                DropdownMenu(
-                                    expanded = topMenuExpanded,
-                                    onDismissRequest = { topMenuExpanded = false }
-                                ) {
-                                    if (relayedTasks.isNotEmpty()) {
+                                Box {
+                                    IconButton(onClick = { topMenuExpanded = true }) {
+                                        Icon(Icons.Default.MoreVert, contentDescription = "More Relay Options", tint = colors.textPrimary, modifier = Modifier.size(21.dp))
+                                    }
+                                    DropdownMenu(
+                                        expanded = topMenuExpanded,
+                                        onDismissRequest = { topMenuExpanded = false }
+                                    ) {
+                                        if (relayedTasks.isNotEmpty()) {
+                                            DropdownMenuItem(
+                                                text = { Text("Clear Relayed (${relayedTasks.size})") },
+                                                leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
+                                                onClick = {
+                                                    topMenuExpanded = false
+                                                    viewModel?.clearCompleted()
+                                                }
+                                            )
+                                        }
                                         DropdownMenuItem(
-                                            text = { Text("Clear Relayed (${relayedTasks.size})") },
-                                            leadingIcon = { Icon(Icons.Default.DeleteSweep, contentDescription = null) },
+                                            text = { Text("Relay Statistics") },
+                                            leadingIcon = { Icon(Icons.Default.BarChart, contentDescription = null) },
                                             onClick = {
                                                 topMenuExpanded = false
-                                                viewModel?.clearCompleted()
+                                                onOpenStatistics()
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Relay History") },
+                                            leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                                            onClick = {
+                                                topMenuExpanded = false
+                                                onOpenHistory()
                                             }
                                         )
                                     }
-                                    DropdownMenuItem(
-                                        text = { Text("Relay Statistics") },
-                                        leadingIcon = { Icon(Icons.Default.BarChart, contentDescription = null) },
-                                        onClick = {
-                                            topMenuExpanded = false
-                                            onOpenStatistics()
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Relay History") },
-                                        leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                                        onClick = {
-                                            topMenuExpanded = false
-                                            onOpenHistory()
-                                        }
-                                    )
                                 }
                             }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
-                    )
+                        )
+                    }
                 },
                 containerColor = colors.background
             ) { padding ->
@@ -299,7 +299,8 @@ fun DownloadsScreen(
                                 title = "Multi-Link Import",
                                 subtitle = "Magnets, Nyaa URLs, hashes",
                                 metricBadge = "PASTE",
-                                containerColor = colors.softLavender,
+                                containerColor = colors.pastelCardA,
+                                contentColor = colors.onPastelCardA,
                                 icon = Icons.Default.PlaylistAdd,
                                 onClick = onNavigateToImport,
                                 modifier = Modifier.weight(1f)
@@ -308,7 +309,8 @@ fun DownloadsScreen(
                                 title = "Save .torrents",
                                 subtitle = "Batch verify to Downloads",
                                 metricBadge = "${stagedTasks.count { !it.torrentUrl.isNullOrBlank() }} READY",
-                                containerColor = colors.softOrchid,
+                                containerColor = colors.pastelCardB,
+                                contentColor = colors.onPastelCardB,
                                 icon = Icons.Default.Download,
                                 onClick = {
                                     val pool = if (selectedBulkTasks.isNotEmpty()) {
@@ -433,10 +435,26 @@ fun DownloadsScreen(
                                     Text("Relay Queue is Clear", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = "Stage torrents from Search, Live Nyaa Web, or Paste Links to batch-send them to 1DM, Flud, ADM, Aria2, or qBittorrent.",
+                                        text = "Stage torrents from Search, Live Nyaa Web, or Paste Links to batch-send them to ANY downloader app, Aria2, or qBittorrent.",
                                         style = AppTypography.caption,
                                         color = colors.textMuted
                                     )
+                                    Spacer(Modifier.height(14.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = onNavigateToImport,
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                            shape = RoundedCornerShape(50)
+                                        ) {
+                                            Text("Import Links", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        androidx.compose.material3.OutlinedButton(
+                                            onClick = onOpenPortal,
+                                            shape = RoundedCornerShape(50)
+                                        ) {
+                                            Text("Browse Nyaa", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                        }
+                                    }
                                 }
                             }
                         }

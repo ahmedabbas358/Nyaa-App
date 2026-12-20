@@ -4,7 +4,7 @@
     <!-- Navigation -->
     <string name="nav_home">Home</string>
     <string name="nav_search">Search</string>
-    <string name="nav_portal">Nyaa</string>
+    <string name="nav_portal">Portal</string>
     <string name="nav_downloads">Relay</string>
     <string name="nav_library">Library</string>
     <string name="nav_more">More</string>

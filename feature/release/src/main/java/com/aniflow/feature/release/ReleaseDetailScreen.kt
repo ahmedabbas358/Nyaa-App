@@ -68,10 +68,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aniflow.core.common.result.AniFlowResult
+import com.aniflow.core.common.util.AnimeTitleCleaner
 import com.aniflow.core.ui.components.AniErrorState
 import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.NyaaTrustBadge
 import com.aniflow.core.ui.components.QualityBadge
+import com.aniflow.core.ui.components.ScreenshotGalleryRow
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
 import com.aniflow.core.ui.util.AnimeArtworkMetadata
 import com.aniflow.core.ui.util.GitHubUpdateChecker
@@ -93,7 +95,10 @@ import com.aniflow.core.ui.theme.TextMuted
 import com.aniflow.core.ui.theme.TextPrimary
 import com.aniflow.core.ui.theme.TextSecondary
 import com.aniflow.core.ui.theme.VibrantLavender
+import android.widget.Toast
 import com.aniflow.core.ui.settings.AppBrokerPreferences
+import com.aniflow.core.ui.settings.SavedFavoriteRelease
+import com.aniflow.core.ui.settings.UserCollectionsStore
 import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.core.ui.util.UiFormatters
 import com.aniflow.domain.identity.ReleaseId
@@ -200,7 +205,7 @@ class ReleaseDetailViewModel(
                 .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
             val safeTorrentUrl = t?.torrentUrl?.rawValue
                 ?: cleanNumericId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                    ?.let { "/download/$it.torrent" }
             val link = t?.magnetUri?.rawValue ?: safeTorrentUrl
             if (!link.isNullOrBlank()) {
                 queueDownloadUseCase.queueFromLink(
@@ -243,8 +248,11 @@ fun ReleaseDetailScreen(
     val colors = AniFlowTheme.colors
     val context = LocalContext.current
     val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
+    val collectionsStore = remember { UserCollectionsStore.getInstance(context) }
+    val collectionsState by collectionsStore.state.collectAsState()
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val scope = rememberCoroutineScope()
+    val isPersistedFavorite = release != null && collectionsState.favoriteReleases.any { it.releaseId == release.id.value }
 
     var showClientDispatchModal by remember { mutableStateOf(false) }
     var isInspectingTorrent by remember { mutableStateOf(false) }
@@ -291,11 +299,35 @@ fun ReleaseDetailScreen(
                     IconButton(onClick = { viewModel.refreshDetails() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.textPrimary)
                     }
-                    IconButton(onClick = { viewModel.toggleFavorite() }) {
+                    IconButton(
+                        onClick = {
+                            if (release != null) {
+                                val added = collectionsStore.toggleFavoriteRelease(
+                                    SavedFavoriteRelease(
+                                        releaseId = release.id.value,
+                                        title = release.title,
+                                        animeTitle = release.animeIdentity?.rawTitle ?: release.title,
+                                        uploader = release.uploader?.name ?: "Nyaa",
+                                        resolution = release.technical.resolution?.displayName ?: "Unknown",
+                                        sizeFormatted = release.availability.size?.bytes?.let { UiFormatters.formatBytes(it) } ?: "Unknown",
+                                        magnetUrl = magnetUri,
+                                        torrentUrl = torrentUrl
+                                    )
+                                )
+                                Toast.makeText(
+                                    context,
+                                    if (added) "Added to Favorites" else "Removed from Favorites",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                viewModel.toggleFavorite()
+                            }
+                        }
+                    ) {
                         Icon(
-                            imageVector = if (state.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            imageVector = if (isPersistedFavorite || state.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             contentDescription = "Favorite",
-                            tint = if (state.isFavorite) ErrorRose else colors.textPrimary
+                            tint = if (isPersistedFavorite || state.isFavorite) ErrorRose else colors.textPrimary
                         )
                     }
                 },
@@ -408,22 +440,51 @@ fun ReleaseDetailScreen(
                                 }
 
                                 release.uploader?.let { uploader ->
-                                    Surface(
-                                        color = colors.primarySubtle,
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier.clickable { onUploaderClick(uploader.name) }
+                                    val isPinned = collectionsState.pinnedUploaders.any {
+                                        it.equals(uploader.name, ignoreCase = true)
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        Surface(
+                                            color = colors.primarySubtle,
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.clickable { onUploaderClick(uploader.name) }
                                         ) {
-                                            Icon(Icons.Default.Person, contentDescription = null, tint = colors.primary, modifier = Modifier.size(13.dp))
-                                            Spacer(Modifier.width(4.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Icon(Icons.Default.Person, contentDescription = null, tint = colors.primary, modifier = Modifier.size(13.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = "${uploader.name} →",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = colors.primary
+                                                )
+                                            }
+                                        }
+                                        Surface(
+                                            color = if (isPinned) colors.primary else colors.surfaceVariant,
+                                            shape = RoundedCornerShape(50),
+                                            border = if (isPinned) null else BorderStroke(1.dp, colors.border),
+                                            modifier = Modifier.clickable {
+                                                val pinned = collectionsStore.togglePinnedUploader(uploader.name)
+                                                Toast.makeText(
+                                                    context,
+                                                    if (pinned) "Pinned ${uploader.name}" else "Unpinned ${uploader.name}",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        ) {
                                             Text(
-                                                text = "${uploader.name} →",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = colors.primary
+                                                text = if (isPinned) "✓ Pinned" else "+ Pin",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isPinned) colors.onPrimary else colors.textSecondary,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                             )
                                         }
                                     }
@@ -680,6 +741,15 @@ fun ReleaseDetailScreen(
                                         }
                                     }
                                     if (!description.isNullOrBlank()) {
+                                        val previewImages = remember(description) {
+                                            AnimeTitleCleaner.extractAllImageUrls(description)
+                                        }
+                                        if (previewImages.isNotEmpty()) {
+                                            ScreenshotGalleryRow(
+                                                imageUrls = previewImages,
+                                                title = release.title
+                                            )
+                                        }
                                         Text(
                                             text = description.take(2000),
                                             fontSize = 12.sp,

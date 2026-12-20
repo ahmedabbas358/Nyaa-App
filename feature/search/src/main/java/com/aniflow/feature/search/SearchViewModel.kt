@@ -63,6 +63,7 @@ class SearchViewModel(
     private var debounceJob: Job? = null
     private var searchJob: Job? = null
     private var rawResults: List<SearchResultItem> = emptyList()
+    private var lastExecutedQuery: String = ""
 
     init {
         // Observe real persisted search history
@@ -231,11 +232,11 @@ class SearchViewModel(
             matchesResolution && matchesCodec && matchesBatch && matchesTrusted && matchesRemake && matchesMinSeeds && matchesSource
         }
 
-        return if (isGrouped) {
+        return (if (isGrouped) {
             AnimeReleaseGrouper.groupReleases(filtered)
         } else {
             filtered
-        }
+        }).distinctBy { it.id }
     }
 
     fun searchByUploader(uploader: String) {
@@ -243,6 +244,22 @@ class SearchViewModel(
             query = "",
             selectedUploaderFilter = uploader.trim().takeIf { it.isNotBlank() },
             isGroupedView = false
+        )
+        executeSearch(page = 1)
+    }
+
+    fun runSavedQuery(query: String, categoryCode: String = "0_0", filterMode: String = "0") {
+        val trusted = filterMode == "2"
+        val noRemakes = filterMode == "1"
+        _uiState.value = _uiState.value.copy(
+            query = query,
+            nyaaCategoryCode = categoryCode,
+            nyaaFilterMode = filterMode,
+            selectedUploaderFilter = null,
+            filterSelection = _uiState.value.filterSelection.copy(
+                isTrustedOnly = trusted,
+                excludeRemakes = noRemakes
+            )
         )
         executeSearch(page = 1)
     }
@@ -288,7 +305,7 @@ class SearchViewModel(
                 val cleanNumericId = release.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val safeFallback = cleanNumericId
                     .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                    ?.let { "/download/$it.torrent" }
                 val effectiveUri: String = release.magnetUri?.takeIf { it.isNotBlank() }
                     ?: release.torrentUrl?.takeIf { it.isNotBlank() }
                     ?: safeFallback
@@ -314,21 +331,23 @@ class SearchViewModel(
         _uiState.value = _uiState.value.copy(query = newQuery)
         debounceJob?.cancel()
 
-        if (newQuery.isBlank()) {
+        val trimmed = newQuery.trim()
+        if (trimmed.isEmpty()) {
             _uiState.value = _uiState.value.copy(suggestions = emptyList())
-            debounceJob = viewModelScope.launch {
-                delay(250L)
-                executeSearch(page = 1)
+            if (lastExecutedQuery.isNotEmpty()) {
+                debounceJob = viewModelScope.launch {
+                    delay(250L)
+                    executeSearch(page = 1)
+                }
             }
             return
         }
 
-        _uiState.value = _uiState.value.copy(status = SearchStatus.Suggesting)
-
+        // Keep current results visible while typing or adding spaces — never flicker or crash!
         debounceJob = viewModelScope.launch {
-            delay(350L)
-            generateSuggestions(newQuery)
-            if (newQuery.trim().length >= 3) {
+            delay(320L)
+            generateSuggestions(trimmed)
+            if (trimmed.length >= 2 && trimmed != lastExecutedQuery) {
                 executeSearch(page = 1)
             }
         }
@@ -366,6 +385,7 @@ class SearchViewModel(
 
     private fun executeSearch(page: Int = 1) {
         val q = _uiState.value.query.trim()
+        lastExecutedQuery = q
 
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
@@ -374,8 +394,12 @@ class SearchViewModel(
                 currentPage = page
             )
 
-            // Save to real search history if user typed a query
-            if (q.isNotBlank()) {
+            // Save to real search history if user typed a query (deduplicated by normalized text)
+            if (q.isNotBlank() && page == 1) {
+                val existing = _uiState.value.history.firstOrNull { it.query.equals(q, ignoreCase = true) }
+                if (existing != null) {
+                    historyManager?.removeEntry(existing.id.value)
+                }
                 val newEntry = SearchHistoryEntry(
                     id = SearchHistoryId("hist_${UUID.randomUUID().toString().take(8)}"),
                     query = q,
@@ -413,7 +437,7 @@ class SearchViewModel(
                         }
                         is AniFlowResult.Success -> {
                             val newItems = result.data.items.map { it.toSearchResultItem() }
-                            rawResults = if (page > 1) rawResults + newItems else newItems
+                            rawResults = (if (page > 1) rawResults + newItems else newItems).distinctBy { it.id }
                             val combinedItems = applyGroupingAndFilters(rawResults)
                             _uiState.value = _uiState.value.copy(
                                 results = combinedItems,
@@ -433,7 +457,7 @@ class SearchViewModel(
                 try {
                     val res = searchReleasesUseCase(searchReq)
                     val newItems = res.items.map { it.toSearchResultItem() }
-                    rawResults = if (page > 1) rawResults + newItems else newItems
+                    rawResults = (if (page > 1) rawResults + newItems else newItems).distinctBy { it.id }
                     val combinedItems = applyGroupingAndFilters(rawResults)
                     _uiState.value = _uiState.value.copy(
                         results = combinedItems,
@@ -451,7 +475,7 @@ class SearchViewModel(
                 try {
                     val resp = coordinator.search(q, page = page, isOffline = _uiState.value.isOffline)
                     val newItems = resp.results
-                    rawResults = if (page > 1) rawResults + newItems else newItems
+                    rawResults = (if (page > 1) rawResults + newItems else newItems).distinctBy { it.id }
                     val combinedItems = applyGroupingAndFilters(rawResults)
                     _uiState.value = _uiState.value.copy(
                         results = combinedItems,
@@ -561,7 +585,7 @@ class SearchViewModel(
             .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
         val torrentUrl = torrentSource?.torrentUrl?.rawValue
             ?: cleanNumericId.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-                ?.let { "https://nyaa.si/download/$it.torrent" }
+                ?.let { "/download/$it.torrent" }
         val sizeBytes = availability.size?.bytes ?: 0L
         val sizeStr = if (sizeBytes > 0) UiFormatters.formatBytes(sizeBytes) else "—"
         val effectiveUploader = uploader?.name?.takeIf { it.isNotBlank() && it != "Unknown" }

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
+import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
 import com.aniflow.core.ui.components.BentoPastelCard
@@ -66,7 +67,6 @@ import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
-import com.aniflow.core.ui.theme.SoftOrchid
 import com.aniflow.core.ui.theme.ThemeMode
 import com.aniflow.core.ui.util.GitHubUpdateChecker
 import com.aniflow.core.ui.util.TorrentClientBridge
@@ -118,15 +118,8 @@ fun MoreScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "More",
-                        style = AppTypography.LargeTitle,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary
-                    )
-                },
+            AniScreenHeader(
+                title = "More",
                 actions = {
                     IconButton(
                         onClick = {
@@ -136,14 +129,14 @@ fun MoreScreen(
                         Icon(
                             imageVector = if (colors.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
                             contentDescription = "Toggle Daylight / Obsidian Mode",
-                            tint = colors.primary
+                            tint = colors.primary,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     IconButton(onClick = onNavigateToSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = colors.textPrimary)
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = colors.textPrimary, modifier = Modifier.size(21.dp))
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
+                }
             )
         },
         containerColor = colors.background,
@@ -207,7 +200,8 @@ fun MoreScreen(
                         title = "Live Nyaa Portal",
                         subtitle = "Cookies & multi-select",
                         metricBadge = "WEB",
-                        containerColor = if (colors.isDark) com.aniflow.core.ui.theme.VibrantLavender else colors.softLavender,
+                        containerColor = colors.pastelCardA,
+                        contentColor = colors.onPastelCardA,
                         icon = Icons.Default.Public,
                         onClick = onNavigateToPortal,
                         modifier = Modifier.weight(1f)
@@ -216,7 +210,8 @@ fun MoreScreen(
                         title = "Batch Paste",
                         subtitle = "Magnets & Nyaa URLs",
                         metricBadge = "IMPORT",
-                        containerColor = if (colors.isDark) SoftOrchid else colors.tertiary,
+                        containerColor = colors.pastelCardB,
+                        contentColor = colors.onPastelCardB,
                         icon = Icons.Default.PlaylistAdd,
                         onClick = onNavigateToImport,
                         modifier = Modifier.weight(1f)

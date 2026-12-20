@@ -57,21 +57,27 @@ fun SearchSuggestionsView(
     modifier: Modifier = Modifier
 ) {
     val colors = AniFlowTheme.colors
+    val uniqueSuggestions = androidx.compose.runtime.remember(suggestions) {
+        suggestions.distinctBy { it.id }
+    }
+    val uniqueHistory = androidx.compose.runtime.remember(recentHistory) {
+        recentHistory.distinctBy { it.id.value }
+    }
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = AppSpacing.md, vertical = AppSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
     ) {
-        if (suggestions.isNotEmpty()) {
-            item {
+        if (uniqueSuggestions.isNotEmpty()) {
+            item(key = "header_suggestions") {
                 Text(
                     text = "Suggestions",
                     style = AppTypography.caption.copy(fontWeight = FontWeight.Bold),
                     color = colors.primary
                 )
             }
-            items(suggestions, key = { it.id }) { suggestion ->
+            items(uniqueSuggestions, key = { "sug_${it.id}" }) { suggestion ->
                 SuggestionRow(
                     suggestion = suggestion,
                     onClick = { onSelectSuggestion(suggestion.text) }
@@ -79,8 +85,8 @@ fun SearchSuggestionsView(
             }
         }
 
-        if (recentHistory.isNotEmpty()) {
-            item {
+        if (uniqueHistory.isNotEmpty()) {
+            item(key = "header_history") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -97,7 +103,7 @@ fun SearchSuggestionsView(
                 }
             }
 
-            items(recentHistory, key = { it.id.value }) { entry ->
+            items(uniqueHistory, key = { "hist_${it.id.value}" }) { entry ->
                 HistoryRow(
                     entry = entry,
                     onClick = { onSelectSuggestion(entry.query) },

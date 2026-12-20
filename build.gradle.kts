@@ -12,3 +12,21 @@ plugins {
 tasks.register("clean", Delete::class) {
     delete(rootProject.layout.buildDirectory)
 }
+
+val customBuildTools = providers.gradleProperty("overrideBuildTools").orNull
+if (!customBuildTools.isNullOrBlank()) {
+    subprojects {
+        plugins.withId("com.android.application") {
+            extensions.findByName("android")?.let { ext ->
+                ext.javaClass.getMethod("setBuildToolsVersion", String::class.java)
+                    .invoke(ext, customBuildTools)
+            }
+        }
+        plugins.withId("com.android.library") {
+            extensions.findByName("android")?.let { ext ->
+                ext.javaClass.getMethod("setBuildToolsVersion", String::class.java)
+                    .invoke(ext, customBuildTools)
+            }
+        }
+    }
+}

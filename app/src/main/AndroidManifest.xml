@@ -40,6 +40,17 @@
         <package android:name="com.pikcloud.pikpak" />
         <package android:name="org.transdroid.lite" />
         <package android:name="com.teeon.zetatorrent" />
+        <package android:name="com.zeta.torrent" />
+        <package android:name="com.downloadmanager.adm" />
+        <package android:name="com.dv.get" />
+        <package android:name="com.dv.get.pay" />
+        <package android:name="com.xunlei.downloadprovider" />
+        <package android:name="com.amaze.filemanager" />
+        <package android:name="com.tachibana.downloader" />
+        <package android:name="com.proninyaroslav.downloader" />
+        <package android:name="org.proninyaroslav.downloader" />
+        <package android:name="com.aloha.browser" />
+        <package android:name="com.kiwibrowser.browser" />
 
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -50,12 +61,24 @@
             <data android:mimeType="application/x-bittorrent" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.SEND_MULTIPLE" />
             <data android:mimeType="application/x-bittorrent" />
         </intent>
         <intent>
+            <action android:name="android.intent.action.SEND_MULTIPLE" />
+            <data android:mimeType="*/*" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.SEND" />
             <data android:mimeType="text/plain" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="application/x-bittorrent" />
         </intent>
         <intent>
             <action android:name="android.intent.action.SEND" />

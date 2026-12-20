@@ -16,6 +16,7 @@ import com.aniflow.provider.core.model.ProviderSearchFilters
 import com.aniflow.provider.core.model.ProviderSearchRequest
 import com.aniflow.provider.core.model.ProviderSort
 import com.aniflow.provider.core.model.ProviderSortField
+import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
 
 /**
@@ -118,15 +119,22 @@ class SearchRepositoryImpl(
                 totalItems = null,
                 isFromCache = false
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // Fallback to Room local cache if remote fails (Sections 60, 61)
             val localOffset = (request.page - 1) * 50
-            val cachedReleases = if (queryText.isBlank()) {
-                releaseDao.queryProjectionsPaged(limit = 50, offset = localOffset)
-                    .mapNotNull { releaseDao.getById(it.id)?.toDomain() }
+            val safeFts = sanitizeFtsQuery(queryText)
+            val cachedReleases = if (safeFts.isBlank()) {
+                runCatching {
+                    releaseDao.queryProjectionsPaged(limit = 50, offset = localOffset)
+                        .mapNotNull { releaseDao.getById(it.id)?.toDomain() }
+                }.getOrDefault(emptyList())
             } else {
-                releaseDao.searchFts(queryText, limit = 50, offset = localOffset)
-                    .map { it.toDomain() }
+                runCatching {
+                    releaseDao.searchFts(safeFts, limit = 50, offset = localOffset)
+                        .map { it.toDomain() }
+                }.getOrDefault(emptyList())
             }
 
             if (cachedReleases.isNotEmpty()) {
@@ -148,6 +156,16 @@ class SearchRepositoryImpl(
                 error = e.message ?: "Failed to fetch releases"
             )
         }
+    }
+
+    private fun sanitizeFtsQuery(raw: String): String {
+        val tokens = Regex("""[\p{L}\p{N}]+""")
+            .findAll(raw)
+            .map { it.value.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        if (tokens.isEmpty()) return ""
+        return tokens.joinToString(" ") { "\"$it*\"" }
     }
 
     private fun buildCacheKey(query: String, page: Int, trustedOnly: Boolean): String {

@@ -1,23 +1,27 @@
 package com.aniflow.feature.favorites
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,6 +29,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
@@ -34,17 +39,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
+import com.aniflow.core.ui.components.AnimePosterImage
+import com.aniflow.core.ui.components.TorrentClientDispatchModal
+import com.aniflow.core.ui.settings.SavedFavoriteRelease
+import com.aniflow.core.ui.settings.UserCollectionsStore
 import com.aniflow.core.ui.theme.AniFlowTheme
-import com.aniflow.core.ui.theme.AppSemanticColors
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
@@ -102,32 +114,44 @@ class FavoritesViewModel : ViewModel() {
 }
 
 /**
- * FavoritesScreen (Sections 79, 80, 81).
- * Organizes favorite Anime, preferred Uploaders, and Release Groups.
- * Zero fake/hardcoded production data.
+ * FavoritesScreen wired live to UserCollectionsStore:
+ * - Shows real persisted favorite releases/anime with HD cached posters & 1-tap Relay
+ * - Shows real pinned uploaders/groups (tap to filter all releases in Search!)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesScreen(
     viewModel: FavoritesViewModel = remember { FavoritesViewModel() },
     onItemClick: (String) -> Unit = {},
+    onOpenRelease: (String) -> Unit = {},
+    onSearchUploader: (String) -> Unit = {},
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val store = remember { UserCollectionsStore.getInstance(context) }
+    val storeState by store.state.collectAsState()
+    val vmState by viewModel.uiState.collectAsState()
     val colors = AniFlowTheme.colors
+
     var selectedTab by remember { mutableIntStateOf(0) }
+    var relayTarget by remember { mutableStateOf<SavedFavoriteRelease?>(null) }
+
+    val favoriteReleases = storeState.favoriteReleases
+    val pinnedUploaders = remember(storeState.pinnedUploaders, vmState.preferredUploaders) {
+        (storeState.pinnedUploaders + vmState.preferredUploaders.map { it.name }).distinct()
+    }
     val tabs = listOf(
-        "Anime (${state.favoriteAnime.size})",
-        "Uploaders (${state.preferredUploaders.size})",
-        "Release Groups (${state.preferredGroups.size})"
+        "Favorites (${favoriteReleases.size})",
+        "Uploaders (${pinnedUploaders.size})",
+        "Groups (${vmState.preferredGroups.size})"
     )
 
     Scaffold(
         topBar = {
             AniAppBar(
-                title = "Favorites & Preferences",
-                subtitle = "Pinned series and release preferences",
+                title = "Favorites & Uploaders",
+                subtitle = "Bookmarked releases & pinned sub groups",
                 onBack = onBack
             )
         },
@@ -157,8 +181,9 @@ fun FavoritesScreen(
                         text = {
                             Text(
                                 text = title,
-                                style = AppTypography.body,
-                                color = if (selectedTab == index) colors.primary else colors.textMuted
+                                style = AppTypography.body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                                color = if (selectedTab == index) colors.primary else colors.textMuted,
+                                maxLines = 1
                             )
                         }
                     )
@@ -167,43 +192,80 @@ fun FavoritesScreen(
 
             when (selectedTab) {
                 0 -> {
-                    if (state.favoriteAnime.isEmpty()) {
+                    if (favoriteReleases.isEmpty()) {
                         AniEmptyState(
-                            title = "No favorite anime",
-                            description = "Star an anime from Anime Details to keep track of new releases and quick access.",
+                            title = "No favorites yet",
+                            description = "Tap the heart icon on any Release Inspector screen to bookmark it here for quick access & 1-tap Relay.",
                             icon = Icons.Default.StarBorder,
                             modifier = Modifier.fillMaxSize()
                         )
                     } else {
                         LazyColumn(
                             contentPadding = PaddingValues(AppSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(state.favoriteAnime, key = { it.id }) { anime ->
+                            items(favoriteReleases, key = { it.releaseId }) { fav ->
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = colors.surface),
-                                    shape = AppShapes.medium,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, colors.border),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { onItemClick(anime.id) }
+                                        .clickable {
+                                            if (fav.releaseId.isNotBlank()) onOpenRelease(fav.releaseId)
+                                            else onItemClick(fav.animeTitle)
+                                        }
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.padding(AppSpacing.md)
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.padding(12.dp)
                                     ) {
+                                        AnimePosterImage(
+                                            rawTitle = fav.animeTitle.ifBlank { fav.title },
+                                            cornerRadius = 12.dp,
+                                            showScoreBadge = false,
+                                            modifier = Modifier
+                                                .width(56.dp)
+                                                .aspectRatio(2f / 3f)
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(anime.title, style = AppTypography.title, color = colors.textPrimary)
-                                            if (anime.totalEpisodes > 0) {
-                                                Text(
-                                                    "${anime.downloadedEpisodes}/${anime.totalEpisodes} episodes downloaded",
-                                                    style = AppTypography.caption,
-                                                    color = colors.textSecondary
-                                                )
+                                            Text(
+                                                text = fav.title,
+                                                fontSize = 13.sp,
+                                                lineHeight = 17.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textPrimary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "${fav.uploader} • ${fav.resolution} • ${fav.sizeFormatted}",
+                                                fontSize = 11.sp,
+                                                color = colors.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (!fav.magnetUrl.isNullOrBlank() || !fav.torrentUrl.isNullOrBlank()) {
+                                                Spacer(Modifier.height(6.dp))
+                                                Surface(
+                                                    color = colors.primarySubtle,
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier.clickable { relayTarget = fav }
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Icon(Icons.Default.Launch, contentDescription = null, tint = colors.primary, modifier = Modifier.size(12.dp))
+                                                        Spacer(Modifier.width(4.dp))
+                                                        Text("Relay", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                                    }
+                                                }
                                             }
                                         }
-                                        IconButton(onClick = { viewModel.removeFavoriteAnime(anime.id) }) {
+                                        IconButton(onClick = { store.removeFavoriteRelease(fav.releaseId) }) {
                                             Icon(Icons.Default.Delete, contentDescription = "Remove", tint = colors.textMuted)
                                         }
                                     }
@@ -213,10 +275,10 @@ fun FavoritesScreen(
                     }
                 }
                 1 -> {
-                    if (state.preferredUploaders.isEmpty()) {
+                    if (pinnedUploaders.isEmpty()) {
                         AniEmptyState(
-                            title = "No preferred uploaders",
-                            description = "Configure preferred uploaders in Selection Profiles to bias smart matching.",
+                            title = "No pinned uploaders",
+                            description = "Tap '+ Pin' next to any uploader in Release Details to jump straight to their releases anytime.",
                             icon = Icons.Default.Person,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -225,28 +287,30 @@ fun FavoritesScreen(
                             contentPadding = PaddingValues(AppSpacing.md),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                         ) {
-                            items(state.preferredUploaders, key = { it.id }) { uploader ->
+                            items(pinnedUploaders, key = { "up_$it" }) { uploaderName ->
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                                     shape = AppShapes.medium,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
-                                    modifier = Modifier.fillMaxWidth()
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSearchUploader(uploaderName) }
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         modifier = Modifier.padding(AppSpacing.md)
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                             Icon(Icons.Default.Person, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
                                             Spacer(modifier = Modifier.width(AppSpacing.sm))
                                             Column {
-                                                Text(uploader.name, style = AppTypography.title, color = colors.textPrimary)
-                                                Text("Selection bonus +${uploader.scoreBonus}", style = AppTypography.caption, color = AppSemanticColors.Success)
+                                                Text(uploaderName, style = AppTypography.title, color = colors.textPrimary)
+                                                Text("Tap to browse all releases →", style = AppTypography.caption, color = colors.primary)
                                             }
                                         }
-                                        IconButton(onClick = { viewModel.removePreferredUploader(uploader.id) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Remove", tint = colors.textMuted)
+                                        IconButton(onClick = { store.togglePinnedUploader(uploaderName) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Unpin", tint = colors.textMuted)
                                         }
                                     }
                                 }
@@ -255,10 +319,10 @@ fun FavoritesScreen(
                     }
                 }
                 2 -> {
-                    if (state.preferredGroups.isEmpty()) {
+                    if (vmState.preferredGroups.isEmpty()) {
                         AniEmptyState(
                             title = "No preferred release groups",
-                            description = "Pin favorite release groups to prioritize their releases during selection.",
+                            description = "Pin favorite sub groups from Release Details (they appear in Uploaders) or manage Profiles.",
                             icon = Icons.Default.Group,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -267,12 +331,14 @@ fun FavoritesScreen(
                             contentPadding = PaddingValues(AppSpacing.md),
                             verticalArrangement = Arrangement.spacedBy(AppSpacing.sm)
                         ) {
-                            items(state.preferredGroups, key = { it.id }) { group ->
+                            items(vmState.preferredGroups, key = { it.id }) { group ->
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                                     shape = AppShapes.medium,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
-                                    modifier = Modifier.fillMaxWidth()
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSearchUploader(group.name) }
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -284,7 +350,7 @@ fun FavoritesScreen(
                                             Spacer(modifier = Modifier.width(AppSpacing.sm))
                                             Column {
                                                 Text(group.name, style = AppTypography.title, color = colors.textPrimary)
-                                                Text("Selection bonus +${group.scoreBonus}", style = AppTypography.caption, color = AppSemanticColors.Success)
+                                                Text("Selection bonus +${group.scoreBonus}", style = AppTypography.caption, color = colors.success)
                                             }
                                         }
                                         IconButton(onClick = { viewModel.removePreferredGroup(group.id) }) {
@@ -299,5 +365,18 @@ fun FavoritesScreen(
             }
         }
     }
-}
 
+    relayTarget?.let { fav ->
+        val link = fav.magnetUrl?.takeIf { it.isNotBlank() } ?: fav.torrentUrl
+        if (!link.isNullOrBlank()) {
+            TorrentClientDispatchModal(
+                batchTitle = fav.title,
+                items = listOf(fav.title to link),
+                torrentFallbackItems = fav.torrentUrl?.let { listOf(fav.title to it) } ?: emptyList(),
+                onDismiss = { relayTarget = null }
+            )
+        } else {
+            relayTarget = null
+        }
+    }
+}

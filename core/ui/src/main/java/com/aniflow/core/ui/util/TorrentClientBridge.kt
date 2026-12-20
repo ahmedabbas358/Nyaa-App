@@ -1,12 +1,10 @@
 package com.aniflow.core.ui.util
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -23,13 +21,17 @@ import com.aniflow.core.common.torrent.TorrentMetadataParser
 import com.aniflow.core.network.HttpClientFactory
 import com.aniflow.core.network.resilience.ResilientNyaaDns
 import com.aniflow.core.ui.settings.AppBrokerPreferences
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -38,6 +40,8 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * Metadata for an installed BitTorrent or download manager application.
@@ -89,11 +93,13 @@ data class VerifiedTorrentFileResult(
 )
 
 /**
- * Multi-Download Broker Bridge for BitTorrent & Download Manager apps:
- * - Cookie-aware & DNS-resilient `.torrent` fetching across Nyaa mirrors
+ * Universal High-Speed Multi-Download Broker Bridge (v3.0):
+ * - Dynamic discovery of ALL installed torrent & download managers on Android 10–16
+ * - Hedged mirror racing (races fallback mirror after 1.5s if primary stalls!)
  * - Bencode integrity verification rejecting HTML/DDoS-Guard pages before saving
- * - Multi-URI / Batch `.torrent` (`ACTION_SEND_MULTIPLE`) & paced sequential relay
- *   to 1DM, 1DM+, ADM, FDM, LibreTorrent, Flud, BiglyBT, TorrSE, μTorrent, BitTorrent
+ * - Multi-URI `.torrent` (`ACTION_SEND_MULTIPLE`), clean `.txt` batch stream, `.zip` pack,
+ *   and Watch-Folder exports (zero re-downloads from cache)
+ * - Clean task-isolated launches (`FLAG_ACTIVITY_NEW_TASK`) so Back returns straight to NyaaFlow
  */
 object TorrentClientBridge {
 
@@ -103,15 +109,21 @@ object TorrentClientBridge {
         TorrentAppDescriptor("idm.internet.download.manager.lite", "1DM Lite", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("com.dv.adm", "ADM", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("com.dv.adm.pay", "ADM Pro", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
+        TorrentAppDescriptor("com.downloadmanager.adm", "ADM", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
+        TorrentAppDescriptor("com.dv.get", "Advanced Download", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
+        TorrentAppDescriptor("com.dv.get.pay", "Advanced Download Pro", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("org.freedownloadmanager.fdm", "Free Download Manager", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("org.fdm.android", "FDM Android", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
+        TorrentAppDescriptor("com.tachibana.downloader", "Navi Download", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
+        TorrentAppDescriptor("com.proninyaroslav.downloader", "Downloader", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
+        TorrentAppDescriptor("org.proninyaroslav.downloader", "Downloader", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("org.proninyaroslav.libretorrent", "LibreTorrent", supportsMultiLinkImport = false),
         TorrentAppDescriptor("com.delphicoder.flud", "Flud", supportsMultiLinkImport = false),
         TorrentAppDescriptor("com.delphicoder.flud.paid", "Flud Pro", supportsMultiLinkImport = false),
         TorrentAppDescriptor("com.biglybt.android.client", "BiglyBT", supportsMultiLinkImport = false),
         TorrentAppDescriptor("intelligems.torrdroid", "TorrDroid", supportsMultiLinkImport = false),
         TorrentAppDescriptor("com.frostwire.android", "FrostWire", supportsMultiLinkImport = false),
-        TorrentAppDescriptor("com.pikcloud.pikpak", "PikPak", supportsMultiLinkImport = true),
+        TorrentAppDescriptor("com.pikcloud.pikpak", "PikPak", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("com.utorrent.client", "μTorrent", supportsMultiLinkImport = false),
         TorrentAppDescriptor("com.utorrent.client.pro", "μTorrent Pro", supportsMultiLinkImport = false),
         TorrentAppDescriptor("com.bittorrent.client", "BitTorrent", supportsMultiLinkImport = false),
@@ -122,6 +134,9 @@ object TorrentClientBridge {
         TorrentAppDescriptor("ru.yourok.torrserve", "TorrServe", supportsMultiLinkImport = false),
         TorrentAppDescriptor("hu.tagsoft.ttorrent.lite", "tTorrent", supportsMultiLinkImport = false),
         TorrentAppDescriptor("hu.tagsoft.ttorrent.pro", "tTorrent Pro", supportsMultiLinkImport = false),
+        TorrentAppDescriptor("com.zeta.torrent", "ZetaTorrent", supportsMultiLinkImport = false),
+        TorrentAppDescriptor("com.teeon.zetatorrent", "ZetaTorrent", supportsMultiLinkImport = false),
+        TorrentAppDescriptor("com.xunlei.downloadprovider", "Thunder", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("com.gianlu.aria2app", "Aria2App", supportsMultiLinkImport = true),
         TorrentAppDescriptor("org.transdroid.full", "Transdrone", supportsMultiLinkImport = false),
         TorrentAppDescriptor("org.transdroid.lite", "Transdrone Lite", supportsMultiLinkImport = false)
@@ -141,13 +156,25 @@ object TorrentClientBridge {
 
     private val okHttpClient by lazy {
         HttpClientFactory.createOkHttpClient(
-            connectTimeoutSec = 7,
-            readTimeoutSec = 12,
+            connectTimeoutSec = 6,
+            readTimeoutSec = 10,
             enableLogging = false
         ).newBuilder()
             .dns(ResilientNyaaDns())
             .build()
     }
+
+    /**
+     * Centralized mirror-aware torrent URL builder. Never hardcode `https://nyaa.si` in UI.
+     */
+    fun buildTorrentUrlForId(context: Context, rawId: String): String {
+        val clean = rawId.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+        val base = getActiveMirror(context).trimEnd('/')
+        return "$base/download/$clean.torrent"
+    }
+
+    fun resolveActiveMirrorUrl(context: Context, rawUrlOrId: String): String =
+        resolveAgainstActiveMirror(context, rawUrlOrId)
 
     private fun postToast(context: Context, message: String, duration: Int = Toast.LENGTH_SHORT) {
         mainHandler.post {
@@ -155,37 +182,14 @@ object TorrentClientBridge {
         }
     }
 
-    private fun Context.findActivity(): Activity? {
-        var cur: Context? = this
-        while (cur is ContextWrapper) {
-            if (cur is Activity) return cur
-            cur = cur.baseContext
-        }
-        return null
-    }
-
+    /**
+     * Always launches external download/torrent apps in their own task with read URI grants
+     * so pressing Back cleanly returns straight to NyaaFlow (required for Auto-Next on Return).
+     */
     private fun launchIntentSafely(context: Context, intent: Intent): Boolean {
-        val activity = context.findActivity()
-        if (activity != null) {
-            return try {
-                val fgIntent = Intent(intent).apply {
-                    flags = flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
-                }
-                activity.startActivity(fgIntent)
-                true
-            } catch (_: Exception) {
-                try {
-                    val newTaskIntent = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    activity.startActivity(newTaskIntent)
-                    true
-                } catch (_: Exception) {
-                    false
-                }
-            }
-        }
         return try {
-            val newTaskIntent = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(newTaskIntent)
+            val externalIntent = Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(externalIntent)
             true
         } catch (_: Exception) {
             false
@@ -236,17 +240,21 @@ object TorrentClientBridge {
                 val magnetOk = canPackageHandleMagnet(context, client.packageName)
                 val torrentOk = canPackageHandleTorrentFile(context, client.packageName)
                 val multiTorrentOk = canPackageHandleMultipleTorrents(context, client.packageName)
-                discovered[client.packageName] = client.copy(
-                    handlesMagnet = magnetOk,
-                    handlesTorrentFile = torrentOk,
-                    handlesMultiTorrent = multiTorrentOk
-                )
+                if (magnetOk || torrentOk || multiTorrentOk || client.isClipboardBatchDownloader) {
+                    discovered[client.packageName] = client.copy(
+                        handlesMagnet = magnetOk,
+                        handlesTorrentFile = torrentOk,
+                        handlesMultiTorrent = multiTorrentOk
+                    )
+                }
             } catch (_: Exception) {}
         }
 
+        // Dynamic catch-all discovery for ANY other torrent or download manager on device
         val probeIntents = listOf(
             Intent(Intent.ACTION_VIEW, Uri.parse("magnet:?xt=urn:btih:0000000000000000000000000000000000000000")),
             Intent(Intent.ACTION_VIEW).setType("application/x-bittorrent"),
+            Intent(Intent.ACTION_SEND).setType("application/x-bittorrent"),
             Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/x-bittorrent")
         )
         for (probe in probeIntents) {
@@ -254,7 +262,11 @@ object TorrentClientBridge {
                 val pkg = info.activityInfo?.packageName ?: continue
                 if (!discovered.containsKey(pkg) && pkg != context.packageName) {
                     val label = info.loadLabel(pm).toString().ifBlank { pkg }
-                    val isClipboardBatch = pkg.contains("idm") || pkg.contains("adm") || pkg.contains("fdm")
+                    val lowerPkg = pkg.lowercase()
+                    val isClipboardBatch = lowerPkg.contains("idm") ||
+                        lowerPkg.contains("adm") ||
+                        lowerPkg.contains("fdm") ||
+                        lowerPkg.contains("download")
                     discovered[pkg] = TorrentAppDescriptor(
                         packageName = pkg,
                         displayName = label,
@@ -288,7 +300,7 @@ object TorrentClientBridge {
     fun copyToClipboard(
         context: Context,
         text: String,
-        label: String = "NyaaFlow Magnet Link",
+        label: String = "NyaaFlow Link",
         toastMessage: String = "Copied to clipboard"
     ) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -315,7 +327,7 @@ object TorrentClientBridge {
             context = context,
             text = joined,
             label = "NyaaFlow Batch Links (${cleanLinks.size})",
-            toastMessage = "Copied ${cleanLinks.size} enriched links to clipboard"
+            toastMessage = "Copied ${cleanLinks.size} enriched links"
         )
     }
 
@@ -335,17 +347,8 @@ object TorrentClientBridge {
         val targetPackages = if (!targetPackage.isNullOrBlank()) {
             listOf(targetPackage)
         } else {
-            val resolved = try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    context.packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
-                } else {
-                    @Suppress("DEPRECATION")
-                    context.packageManager.queryIntentActivities(intent, 0)
-                }
-            } catch (_: Exception) {
-                emptyList()
-            }
-            resolved.mapNotNull { it.activityInfo?.packageName }
+            queryActivitiesCompat(context.packageManager, intent)
+                .mapNotNull { it.activityInfo?.packageName }
                 .filter { it != context.packageName }
                 .distinct()
         }
@@ -391,7 +394,7 @@ object TorrentClientBridge {
         val viewIntent = Intent(Intent.ACTION_VIEW, uri)
         val chooser = excludeSelfFromChooser(
             context,
-            Intent.createChooser(viewIntent, title ?: "Open in Download / Torrent Client")
+            Intent.createChooser(viewIntent, title ?: "Open in Download / Torrent App")
         )
         if (launchIntentSafely(context, chooser)) {
             return true
@@ -399,7 +402,7 @@ object TorrentClientBridge {
         copyToClipboard(
             context = context,
             text = resolvedUri,
-            toastMessage = "No torrent client found. Link copied to clipboard."
+            toastMessage = "No torrent client found — link copied to clipboard."
         )
         return false
     }
@@ -436,7 +439,7 @@ object TorrentClientBridge {
     ): Pair<Boolean, String> {
         val safeTitle = sanitizeFileName(title, "release")
         val verified = fetchAndVerifyTorrent(context, torrentUrl, "$safeTitle.torrent")
-            ?: return false to "Could not download or verify .torrent (mirror blocked or unavailable)."
+            ?: return false to "Could not download or verify .torrent (try switching mirror)."
         val file = verified.file
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             writeToMediaStoreDownloadsSafely(
@@ -594,6 +597,91 @@ object TorrentClientBridge {
         }
     }
 
+    /**
+     * Saves already pre-fetched `.torrent` files directly into Downloads/NyaaFlow/Torrents/<folder>/
+     * (Watch Folder friendly for Flud, LibreTorrent, BiglyBT, qBittorrent) with zero re-downloads.
+     */
+    suspend fun savePreparedTorrentsToDownloads(
+        context: Context,
+        batch: PreparedTorrentBatch,
+        subFolderName: String
+    ): Int = withContext(Dispatchers.IO) {
+        val safeSubFolder = sanitizeFileName(subFolderName, "Batch")
+        val targetDir = getStorageTargetDir(context, safeSubFolder)
+        var saved = 0
+        for ((_, file) in batch.filesByTitle) {
+            if (!file.exists()) continue
+            runCatching {
+                val dest = File(targetDir, file.name)
+                if (dest.absolutePath != file.absolutePath) {
+                    file.copyTo(dest, overwrite = true)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    writeToMediaStoreDownloadsSafely(
+                        context = context,
+                        fileName = file.name,
+                        mimeType = "application/x-bittorrent",
+                        subFolder = safeSubFolder
+                    ) { out -> file.inputStream().use { it.copyTo(out) } }
+                }
+                saved++
+            }
+        }
+        saved
+    }
+
+    /**
+     * Packages pre-fetched verified `.torrent` files into a single `.zip` archive, saves to Downloads,
+     * and opens the Android share sheet for easy handoff to desktop/NAS/other apps.
+     */
+    suspend fun exportBatchTorrentsAsZip(
+        context: Context,
+        batch: PreparedTorrentBatch,
+        batchTitle: String
+    ): File? = withContext(Dispatchers.IO) {
+        val validFiles = batch.filesByTitle.values.filter { it.exists() }.distinctBy { it.name }
+        if (validFiles.isEmpty()) return@withContext null
+        try {
+            val safeTitle = sanitizeFileName(batchTitle, "torrents")
+            val zipName = "${safeTitle}_torrents.zip"
+            val outDir = getStorageTargetDir(context, "Batch_Exports")
+            val zipFile = File(outDir, zipName)
+
+            ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+                val usedNames = mutableSetOf<String>()
+                for (file in validFiles) {
+                    var entryName = file.name
+                    var suffix = 2
+                    while (!usedNames.add(entryName)) {
+                        entryName = "${file.nameWithoutExtension}_$suffix.torrent"
+                        suffix++
+                    }
+                    zos.putNextEntry(ZipEntry(entryName))
+                    file.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                writeToMediaStoreDownloadsSafely(
+                    context = context,
+                    fileName = zipName,
+                    mimeType = "application/zip",
+                    subFolder = "Batch_Exports"
+                ) { out -> zipFile.inputStream().use { it.copyTo(out) } }
+            }
+
+            postToast(context, "Created $zipName (${validFiles.size} .torrents)")
+            withContext(Dispatchers.Main) {
+                shareFile(context, zipFile, "application/zip", "Share .torrent Pack ($zipName)")
+            }
+            zipFile
+        } catch (e: Exception) {
+            postToast(context, "ZIP export failed: ${e.message}")
+            null
+        }
+    }
+
     fun batchDownloadTorrentFiles(
         context: Context,
         items: List<Pair<String, String>>,
@@ -610,7 +698,7 @@ object TorrentClientBridge {
 
         CoroutineScope(Dispatchers.IO).launch {
             val total = items.size
-            val safeSubFolder = folder.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+            val safeSubFolder = sanitizeFileName(folder, "Batch")
             postToast(context, "Downloading & verifying $total .torrent files…")
 
             val semaphore = Semaphore(concurrency)
@@ -646,9 +734,8 @@ object TorrentClientBridge {
     }
 
     /**
-     * High-speed parallel pre-fetcher that downloads, validates bencode integrity,
-     * caches on disk for instant 0ms replay, and synthesizes enriched magnet URIs
-     * from `.torrent` infoHashes + trackers.
+     * High-speed parallel pre-fetcher that downloads, validates bencode integrity via hedged mirror racing,
+     * caches on disk for instant 0ms replay, and synthesizes enriched magnet URIs from infoHashes + trackers.
      */
     suspend fun prepareAllTorrentsForBatch(
         context: Context,
@@ -742,7 +829,7 @@ object TorrentClientBridge {
     }
 
     /**
-     * Dispatches pre-fetched or freshly fetched `.torrent` URIs via `ACTION_SEND_MULTIPLE` cleanly.
+     * Dispatches pre-fetched `.torrent` URIs via `ACTION_SEND_MULTIPLE` cleanly.
      */
     fun dispatchPreparedTorrentsToClient(
         context: Context,
@@ -784,12 +871,151 @@ object TorrentClientBridge {
     }
 
     /**
-     * Downloads, validates, and dispatches ALL selected `.torrent` files in a single OS share/send intent
-     * (`ACTION_SEND_MULTIPLE`). If multi-torrent share is unsupported, falls back cleanly without fake-succeeding.
+     * Copies clean newline-separated enriched links to clipboard and opens the target app cleanly
+     * (NO conflicting EXTRA_STREAM + EXTRA_TEXT mix!).
      */
+    fun copyLinksAndOpenApp(
+        context: Context,
+        items: List<RelayDispatchItem>,
+        targetPackage: String?,
+        batchTitle: String
+    ): Boolean {
+        if (items.isEmpty()) return false
+        val cleanLinks = items.mapNotNull { item ->
+            val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
+            if (mag != null) {
+                MagnetBuilder.enrichMagnet(mag, item.title)
+            } else {
+                item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
+            }
+        }
+        if (cleanLinks.isEmpty()) return false
+        val payload = cleanLinks.joinToString("\n")
+        copyToClipboard(
+            context = context,
+            text = payload,
+            label = "NyaaFlow Batch Links (${cleanLinks.size})",
+            toastMessage = "Copied ${cleanLinks.size} links — paste in target app"
+        )
+
+        if (!targetPackage.isNullOrBlank()) {
+            // Launch target app directly so its clipboard grabber / paste flow activates cleanly
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(targetPackage)
+            if (launchIntent != null && launchIntentSafely(context, launchIntent)) {
+                return true
+            }
+            val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, batchTitle)
+                putExtra(Intent.EXTRA_TEXT, payload)
+                setPackage(targetPackage)
+            }
+            return launchIntentSafely(context, textOnlyIntent)
+        } else {
+            val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, batchTitle)
+                putExtra(Intent.EXTRA_TEXT, payload)
+            }
+            val chooser = excludeSelfFromChooser(
+                context,
+                Intent.createChooser(textOnlyIntent, "Send ${cleanLinks.size} Links")
+            )
+            return launchIntentSafely(context, chooser)
+        }
+    }
+
+    /**
+     * Writes a clean 1-URI-per-line `.txt` file (NO `#` comment lines) to Downloads/NyaaFlow/Batch_Exports
+     * and shares via ACTION_SEND with EXTRA_STREAM ONLY (clean for 1DM/ADM/FDM "Import from file").
+     */
+    fun saveAndShareCleanBatchTextFile(
+        context: Context,
+        batchTitle: String,
+        items: List<RelayDispatchItem>,
+        targetPackage: String? = null
+    ): File? {
+        if (items.isEmpty()) return null
+        return try {
+            val cleanLinks = items.mapNotNull { item ->
+                val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
+                if (mag != null) {
+                    MagnetBuilder.enrichMagnet(mag, item.title)
+                } else {
+                    item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
+                }
+            }
+            if (cleanLinks.isEmpty()) return null
+            val payload = cleanLinks.joinToString("\n")
+            val safeName = sanitizeFileName(batchTitle, "batch")
+            val fileName = "${safeName}_links.txt"
+            val outDir = getStorageTargetDir(context, "Batch_Exports")
+            val txtFile = File(outDir, fileName).apply { writeText(payload) }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                writeToMediaStoreDownloadsSafely(
+                    context = context,
+                    fileName = fileName,
+                    mimeType = "text/plain",
+                    subFolder = "Batch_Exports"
+                ) { out -> out.write(payload.toByteArray()) }
+            }
+
+            val txtUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", txtFile)
+            val streamIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, txtUri)
+                clipData = ClipData.newUri(context.contentResolver, fileName, txtUri)
+                if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
+                flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            }
+            grantReadPermissionForUris(context, streamIntent, listOf(txtUri), targetPackage)
+            val launched = if (!targetPackage.isNullOrBlank()) {
+                launchIntentSafely(context, streamIntent)
+            } else false
+            if (!launched) {
+                val chooser = excludeSelfFromChooser(
+                    context,
+                    Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_STREAM, txtUri)
+                            clipData = ClipData.newUri(context.contentResolver, fileName, txtUri)
+                            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        },
+                        "Import $fileName (${cleanLinks.size} links)"
+                    ).apply { flags = Intent.FLAG_GRANT_READ_URI_PERMISSION }
+                )
+                launchIntentSafely(context, chooser)
+            }
+            postToast(context, "Saved $fileName (${cleanLinks.size} links)")
+            txtFile
+        } catch (e: Exception) {
+            postToast(context, "Failed exporting .txt: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Backward-compatible wrapper delegating cleanly to `copyLinksAndOpenApp`.
+     */
+    fun dispatchBatchTextFileToClient(
+        context: Context,
+        items: List<RelayDispatchItem>,
+        targetPackage: String?,
+        batchTitle: String
+    ): Boolean = copyLinksAndOpenApp(context, items, targetPackage, batchTitle)
+
+    fun launchTargetAppClipboardBatch(
+        context: Context,
+        items: List<RelayDispatchItem>,
+        targetPackage: String?,
+        batchTitle: String
+    ): Boolean = dispatchBatchTextFileToClient(context, items, targetPackage, batchTitle)
+
     suspend fun dispatchBatchViaTorrentFiles(
         context: Context,
-        items: List<Pair<String, String>>, // title to (torrentUrl or magnetUri)
+        items: List<Pair<String, String>>,
         targetPackage: String? = null,
         onProgress: (completed: Int, total: Int, currentTitle: String) -> Unit = { _, _, _ -> }
     ): Pair<Int, Int> {
@@ -820,55 +1046,12 @@ object TorrentClientBridge {
             if (launchedMulti) {
                 return prepared.contentUris.size to items.size
             }
-            // Fall back to synthesized enriched magnets clipboard + single text intent for 1DM/ADM/FDM
             val magnets = prepared.synthesizedMagnetsByTitle.values.toList()
             if (magnets.isNotEmpty()) {
                 copyBatchMagnets(context, magnets)
             }
         }
         return 0 to items.size
-    }
-
-    fun launchTargetAppClipboardBatch(
-        context: Context,
-        items: List<RelayDispatchItem>,
-        targetPackage: String?,
-        batchTitle: String
-    ): Boolean {
-        if (items.isEmpty()) return false
-        val enrichedLinks = items.mapNotNull { item ->
-            val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
-            if (mag != null) {
-                MagnetBuilder.enrichMagnet(mag, item.title)
-            } else {
-                item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
-            }
-        }
-        if (enrichedLinks.isEmpty()) return false
-        copyBatchMagnets(context, enrichedLinks)
-
-        val payload = enrichedLinks.joinToString("\n")
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, batchTitle)
-            putExtra(Intent.EXTRA_TEXT, payload)
-            if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
-        }
-        val launched = if (!targetPackage.isNullOrBlank()) {
-            launchIntentSafely(context, sendIntent) ||
-                runCatching {
-                    context.packageManager.getLaunchIntentForPackage(targetPackage)?.let {
-                        launchIntentSafely(context, it)
-                    } == true
-                }.getOrDefault(false)
-        } else {
-            val chooser = excludeSelfFromChooser(
-                context,
-                Intent.createChooser(sendIntent, "Send ${enrichedLinks.size} Links")
-            )
-            launchIntentSafely(context, chooser)
-        }
-        return launched
     }
 
     suspend fun fetchAndVerifyTorrent(
@@ -893,6 +1076,11 @@ object TorrentClientBridge {
         return File(getRelayCacheDir(context), "cached_$digest.torrent")
     }
 
+    /**
+     * Hedged Mirror Racing `.torrent` fetcher:
+     * Launches the fastest/active mirror first; if it stalls past 1500ms, races a fallback mirror
+     * in parallel and cancels the slower call immediately on the first valid bencoded payload.
+     */
     suspend fun fetchTorrentBytesVerified(
         context: Context,
         torrentUrl: String
@@ -910,32 +1098,91 @@ object TorrentClientBridge {
         }
 
         val candidates = buildMirrorCandidateUrls(context, torrentUrl)
+        if (candidates.isEmpty()) return@withContext null
         val activeMirror = getActiveMirror(context)
-        val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+        val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-        for (candidate in candidates) {
-            try {
+        fun fetchSingle(candidate: String): Pair<String, Pair<ByteArray, ParsedTorrentMetadata>>? {
+            return try {
                 val candidateHttp = candidate.toHttpUrlOrNull()
-                val candidateOrigin = candidateHttp?.let { "${it.scheme}://${it.host}" }
-                val candidateReferer = candidateOrigin?.let { "$it/" } ?: activeMirror
+                val candidateOrigin = candidateHttp?.let { "${it.scheme}://${it.host}" } ?: activeMirror
+                val candidateReferer = "${candidateOrigin.trimEnd('/')}/"
                 val request = Request.Builder()
                     .url(candidate)
                     .header("User-Agent", ua)
                     .header("Accept", "application/x-bittorrent, application/octet-stream, */*")
                     .header("Referer", candidateReferer)
                     .build()
-
-                okHttpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@use
-                    val bytes = response.body?.bytes() ?: return@use
+                val call = okHttpClient.newCall(request)
+                call.execute().use { response ->
+                    if (!response.isSuccessful) return null
+                    val bytes = response.body?.bytes() ?: return null
                     if (TorrentMetadataParser.isValidTorrentBytes(bytes)) {
                         val meta = TorrentMetadataParser.parse(bytes)
-                        fastestHealthyOrigin = candidateOrigin
-                        runCatching { FileOutputStream(cachedFile).use { it.write(bytes) } }
-                        return@withContext bytes to meta
-                    }
+                        candidateOrigin to (bytes to meta)
+                    } else null
                 }
-            } catch (_: Exception) {}
+            } catch (_: CancellationException) {
+                null
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        // Race top 2 mirrors with a 1500ms hedge delay, then sequential tail fallback
+        val firstWinner = coroutineScope {
+            val resultChannel = Channel<Pair<String, Pair<ByteArray, ParsedTorrentMetadata>>?>(Channel.UNLIMITED)
+            val job1 = async(Dispatchers.IO) {
+                val res = fetchSingle(candidates[0])
+                resultChannel.trySend(res)
+                res
+            }
+
+            val winner: Pair<String, Pair<ByteArray, ParsedTorrentMetadata>>? = if (candidates.size > 1) {
+                val hedged = select<Pair<String, Pair<ByteArray, ParsedTorrentMetadata>>?> {
+                    job1.onAwait { it }
+                    onTimeout(1500L) { null }
+                }
+                if (hedged != null) {
+                    hedged
+                } else {
+                    val job2 = async(Dispatchers.IO) {
+                        val res = fetchSingle(candidates[1])
+                        resultChannel.trySend(res)
+                        res
+                    }
+                    var found: Pair<String, Pair<ByteArray, ParsedTorrentMetadata>>? = null
+                    repeat(2) {
+                        if (found == null) {
+                            found = resultChannel.receive()
+                        }
+                    }
+                    if (found != null) {
+                        job1.cancel()
+                        job2.cancel()
+                    }
+                    found
+                }
+            } else {
+                job1.await()
+            }
+            winner
+        }
+
+        if (firstWinner != null) {
+            fastestHealthyOrigin = firstWinner.first
+            runCatching { FileOutputStream(cachedFile).use { it.write(firstWinner.second.first) } }
+            return@withContext firstWinner.second
+        }
+
+        // Fallback across any remaining mirrors
+        for (candidate in candidates.drop(2)) {
+            val res = fetchSingle(candidate)
+            if (res != null) {
+                fastestHealthyOrigin = res.first
+                runCatching { FileOutputStream(cachedFile).use { it.write(res.second.first) } }
+                return@withContext res.second
+            }
         }
         null
     }
@@ -988,26 +1235,36 @@ object TorrentClientBridge {
                 "${context.packageName}.fileprovider",
                 file
             )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
+            // Try ACTION_VIEW first, then ACTION_SEND fallback for clients that only register SEND
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(contentUri, "application/x-bittorrent")
                 clipData = ClipData.newUri(context.contentResolver, file.name, contentUri)
                 if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
                 flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
             }
-            grantReadPermissionForUris(context, intent, listOf(contentUri), targetPackage)
+            grantReadPermissionForUris(context, viewIntent, listOf(contentUri), targetPackage)
             if (!targetPackage.isNullOrBlank()) {
-                launchIntentSafely(context, intent)
+                if (launchIntentSafely(context, viewIntent)) return true
+                val sendFallback = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/x-bittorrent"
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    clipData = ClipData.newUri(context.contentResolver, file.name, contentUri)
+                    setPackage(targetPackage)
+                    flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                }
+                grantReadPermissionForUris(context, sendFallback, listOf(contentUri), targetPackage)
+                return launchIntentSafely(context, sendFallback)
             } else {
                 val chooser = excludeSelfFromChooser(
                     context,
-                    Intent.createChooser(intent, "Open .torrent in Client").apply {
+                    Intent.createChooser(viewIntent, "Open .torrent in Client").apply {
                         flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                     }
                 )
                 launchIntentSafely(context, chooser)
             }
         } catch (e: Exception) {
-            postToast(context, "Saved at ${file.name}. Open from your torrent client. (${e.message})")
+            postToast(context, "Saved at ${file.name}. (${e.message})")
             false
         }
     }
@@ -1031,19 +1288,13 @@ object TorrentClientBridge {
             val safeTitle = sanitizeFileName(batchTitle, "batch")
             val fileName = "${safeTitle}_links.txt"
 
-            val textBuilder = StringBuilder()
-            textBuilder.appendLine("# NyaaFlow Multi-Relay Links: $batchTitle")
-            textBuilder.appendLine("# Compatible with 1DM, IDM, ADM, FDM, JDownloader, Aria2 (`aria2c -i`)")
-            textBuilder.appendLine()
-            for ((epTitle, rawLink) in items) {
-                val enriched = if (rawLink.startsWith("magnet:?", ignoreCase = true)) {
-                    MagnetBuilder.enrichMagnet(rawLink, epTitle)
-                } else rawLink
-                textBuilder.appendLine("# $epTitle")
-                textBuilder.appendLine(enriched)
-                textBuilder.appendLine()
-            }
-            val fileContent = textBuilder.toString()
+            // Clean 1-URI-per-line format so 1DM / IDM / ADM / FDM / Aria2 (`-i`) parse reliably
+            val fileContent = items.mapNotNull { (epTitle, rawLink) ->
+                val clean = rawLink.trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                if (clean.startsWith("magnet:?", ignoreCase = true)) {
+                    MagnetBuilder.enrichMagnet(clean, epTitle)
+                } else clean
+            }.joinToString("\n")
 
             val dir = getStorageTargetDir(context, "Batch_Exports")
             val file = File(dir, fileName)
@@ -1075,38 +1326,15 @@ object TorrentClientBridge {
         targetPackage: String?,
         batchTitle: String
     ): Boolean {
-        if (items.isEmpty()) return false
-        val enrichedLinks = items.map { (title, rawLink) ->
-            val trimmed = rawLink.trim()
-            if (trimmed.startsWith("magnet:?", ignoreCase = true)) {
-                MagnetBuilder.enrichMagnet(trimmed, title)
+        val dispatchItems = items.map { (title, link) ->
+            val clean = link.trim()
+            if (clean.startsWith("magnet:?", ignoreCase = true)) {
+                RelayDispatchItem(title = title, magnetUrl = clean)
             } else {
-                resolveAgainstActiveMirror(context, trimmed)
+                RelayDispatchItem(title = title, torrentUrl = clean)
             }
-        }.filter { it.isNotBlank() }
-        if (enrichedLinks.isEmpty()) return false
-        copyBatchMagnets(context, enrichedLinks)
-
-        val payload = enrichedLinks.joinToString("\n")
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, batchTitle)
-            putExtra(Intent.EXTRA_TEXT, payload)
-            if (!targetPackage.isNullOrBlank()) setPackage(targetPackage)
         }
-        val launched = if (!targetPackage.isNullOrBlank()) {
-            launchIntentSafely(context, sendIntent)
-        } else {
-            val chooser = excludeSelfFromChooser(
-                context,
-                Intent.createChooser(sendIntent, "Send ${enrichedLinks.size} Links")
-            )
-            launchIntentSafely(context, chooser)
-        }
-        if (!launched) {
-            postToast(context, "Copied ${enrichedLinks.size} links — paste inside your client", Toast.LENGTH_LONG)
-        }
-        return launched
+        return dispatchBatchTextFileToClient(context, dispatchItems, targetPackage, batchTitle)
     }
 
     fun dispatchBatchToClient(
@@ -1119,65 +1347,25 @@ object TorrentClientBridge {
             postToast(context, "No items selected")
             return false
         }
-
-        val resolvedLinks = items.map { (title, link) ->
-            val clean = link.trim()
-            val finalUri = if (clean.startsWith("magnet:?", ignoreCase = true)) {
-                MagnetBuilder.enrichMagnet(clean, title)
-            } else {
-                resolveAgainstActiveMirror(context, clean)
-            }
-            title to finalUri
-        }
-
-        val rawUris = resolvedLinks.map { it.second }.filter { it.isNotBlank() }
-        copyBatchMagnets(context, rawUris)
-
-        val pkg = targetPackage ?: getInstalledTorrentClients(context).firstOrNull()?.packageName
-        if (pkg != null && (pkg.contains("idm") || pkg.contains("adm") || pkg.contains("fdm"))) {
-            try {
-                val multiIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    setPackage(pkg)
-                    putExtra(Intent.EXTRA_SUBJECT, batchTitle)
-                    putExtra(Intent.EXTRA_TEXT, rawUris.joinToString("\n"))
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                context.startActivity(multiIntent)
-                postToast(context, "Sent ${rawUris.size} links to downloader", Toast.LENGTH_LONG)
-                return true
-            } catch (_: Exception) {}
-        }
-
-        // Launch sequential dispatch on background coroutine cleanly
-        CoroutineScope(Dispatchers.IO).launch {
-            dispatchBatchSequential(context, resolvedLinks, targetPackage = pkg)
-        }
-        return true
+        return dispatchBatchTextToDownloader(context, items, targetPackage, batchTitle)
     }
 
+    @Deprecated("Background delay loops are blocked by Android 10-16 BAL; use Auto-Next on Return inside TorrentClientDispatchModal.")
     suspend fun dispatchBatchSequential(
         context: Context,
         items: List<Pair<String, String>>,
         targetPackage: String? = null,
-        delayMs: Long = 700L,
+        @Suppress("UNUSED_PARAMETER") delayMs: Long = 700L,
         onItemRelayed: (index: Int, total: Int, title: String, launched: Boolean) -> Unit = { _, _, _, _ -> }
     ): Int {
-        var success = 0
-        for ((index, pair) in items.withIndex()) {
-            val (title, uri) = pair
-            val ok = withContext(Dispatchers.Main) {
-                openMagnetInApp(context, uri, targetPackage, title)
-            }
-            if (ok) success++
-            withContext(Dispatchers.Main) {
-                onItemRelayed(index + 1, items.size, title, ok)
-            }
-            if (index < items.lastIndex) {
-                delay(delayMs)
-            }
+        val first = items.firstOrNull() ?: return 0
+        val ok = withContext(Dispatchers.Main) {
+            openMagnetInApp(context, first.second, targetPackage, first.first)
         }
-        return success
+        withContext(Dispatchers.Main) {
+            onItemRelayed(1, items.size, first.first, ok)
+        }
+        return if (ok) 1 else 0
     }
 
     fun openBatchInExternalTorrentClient(
@@ -1201,7 +1389,7 @@ object TorrentClientBridge {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType
                 putExtra(Intent.EXTRA_STREAM, contentUri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newUri(context.contentResolver, file.name, contentUri)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
             }
             grantReadPermissionForUris(context, intent, listOf(contentUri), null)
@@ -1237,9 +1425,12 @@ object TorrentClientBridge {
                 putExtra(Intent.EXTRA_TEXT, text)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            val chooser = Intent.createChooser(intent, "Share via…").apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
+            val chooser = excludeSelfFromChooser(
+                context,
+                Intent.createChooser(intent, "Share via…").apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+            )
             context.startActivity(chooser)
         } catch (e: Exception) {
             postToast(context, "Unable to share text")

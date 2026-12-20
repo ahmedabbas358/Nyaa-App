@@ -9,18 +9,24 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,11 +50,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -60,12 +71,16 @@ import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.AnimeArtworkMetadata
 import com.aniflow.core.ui.util.AnimeArtworkRepository
+import com.aniflow.core.ui.util.NyaaFlowImageLoader
 import java.util.Locale
 import kotlin.math.abs
 
 /**
- * High-craft anime poster loader backed by AniList + MyAnimeList (Jikan v4) + Nyaa description images.
- * Strictly renders inside :core:ui so feature modules need zero direct Coil dependencies.
+ * High-craft anime poster loader backed by batched AniList GraphQL + Jikan v4 + Nyaa description images.
+ * Features:
+ * - Shared disk/memory Coil ImageLoader (`NyaaFlowImageLoader`)
+ * - Adaptive portrait/landscape fitting (wide banners never get brutally cropped!)
+ * - Real Pinch-to-Zoom + Double-Tap lightbox (`ImageZoomLightboxDialog`)
  */
 @Composable
 fun AnimePosterImage(
@@ -79,21 +94,32 @@ fun AnimePosterImage(
 ) {
     val context = LocalContext.current
     val colors = AniFlowTheme.colors
+    val imageLoader = remember(context) { NyaaFlowImageLoader.get(context) }
     val brokerState by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
     val fetchEnabled = brokerState.fetchAnimeArtwork
 
+    val initialMeta = remember(rawTitle, descriptionHint, fetchEnabled) {
+        if (fetchEnabled) AnimeArtworkRepository.peekMemory(rawTitle, descriptionHint) else null
+    }
     var metadata by remember(rawTitle, descriptionHint, fetchEnabled) {
-        mutableStateOf<AnimeArtworkMetadata?>(null)
+        mutableStateOf(initialMeta)
     }
     var isFetching by remember(rawTitle, descriptionHint, fetchEnabled) {
-        mutableStateOf(fetchEnabled)
+        mutableStateOf(fetchEnabled && initialMeta == null)
     }
+    var isLandscapeAsset by remember(rawTitle, descriptionHint) { mutableStateOf(false) }
     var showZoomDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(rawTitle, descriptionHint, fetchEnabled) {
         if (!fetchEnabled) {
             metadata = null
             isFetching = false
+            return@LaunchedEffect
+        }
+        val current = metadata
+        if (current?.posterUrl != null) {
+            isFetching = false
+            onMetadataLoaded?.invoke(current)
             return@LaunchedEffect
         }
         isFetching = true
@@ -121,10 +147,10 @@ fun AnimePosterImage(
     val gradientColors = remember(rawTitle, colors.isDark) {
         val palette = if (colors.isDark) {
             listOf(
-                Color(0xFF1E2235) to Color(0xFF2D254B),
-                Color(0xFF16282E) to Color(0xFF1B3A32),
-                Color(0xFF2B1D32) to Color(0xFF3E2235),
-                Color(0xFF252A1A) to Color(0xFF1A252F)
+                Color(0xFF1A2033) to Color(0xFF282246),
+                Color(0xFF14242A) to Color(0xFF18332C),
+                Color(0xFF261A2E) to Color(0xFF381E30),
+                Color(0xFF212618) to Color(0xFF18222C)
             )
         } else {
             listOf(
@@ -170,7 +196,7 @@ fun AnimePosterImage(
                 Brush.linearGradient(
                     colors = listOf(
                         gradientColors.first(),
-                        colors.primary.copy(alpha = 0.18f),
+                        colors.primary.copy(alpha = 0.16f),
                         gradientColors.last()
                     ),
                     start = Offset(translate - 200f, 0f),
@@ -189,9 +215,9 @@ fun AnimePosterImage(
                 ) {
                     Text(
                         text = cleanMonogram,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Black,
-                        color = if (colors.isDark) colors.primary.copy(alpha = 0.85f) else colors.primary
+                        color = if (colors.isDark) colors.primary.copy(alpha = 0.88f) else colors.primary
                     )
                 }
             }
@@ -200,15 +226,25 @@ fun AnimePosterImage(
                 SubcomposeAsyncImage(
                     model = ImageRequest.Builder(context)
                         .data(posterUrl)
-                        .crossfade(220)
-                        .scale(Scale.FILL)
+                        .size(320, 480)
+                        .crossfade(160)
+                        .scale(if (isLandscapeAsset) Scale.FIT else Scale.FILL)
                         .build(),
+                    imageLoader = imageLoader,
                     contentDescription = metadata?.title?.ifBlank { rawTitle } ?: rawTitle,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
+                    contentScale = if (isLandscapeAsset) ContentScale.Fit else ContentScale.Crop,
+                    alignment = if (isLandscapeAsset) Alignment.Center else Alignment.TopCenter,
+                    onSuccess = { state ->
+                        val size = state.painter.intrinsicSize
+                        if (size.width > 0f && size.height > 0f) {
+                            isLandscapeAsset = size.width > size.height * 1.15f
+                        }
+                    },
                     loading = { fallbackContent() },
                     error = { fallbackContent() },
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(if (isLandscapeAsset) colors.surfaceElevated else Color.Transparent)
                 )
             } else {
                 fallbackContent()
@@ -221,22 +257,22 @@ fun AnimePosterImage(
                     border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.22f)),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(5.dp)
+                        .padding(4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Star,
                             contentDescription = null,
                             tint = Color(0xFFFBBF24),
-                            modifier = Modifier.size(10.dp)
+                            modifier = Modifier.size(9.dp)
                         )
                         Spacer(Modifier.width(2.dp))
                         Text(
                             text = String.format(Locale.US, "%.1f", score),
-                            fontSize = 9.sp,
+                            fontSize = 8.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
@@ -247,77 +283,199 @@ fun AnimePosterImage(
     }
 
     if (showZoomDialog && !posterUrl.isNullOrBlank()) {
-        Dialog(
-            onDismissRequest = { showZoomDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+        val subtitle = listOfNotNull(
+            score?.let { "★ %.1f".format(Locale.US, it) },
+            metadata?.episodes?.let { "$it episodes" },
+            metadata?.year?.toString(),
+            metadata?.status
+        ).joinToString(" • ").ifBlank { null }
+
+        ImageZoomLightboxDialog(
+            imageUrl = posterUrl,
+            title = metadata?.title?.ifBlank { rawTitle } ?: rawTitle,
+            subtitle = subtitle,
+            onDismiss = { showZoomDialog = false }
+        )
+    }
+}
+
+/**
+ * Horizontal preview gallery for embedded Nyaa release screenshots with adaptive fit & zoom.
+ */
+@Composable
+fun ScreenshotGalleryRow(
+    imageUrls: List<String>,
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    if (imageUrls.isEmpty()) return
+    val context = LocalContext.current
+    val colors = AniFlowTheme.colors
+    val imageLoader = remember(context) { NyaaFlowImageLoader.get(context) }
+    var activeZoomUrl by remember { mutableStateOf<String?>(null) }
+
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        items(imageUrls.take(12), key = { it }) { url ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceVariant,
+                border = BorderStroke(1.dp, colors.border),
+                modifier = Modifier
+                    .width(220.dp)
+                    .height(132.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { activeZoomUrl = url }
+            ) {
+                SubcomposeAsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(url)
+                        .crossfade(180)
+                        .build(),
+                    imageLoader = imageLoader,
+                    contentDescription = title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.surfaceElevated)
+                )
+            }
+        }
+    }
+
+    activeZoomUrl?.let { url ->
+        ImageZoomLightboxDialog(
+            imageUrl = url,
+            title = title,
+            subtitle = "Pinch or double-tap to zoom",
+            onDismiss = { activeZoomUrl = null }
+        )
+    }
+}
+
+/**
+ * Fullscreen interactive image lightbox with pinch-to-zoom (1x–4x), pan clamping, and double-tap reset.
+ */
+@Composable
+fun ImageZoomLightboxDialog(
+    imageUrl: String,
+    title: String,
+    subtitle: String? = null,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val colors = AniFlowTheme.colors
+    val imageLoader = remember(context) { NyaaFlowImageLoader.get(context) }
+
+    var scale by remember(imageUrl) { mutableFloatStateOf(1f) }
+    var offsetX by remember(imageUrl) { mutableFloatStateOf(0f) }
+    var offsetY by remember(imageUrl) { mutableFloatStateOf(0f) }
+    var containerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.94f))
+                .onSizeChanged { containerSize = it }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { if (scale <= 1.05f) onDismiss() },
+                        onDoubleTap = {
+                            if (scale > 1.2f) {
+                                scale = 1f
+                                offsetX = 0f
+                                offsetY = 0f
+                            } else {
+                                scale = 2.4f
+                            }
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextScale = (scale * zoom).coerceIn(1f, 4f)
+                        scale = nextScale
+                        if (nextScale > 1f) {
+                            val maxX = (containerSize.width * (nextScale - 1f)) / 2f
+                            val maxY = (containerSize.height * (nextScale - 1f)) / 2f
+                            offsetX = (offsetX + pan.x).coerceIn(-maxX, maxX)
+                            offsetY = (offsetY + pan.y).coerceIn(-maxY, maxY)
+                        } else {
+                            offsetX = 0f
+                            offsetY = 0f
+                        }
+                    }
+                }
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(imageUrl)
+                    .crossfade(true)
+                    .build(),
+                imageLoader = imageLoader,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.88f))
-                    .clickable { showZoomDialog = false }
-                    .padding(24.dp)
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        translationX = offsetX,
+                        translationY = offsetY
+                    )
+            )
+
+            // Top close button
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(14.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.65f))
             ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = false) {}
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+            }
+
+            // Bottom metadata caption
+            Surface(
+                color = Color(0xCC0D0E14),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Column {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(2f / 3f)
-                        ) {
-                            SubcomposeAsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(posterUrl)
-                                    .crossfade(true)
-                                    .build(),
-                                contentDescription = metadata?.title ?: rawTitle,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black)
-                            )
-                            IconButton(
-                                onClick = { showZoomDialog = false },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(10.dp)
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.65f))
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
-                            }
-                        }
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                text = metadata?.title?.ifBlank { rawTitle } ?: rawTitle,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = colors.textPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val facts = listOfNotNull(
-                                score?.let { "★ %.1f".format(Locale.US, it) },
-                                metadata?.episodes?.let { "$it episodes" },
-                                metadata?.year?.toString(),
-                                metadata?.status
-                            ).joinToString(" • ")
-                            if (facts.isNotBlank()) {
-                                Text(text = facts, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
-                            }
-                        }
+                    Text(
+                        text = title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.primary
+                        )
                     }
                 }
             }
@@ -336,6 +494,7 @@ fun DeveloperAvatarImage(
 ) {
     val context = LocalContext.current
     val colors = AniFlowTheme.colors
+    val imageLoader = remember(context) { NyaaFlowImageLoader.get(context) }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -357,6 +516,7 @@ fun DeveloperAvatarImage(
                 .data(avatarUrl)
                 .crossfade(true)
                 .build(),
+            imageLoader = imageLoader,
             contentDescription = initials,
             contentScale = ContentScale.Crop,
             loading = { fallback() },

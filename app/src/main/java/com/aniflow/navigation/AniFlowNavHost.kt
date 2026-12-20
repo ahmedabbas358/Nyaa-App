@@ -1,5 +1,8 @@
 package com.aniflow.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -8,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -17,6 +21,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aniflow.IncomingAppIntent
 import com.aniflow.core.ui.components.NyaaWebPortalScreen
+import com.aniflow.core.ui.theme.AniFlowTheme
+import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.feature.collections.CollectionsScreen
 import com.aniflow.feature.downloads.DownloadDetailScreen
 import com.aniflow.feature.downloads.DownloadPlanScreen
@@ -126,7 +132,11 @@ fun AniFlowApp(
         NavHost(
             navController = navController,
             startDestination = ScreenRoute.Home.route,
-            modifier = contentModifier
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None },
+            modifier = contentModifier.background(AniFlowTheme.colors.background)
         ) {
             // Top Level Destinations
             composable(ScreenRoute.Home.route) {
@@ -212,6 +222,9 @@ fun AniFlowApp(
                     },
                     onNavigateToImport = {
                         navController.navigate(ScreenRoute.ImportLink.route)
+                    },
+                    onOpenPortal = {
+                        navController.navigate(ScreenRoute.NyaaPortal.createRoute(null))
                     }
                 )
             }
@@ -272,10 +285,11 @@ fun AniFlowApp(
 
             composable(ScreenRoute.BatchDetails.route) { backStackEntry ->
                 val releaseId = backStackEntry.arguments?.getString("releaseId") ?: ""
+                val context = LocalContext.current
                 val cleanNumericId = releaseId.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val safeTorrentUrl = cleanNumericId
                     .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                    ?.let { TorrentClientBridge.buildTorrentUrlForId(context, it) }
                 val releaseViewModel = remember(releaseId) { releaseDetailViewModelFactory(releaseId) }
                 val state by releaseViewModel.uiState.collectAsState()
                 val rel = state.release
@@ -388,6 +402,15 @@ fun AniFlowApp(
                     onItemClick = { animeId ->
                         navController.navigate(ScreenRoute.AnimeDetails.createRoute(animeId))
                     },
+                    onOpenRelease = { releaseId ->
+                        navController.navigate(ScreenRoute.ReleaseDetails.createRoute(releaseId))
+                    },
+                    onSearchUploader = { uploader ->
+                        searchViewModel.searchByUploader(uploader)
+                        navController.navigate(ScreenRoute.Search.route) {
+                            launchSingleTop = true
+                        }
+                    },
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -483,7 +506,13 @@ fun AniFlowApp(
             composable(ScreenRoute.SavedSearches.route) {
                 com.aniflow.feature.savedsearch.ui.SavedSearchScreen(
                     onBack = { navController.popBackStack() },
-                    onAutomate = { _ -> navController.navigate(ScreenRoute.Automation.route) }
+                    onAutomate = { _ -> navController.navigate(ScreenRoute.Automation.route) },
+                    onRunQuery = { query, categoryCode, filterMode ->
+                        searchViewModel.runSavedQuery(query, categoryCode, filterMode)
+                        navController.navigate(ScreenRoute.Search.route) {
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
 

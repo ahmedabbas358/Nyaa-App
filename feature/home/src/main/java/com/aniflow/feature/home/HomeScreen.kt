@@ -96,7 +96,9 @@ import com.aniflow.core.common.result.AniFlowResult
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.AniErrorState
+import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.components.AniSectionHeader
+import com.aniflow.core.ui.components.AniSkeletonList
 import com.aniflow.core.ui.components.AnimePosterImage
 import com.aniflow.core.ui.components.BentoHeroCard
 import com.aniflow.core.ui.components.BentoPastelCard
@@ -110,9 +112,11 @@ import com.aniflow.core.ui.model.ReleaseUiModel
 import com.aniflow.core.ui.model.toUiModel
 import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.settings.FeedDisplayMode
+import com.aniflow.core.ui.util.AnimeArtworkRepository
 import com.aniflow.core.ui.util.GitHubReleaseInfo
 import com.aniflow.core.ui.util.GitHubUpdateChecker
 import com.aniflow.core.ui.util.UpdateCheckResult
+import androidx.compose.material3.HorizontalDivider
 import com.aniflow.core.ui.theme.AcidLime
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppElevation
@@ -457,7 +461,7 @@ class HomeViewModel(
                 val cleanNumericId = release.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val safeFallback = cleanNumericId
                     .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-                    ?.let { "https://nyaa.si/download/$it.torrent" }
+                    ?.let { "/download/$it.torrent" }
                 val effectiveUri = release.magnetUri?.takeIf { it.isNotBlank() }
                     ?: release.torrentUrl?.takeIf { it.isNotBlank() }
                     ?: safeFallback
@@ -488,7 +492,7 @@ class HomeViewModel(
             .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
         val safeFallback = cleanNumericId
             .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-            ?.let { "https://nyaa.si/download/$it.torrent" }
+            ?.let { "/download/$it.torrent" }
         val effectiveUri = release.magnetUrl?.takeIf { it.isNotBlank() }
             ?: release.torrentUrl?.takeIf { it.isNotBlank() }
             ?: safeFallback
@@ -520,7 +524,7 @@ class HomeViewModel(
             .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
         val torrentUrl = torrentSource?.torrentUrl?.rawValue
             ?: cleanNumericId.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-                ?.let { "https://nyaa.si/download/$it.torrent" }
+                ?.let { "/download/$it.torrent" }
         val sizeBytes = availability.size?.bytes ?: 0L
         val sizeStr = if (sizeBytes > 0) UiFormatters.formatBytes(sizeBytes) else "—"
         return SearchResultItem.ReleaseResult(
@@ -604,60 +608,64 @@ fun HomeScreen(
         runCatching { java.net.URI(brokerSettings.nyaaMirrorUrl).host }.getOrNull() ?: "nyaa.si"
     }
 
+    val livePool = if (state.liveReleases.isNotEmpty()) state.liveReleases else state.recentReleases
+    LaunchedEffect(livePool) {
+        if (livePool.isNotEmpty() && brokerSettings.fetchAnimeArtwork) {
+            AnimeArtworkRepository.prefetchTitles(
+                context = context,
+                rawTitles = livePool.take(24).map { it.animeTitle.ifBlank { it.title } }
+            )
+        }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = AppTypography.LargeTitle,
-                            color = colors.textPrimary
-                        )
-                        Box {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { mirrorMenuExpanded = true }
-                                    .padding(vertical = 1.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Public,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(12.dp)
+            AniScreenHeader(
+                title = stringResource(R.string.app_name),
+                subtitleContent = {
+                    Box {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { mirrorMenuExpanded = true }
+                                .padding(vertical = 1.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Public,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "$activeMirrorHost • Multi-Download Broker",
+                                style = AppTypography.Caption.copy(fontSize = 11.sp),
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Switch Nyaa Mirror",
+                                tint = colors.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = mirrorMenuExpanded,
+                            onDismissRequest = { mirrorMenuExpanded = false }
+                        ) {
+                            listOf("https://nyaa.si/", "https://nyaa.land/", "https://nyaa.net/", "https://nyaa.iss.one/").forEach { mirror ->
+                                DropdownMenuItem(
+                                    text = { Text(mirror.removePrefix("https://").trimEnd('/')) },
+                                    onClick = {
+                                        mirrorMenuExpanded = false
+                                        brokerPrefs.setNyaaMirror(mirror)
+                                        viewModel.onTriggerImmediateSync()
+                                    }
                                 )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = "$activeMirrorHost • Multi-Download Broker",
-                                    style = AppTypography.Caption,
-                                    color = colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Switch Nyaa Mirror",
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = mirrorMenuExpanded,
-                                onDismissRequest = { mirrorMenuExpanded = false }
-                            ) {
-                                listOf("https://nyaa.si/", "https://nyaa.land/", "https://nyaa.net/", "https://nyaa.iss.one/").forEach { mirror ->
-                                    DropdownMenuItem(
-                                        text = { Text(mirror.removePrefix("https://").trimEnd('/')) },
-                                        onClick = {
-                                            mirrorMenuExpanded = false
-                                            brokerPrefs.setNyaaMirror(mirror)
-                                            viewModel.onTriggerImmediateSync()
-                                        }
-                                    )
-                                }
                             }
                         }
                     }
@@ -681,7 +689,8 @@ fun HomeScreen(
                         Icon(
                             imageVector = viewIcon,
                             contentDescription = "Cycle Display Layout (${brokerSettings.feedDisplayMode.label})",
-                            tint = colors.textPrimary
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
 
@@ -694,7 +703,8 @@ fun HomeScreen(
                         Icon(
                             imageVector = if (colors.isDark) Icons.Default.LightMode else Icons.Default.DarkMode,
                             contentDescription = if (colors.isDark) "Switch to Daylight Mode" else "Switch to Obsidian Dark Mode",
-                            tint = colors.primary
+                            tint = colors.primary,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
 
@@ -702,21 +712,19 @@ fun HomeScreen(
                         if (state.isSyncing) {
                             CircularProgressIndicator(
                                 color = colors.primary,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Default.Sync,
                                 contentDescription = "Sync Nyaa",
-                                tint = colors.primary
+                                tint = colors.primary,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.background
-                )
+                }
             )
         },
         containerColor = colors.background,
@@ -726,15 +734,11 @@ fun HomeScreen(
             when {
                 state.isLoading && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
                     Box(
-                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(paddingValues)
                     ) {
-                        CircularProgressIndicator(
-                            color = colors.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
+                        AniSkeletonList(count = 6)
                     }
                 }
                 state.error != null && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
@@ -794,71 +798,70 @@ fun HomeScreen(
                 val pool = if (state.liveReleases.isNotEmpty()) state.liveReleases else state.recentReleases
                 val chosen = pool.filter { it.id in selectedReleaseIds }
                 Surface(
-                    color = colors.heroSurface,
-                    shape = RoundedCornerShape(22.dp),
-                    shadowElevation = 12.dp,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                    color = colors.surfaceElevated,
+                    shadowElevation = 6.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, bottom = bottomDockPadding + 10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            IconButton(
-                                onClick = { selectedReleaseIds.clear() },
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.heroOnSurface.copy(alpha = 0.12f))
-                            ) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.heroOnSurface, modifier = Modifier.size(15.dp))
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "${selectedReleaseIds.size} selected",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = colors.heroOnSurface
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(
-                                color = colors.surfaceElevated,
-                                shape = RoundedCornerShape(14.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .clickable {
-                                        chosen.forEach { viewModel.onDownloadRelease(it) }
-                                        selectedReleaseIds.clear()
-                                    }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = colors.primary.copy(alpha = 0.45f), thickness = 1.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                IconButton(
+                                    onClick = { selectedReleaseIds.clear() },
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceVariant)
                                 ) {
-                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textPrimary, modifier = Modifier.size(15.dp))
                                 }
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "${selectedReleaseIds.size} selected",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.textPrimary
+                                )
                             }
-                            Button(
-                                onClick = { if (chosen.isNotEmpty()) batchModalReleases = chosen },
-                                colors = ButtonDefaults.buttonColors(containerColor = colors.heroOnSurface, contentColor = colors.heroSurface),
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text("Relay", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    color = colors.primarySubtle,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .clickable {
+                                            chosen.forEach { viewModel.onDownloadRelease(it) }
+                                            selectedReleaseIds.clear()
+                                        }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Stage", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                    }
+                                }
+                                Button(
+                                    onClick = { if (chosen.isNotEmpty()) batchModalReleases = chosen },
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp),
+                                    modifier = Modifier.height(36.dp)
+                                ) {
+                                    Icon(Icons.Default.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Spacer(Modifier.width(5.dp))
+                                    Text("Relay", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -962,6 +965,12 @@ private fun HomeDashboardContent(
     val multiSeriesGroups = remember(state.groupedAnime) {
         state.groupedAnime.filter { it.releases.size >= 2 }
     }
+    val spotlightItems = remember(releasesToDisplay) {
+        releasesToDisplay
+            .sortedByDescending { it.seeders }
+            .distinctBy { it.animeTitle.ifBlank { it.title }.lowercase() }
+            .take(12)
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(
@@ -985,86 +994,165 @@ private fun HomeDashboardContent(
             }
         }
 
-        // 1. Theme-Adaptive Bento Hero Card
-        item(key = "home_bento_hero") {
+        // 1. Compact Live Status & Quick Actions Strip (reclaims ~230dp -> releases appear above the fold!)
+        item(key = "home_compact_status_strip") {
             val minutes = state.syncCountdownSeconds / 60
             val seconds = state.syncCountdownSeconds % 60
             val formattedTime = String.format("%02d:%02d", minutes, seconds)
 
-            Box(modifier = Modifier.padding(horizontal = AppSpacing.md)) {
-                BentoHeroCard(
-                    eyebrow = if (state.isSyncing) "SYNCING $mirrorHost" else "LIVE ON $mirrorHost",
-                    title = "Dispatch Nyaa batches & magnets cleanly",
-                    subtitle = "${releasesToDisplay.size} live releases • Auto-refresh in $formattedTime",
-                    badgeText = if (state.isSyncing) "SYNC" else formattedTime,
-                    actionText = if (stagedCount > 0) "Open Relay Hub ($stagedCount)" else "Browse Live Nyaa",
-                    onActionClick = { if (stagedCount > 0) onNavigateToDownloads() else onOpenPortal() },
-                    extraContent = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = colors.heroPillSurface,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.clickable(enabled = !state.isSyncing, onClick = onTriggerSync)
-                            ) {
-                                val syncInk = if (colors.isDark) Color.White else colors.heroOnSurface
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, tint = syncInk, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Sync Now", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = syncInk)
-                                }
-                            }
-                            Surface(
-                                color = colors.heroOnSurface.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.clickable(onClick = onNavigateToImport)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.heroOnSurface, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Batch Paste", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.heroOnSurface)
-                                }
-                            }
-                        }
-                    }
-                )
-            }
-        }
-
-        // 2. Two-Column Pastel Bento Quick Cards
-        item(key = "home_pastel_bento_row") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Surface(
+                color = colors.heroSurface,
+                shape = RoundedCornerShape(20.dp),
+                border = if (colors.isDark) null else androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.22f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AppSpacing.md)
             ) {
-                BentoPastelCard(
-                    title = "Relay Queue",
-                    subtitle = if (stagedCount > 0) "Ready for 1DM / Flud" else "Stage links cleanly",
-                    metricBadge = "$stagedCount STAGED",
-                    containerColor = if (colors.isDark) SoftOrchid else colors.tertiary,
-                    icon = Icons.Default.Launch,
-                    onClick = onNavigateToDownloads,
-                    modifier = Modifier.weight(1f)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (state.isSyncing) "Syncing $mirrorHost…" else "${releasesToDisplay.size} live releases on $mirrorHost",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.heroOnSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Auto-refresh in $formattedTime • $stagedCount staged in Relay",
+                                fontSize = 11.sp,
+                                color = colors.heroOnSurface.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            color = colors.heroPillSurface,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.clickable(enabled = !state.isSyncing, onClick = onTriggerSync)
+                        ) {
+                            val syncInk = if (colors.isDark) Color.White else colors.heroOnSurface
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Sync Now", tint = syncInk, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(formattedTime, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = syncInk)
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            color = colors.heroOnSurface,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onOpenPortal)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 8.dp)
+                            ) {
+                                Icon(Icons.Default.Public, contentDescription = null, tint = colors.heroSurface, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Live Portal", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.heroSurface, maxLines = 1)
+                            }
+                        }
+                        Surface(
+                            color = colors.heroOnSurface.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onNavigateToImport)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 8.dp)
+                            ) {
+                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.heroOnSurface, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Batch Paste", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.heroOnSurface, maxLines = 1)
+                            }
+                        }
+                        Surface(
+                            color = colors.heroOnSurface.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onNavigateToDownloads)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 8.dp)
+                            ) {
+                                Icon(Icons.Default.Launch, contentDescription = null, tint = colors.heroOnSurface, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (stagedCount > 0) "Relay ($stagedCount)" else "Relay Hub",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.heroOnSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Trending Spotlight 2:3 Poster Carousel (Anime Cloud / Slayer style!)
+        if (spotlightItems.isNotEmpty()) {
+            item(key = "home_trending_spotlight_header") {
+                AniSectionHeader(
+                    title = "Trending Spotlight",
+                    subtitle = "Top-seeded anime right now",
+                    actionText = stringResource(R.string.home_see_all),
+                    onActionClick = onNavigateToSearch,
+                    modifier = Modifier.padding(horizontal = AppSpacing.md)
                 )
-                BentoPastelCard(
-                    title = "Live Nyaa Web",
-                    subtitle = "Mobile cards + multi-select",
-                    metricBadge = "LIVE",
-                    containerColor = if (colors.isDark) SoftLavender else colors.softLavender,
-                    icon = Icons.Default.Public,
-                    onClick = onOpenPortal,
-                    modifier = Modifier.weight(1f)
-                )
+            }
+            item(key = "home_trending_spotlight_carousel") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = AppSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(
+                        items = spotlightItems,
+                        key = { "spot_${it.id}" }
+                    ) { release ->
+                        val matchingGroup = multiSeriesGroups.firstOrNull { grp ->
+                            grp.releases.any { r -> r.id == release.id }
+                        }
+                        HomeSpotlightPosterCard(
+                            release = release,
+                            onClick = {
+                                if (matchingGroup != null) {
+                                    onOpenBatchSelection(matchingGroup)
+                                } else {
+                                    onReleaseClick(release.id)
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -1224,6 +1312,84 @@ private fun HomeDashboardContent(
 }
 
 @Composable
+private fun HomeSpotlightPosterCard(
+    release: ReleaseUiModel,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = AniFlowTheme.colors
+    Column(
+        modifier = modifier
+            .width(124.dp)
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(16.dp))
+        ) {
+            AnimePosterImage(
+                rawTitle = release.animeTitle.ifBlank { release.title },
+                cornerRadius = 16.dp,
+                showScoreBadge = true,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f))
+                        )
+                    )
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 7.dp, vertical = 6.dp)
+            ) {
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = if (release.isBatch) "BATCH" else release.resolution.ifBlank { "HD" },
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.onPrimary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+                Text(
+                    text = "▲${release.seeders}",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF6EE7B7),
+                    maxLines = 1
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = release.animeTitle.ifBlank { release.title },
+            fontSize = 11.5.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
 private fun HomeBrokerReleaseCard(
     release: ReleaseUiModel,
     isSelected: Boolean,
@@ -1253,6 +1419,7 @@ private fun HomeBrokerReleaseCard(
                 AnimePosterImage(
                     rawTitle = release.animeTitle.ifBlank { release.title },
                     cornerRadius = 14.dp,
+                    allowTapToZoom = true,
                     modifier = Modifier
                         .width(70.dp)
                         .aspectRatio(2f / 3f)

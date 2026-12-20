@@ -4,7 +4,7 @@
     <!-- Navigation -->
     <string name="nav_home">الرئيسية</string>
     <string name="nav_search">البحث</string>
-    <string name="nav_portal">بوابة Nyaa</string>
+    <string name="nav_portal">البوابة</string>
     <string name="nav_downloads">الوسيط</string>
     <string name="nav_library">المكتبة</string>
     <string name="nav_more">المزيد</string>

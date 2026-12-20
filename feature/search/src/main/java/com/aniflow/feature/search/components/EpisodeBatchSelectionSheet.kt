@@ -500,7 +500,7 @@ fun EpisodeBatchSelectionSheet(
                                 val items = selectedReleases.mapNotNull {
                                     val cleanId = it.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                                     val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
-                                        ?.let { id -> "https://nyaa.si/download/$id.torrent" }
+                                        ?.let { id -> TorrentClientBridge.buildTorrentUrlForId(context, id) }
                                     val url = it.torrentUrl?.takeIf { u -> u.isNotBlank() } ?: fallbackUrl ?: return@mapNotNull null
                                     it.title to url
                                 }
@@ -529,7 +529,7 @@ fun EpisodeBatchSelectionSheet(
                                 val magnetItems = selectedReleases.mapNotNull { rel ->
                                     val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                                     val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
-                                        ?.let { id -> "https://nyaa.si/download/$id.torrent" }
+                                        ?.let { id -> TorrentClientBridge.buildTorrentUrlForId(context, id) }
                                     val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
                                         ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
                                         ?: fallbackUrl
@@ -618,7 +618,7 @@ fun EpisodeBatchSelectionSheet(
             val items = selectedReleases.mapNotNull { rel ->
                 val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
-                    ?.let { id -> "https://nyaa.si/download/$id.torrent" }
+                    ?.let { id -> TorrentClientBridge.buildTorrentUrlForId(context, id) }
                 val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
                     ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
                     ?: fallbackUrl
@@ -628,7 +628,7 @@ fun EpisodeBatchSelectionSheet(
             val torrentFallbacks = selectedReleases.mapNotNull { rel ->
                 val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                 val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
-                    ?.let { id -> "https://nyaa.si/download/$id.torrent" }
+                    ?.let { id -> TorrentClientBridge.buildTorrentUrlForId(context, id) }
                 val tUrl = rel.torrentUrl?.takeIf { it.isNotBlank() } ?: fallbackUrl ?: return@mapNotNull null
                 rel.title to tUrl
             }

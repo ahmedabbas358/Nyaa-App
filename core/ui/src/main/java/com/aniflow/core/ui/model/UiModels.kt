@@ -196,7 +196,7 @@ fun com.aniflow.domain.model.aggregate.release.Release.toUiModel(): ReleaseUiMod
         .trim()
     val safeTorrentFallback = rawProviderId
         .takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-        ?.let { "https://nyaa.si/download/$it.torrent" }
+        ?.let { "/download/$it.torrent" }
 
     return ReleaseUiModel(
         id = id.value,
@@ -224,7 +224,7 @@ fun com.aniflow.domain.model.aggregate.release.Release.toUiModel(): ReleaseUiMod
         providerReleaseId = rawProviderId.ifBlank { null },
         detailsUrl = identity.canonicalSourceUrl
             ?: rawProviderId.takeIf { it.isNotEmpty() && it.all { ch -> ch.isDigit() } }
-                ?.let { "https://nyaa.si/view/$it" },
+                ?.let { "/view/$it" },
         infoHash = infoHashHex,
         isRemake = isRemake,
         isBatch = isBatch,

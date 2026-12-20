@@ -69,24 +69,52 @@ object AnimeTitleCleaner {
         return anilistUrlRegex.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()
     }
 
-    fun extractFirstImageUrl(text: String?): String? {
-        if (text.isNullOrBlank()) return null
+    private val seasonNumberExtractRegex = Regex("""(?i)\b(?:S(\d{1,2})(?:E\d{1,4})?|Season\s+(\d{1,2})|(\d{1,2})(?:st|nd|rd|th)\s+Season)\b""")
+
+    fun extractSeasonAwareQuery(rawTitle: String): String {
+        val base = extractCleanAnimeQuery(rawTitle)
+        if (base.isBlank()) return ""
+        val match = seasonNumberExtractRegex.find(rawTitle) ?: return base
+        val seasonNum = (match.groupValues[1].ifBlank {
+            match.groupValues[2].ifBlank { match.groupValues[3] }
+        }).toIntOrNull()
+        return if (seasonNum != null && seasonNum >= 2) {
+            "$base Season $seasonNum"
+        } else {
+            base
+        }
+    }
+
+    fun extractAllImageUrls(text: String?): List<String> {
+        if (text.isNullOrBlank()) return emptyList()
+        val seen = linkedSetOf<String>()
         val candidates = sequenceOf(
             markdownImageRegex.findAll(text).map { it.groupValues[1] },
             htmlImageRegex.findAll(text).map { it.groupValues[1] },
             directImageUrlRegex.findAll(text).map { it.value }
         ).flatten()
 
-        return candidates
-            .map { it.trim() }
-            .firstOrNull { url ->
-                val lower = url.lowercase()
+        for (raw in candidates) {
+            val url = raw.trim()
+            val lower = url.lowercase()
+            if (
                 (lower.startsWith("https://") || lower.startsWith("http://")) &&
-                    !lower.contains("shields.io") &&
-                    !lower.contains("favicon") &&
-                    !lower.contains("/avatar") &&
-                    !lower.endsWith(".svg")
+                !lower.contains("shields.io") &&
+                !lower.contains("favicon") &&
+                !lower.contains("/avatar") &&
+                !lower.endsWith(".svg") &&
+                !lower.contains("badge")
+            ) {
+                val upgraded = if (url.startsWith("http://", ignoreCase = true)) {
+                    "https://${url.removePrefix("http://").removePrefix("HTTP://")}"
+                } else url
+                seen.add(upgraded)
             }
-            ?.let { if (it.startsWith("http://")) "https://${it.removePrefix("http://")}" else it }
+        }
+        return seen.toList()
+    }
+
+    fun extractFirstImageUrl(text: String?): String? {
+        return extractAllImageUrls(text).firstOrNull()
     }
 }

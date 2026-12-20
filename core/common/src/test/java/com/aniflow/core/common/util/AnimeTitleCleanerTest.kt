@@ -50,4 +50,34 @@ class AnimeTitleCleanerTest {
             AnimeTitleCleaner.extractFirstImageUrl(desc)
         )
     }
+
+    @Test
+    fun `extractSeasonAwareQuery preserves season 2 and above while leaving season 1 clean`() {
+        assertEquals(
+            "Solo Leveling Season 2",
+            AnimeTitleCleaner.extractSeasonAwareQuery("[SubsPlease] Solo Leveling S02E05 (1080p).mkv")
+        )
+        assertEquals(
+            "Jujutsu Kaisen Season 2",
+            AnimeTitleCleaner.extractSeasonAwareQuery("[Judas] Jujutsu Kaisen 2nd Season [1080p][HEVC]")
+        )
+        assertEquals(
+            "Dandadan",
+            AnimeTitleCleaner.extractSeasonAwareQuery("[Erai-raws] Dandadan S01E05 1080p WEB-DL")
+        )
+    }
+
+    @Test
+    fun `extractAllImageUrls returns ordered deduplicated screenshots ignoring badges`() {
+        val desc = """
+            ![badge](https://img.shields.io/badge/test-blue)
+            <img src="https://example.com/screen1.png" />
+            http://example.com/screen2.jpg
+            ![dup](https://example.com/screen1.png)
+        """.trimIndent()
+        assertEquals(
+            listOf("https://example.com/screen1.png", "https://example.com/screen2.jpg"),
+            AnimeTitleCleaner.extractAllImageUrls(desc)
+        )
+    }
 }

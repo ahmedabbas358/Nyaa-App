@@ -1,35 +1,31 @@
 package com.aniflow.navigation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Launch
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -46,7 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -74,8 +69,12 @@ enum class WindowWidthSize {
 }
 
 /**
- * NyaaFlow AppShell featuring a symmetric Frosted Floating Capsule Navigation Dock
- * with theme-reactive active highlight pills and clean staged-queue feedback.
+ * NyaaFlow AppShell v3.0:
+ * Uses a real docked bottom navigation bar inside Scaffold.bottomBar so:
+ * - Zero content or WebView footers/pagination ever hide behind the bottom bar.
+ * - Multi-select action bars dock seamlessly at the bottom of each screen with zero collision.
+ * - Compact Arabic & English labels fit cleanly without clipping.
+ * - Live staged count badge lives cleanly on the Relay tab icon.
  */
 @Composable
 fun AppShell(
@@ -85,7 +84,7 @@ fun AppShell(
     forceHideBottomDock: Boolean = false,
     onQuickImportClick: () -> Unit = {},
     stagedCount: Int = 0,
-    activeDownloadTitle: String? = null,
+    @Suppress("UNUSED_PARAMETER") activeDownloadTitle: String? = null,
     @Suppress("UNUSED_PARAMETER") activeDownloadSpeed: String? = null,
     @Suppress("UNUSED_PARAMETER") activeDownloadProgress: Float = 0f,
     @Suppress("UNUSED_PARAMETER") isDownloadActive: Boolean = false,
@@ -102,17 +101,12 @@ fun AppShell(
     val snackbarHostState = remember { SnackbarHostState() }
     val colors = AniFlowTheme.colors
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val isTopLevelRoute = mainBottomNavDestinations.any { dest ->
         currentRoute == dest.route.route ||
             (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
     }
     val dockVisible = isTopLevelRoute && !isImeVisible && !forceHideBottomDock
-    val showStagedPill = stagedCount > 0 &&
-        currentRoute != ScreenRoute.Downloads.route &&
-        currentRoute?.startsWith("nyaa_portal") != true
-    val dockClearance = if (!dockVisible) 0.dp else navBarBottom + (if (showStagedPill) 128.dp else 78.dp)
 
     val keyModifier = Modifier.onKeyEvent { keyEvent ->
         if (keyEvent.isCtrlPressed && keyEvent.key == Key.K) {
@@ -145,68 +139,30 @@ fun AppShell(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = colors.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (dockVisible) {
+                    PrecisionDockedBottomBar(
+                        destinations = mainBottomNavDestinations,
+                        currentRoute = currentRoute,
+                        stagedCount = stagedCount,
+                        onSelect = navigateTopLevel
+                    )
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .then(keyModifier)
-        ) { _ ->
+        ) { innerPadding ->
+            // innerPadding reserves the exact docked bar + navBar inset height.
+            // Content therefore fills cleanly above the dock with ZERO overlap or wasted gap.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(colors.background)
+                    .padding(innerPadding)
             ) {
-                CompositionLocalProvider(LocalBottomBarPadding provides dockClearance) {
+                CompositionLocalProvider(LocalBottomBarPadding provides 0.dp) {
                     content(Modifier.fillMaxSize())
-                }
-
-                // Bottom soft fade scrim + Floating Dock
-                if (dockVisible) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(navBarBottom + 86.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        colors.background.copy(alpha = 0.72f),
-                                        colors.background.copy(alpha = 0.94f)
-                                    )
-                                )
-                            )
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        AnimatedVisibility(visible = showStagedPill) {
-                            StagedRelayPill(
-                                stagedCount = stagedCount,
-                                previewTitle = activeDownloadTitle,
-                                onClick = {
-                                    navController.navigate(ScreenRoute.Downloads.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                        }
-
-                        FloatingCapsuleBottomDock(
-                            destinations = mainBottomNavDestinations,
-                            currentRoute = currentRoute,
-                            stagedCount = stagedCount,
-                            onSelect = navigateTopLevel
-                        )
-                    }
                 }
             }
         }
@@ -226,7 +182,7 @@ fun AppShell(
                     .background(colors.background)
             ) {
                 NavigationRail(
-                    containerColor = colors.surface,
+                    containerColor = colors.dockContainer,
                     header = {
                         FloatingActionButton(
                             onClick = onQuickImportClick,
@@ -249,14 +205,21 @@ fun AppShell(
 
                         NavigationRailItem(
                             icon = { Icon(dest.icon, contentDescription = title) },
-                            label = { Text(title, style = AniFlowTheme.typography.caption) },
+                            label = {
+                                Text(
+                                    text = title,
+                                    style = AniFlowTheme.typography.caption,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
                             selected = selected,
                             colors = NavigationRailItemDefaults.colors(
                                 selectedIconColor = colors.dockActiveContent,
                                 selectedTextColor = colors.primary,
                                 indicatorColor = colors.dockActiveContainer,
-                                unselectedIconColor = colors.textSecondary,
-                                unselectedTextColor = colors.textSecondary
+                                unselectedIconColor = colors.dockInactiveIcon,
+                                unselectedTextColor = colors.dockInactiveIcon
                             ),
                             onClick = { navigateTopLevel(dest) }
                         )
@@ -269,7 +232,9 @@ fun AppShell(
                         .fillMaxHeight()
                         .background(colors.background)
                 ) {
-                    content(Modifier.fillMaxSize())
+                    CompositionLocalProvider(LocalBottomBarPadding provides 0.dp) {
+                        content(Modifier.fillMaxSize())
+                    }
                 }
             }
         }
@@ -277,7 +242,7 @@ fun AppShell(
 }
 
 @Composable
-private fun FloatingCapsuleBottomDock(
+private fun PrecisionDockedBottomBar(
     destinations: List<BottomNavDestination>,
     currentRoute: String?,
     stagedCount: Int,
@@ -287,81 +252,98 @@ private fun FloatingCapsuleBottomDock(
     val colors = AniFlowTheme.colors
     Surface(
         color = colors.dockContainer,
-        shape = RoundedCornerShape(30.dp),
-        shadowElevation = if (colors.isDark) 14.dp else 18.dp,
-        border = BorderStroke(1.dp, colors.dockBorder),
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 440.dp)
+        shadowElevation = if (colors.isDark) 0.dp else 6.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 7.dp, vertical = 6.dp)
-        ) {
-            destinations.forEach { dest ->
-                val selected = currentRoute == dest.route.route ||
-                    (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
-                val title = stringResource(dest.titleRes)
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) colors.dockActiveContainer else Color.Transparent,
-                    label = "dockPillBg"
-                )
-                val pillContent by animateColorAsState(
-                    targetValue = if (selected) colors.dockActiveContent else colors.dockInactiveIcon,
-                    label = "dockPillContent"
-                )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(color = colors.dockBorder, thickness = 1.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .height(62.dp)
+                    .padding(horizontal = 6.dp)
+            ) {
+                destinations.forEach { dest ->
+                    val selected = currentRoute == dest.route.route ||
+                        (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
+                    val title = stringResource(dest.titleRes)
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(pillBg)
-                        .clickable { onSelect(dest) }
-                        .semantics { contentDescription = title }
-                ) {
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) colors.dockActiveContainer else Color.Transparent,
+                        label = "dockIndicatorBg"
+                    )
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) colors.dockActiveContent else colors.dockInactiveIcon,
+                        label = "dockIconTint"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) colors.primary else colors.dockInactiveIcon,
+                        label = "dockLabelColor"
+                    )
+                    val interactionSource = remember { MutableInteractionSource() }
+
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.TopEnd) {
-                            Icon(
-                                imageVector = dest.icon,
-                                contentDescription = title,
-                                tint = pillContent,
-                                modifier = Modifier
-                                    .padding(horizontal = 6.dp)
-                                    .size(19.dp)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onSelect(dest) }
                             )
-                            if (dest.route == ScreenRoute.Downloads && stagedCount > 0) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
+                            .semantics { contentDescription = title }
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(pillBg)
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = dest.icon,
+                                    contentDescription = title,
+                                    tint = iconTint,
                                     modifier = Modifier
-                                        .offset(x = 2.dp, y = (-4).dp)
-                                        .size(15.dp)
-                                        .clip(CircleShape)
-                                        .background(if (selected) colors.dockActiveContent else colors.primary)
-                                ) {
-                                    Text(
-                                        text = if (stagedCount > 9) "9+" else stagedCount.toString(),
-                                        color = if (selected) colors.dockActiveContainer else colors.onPrimary,
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
+                                        .padding(horizontal = 4.dp)
+                                        .size(20.dp)
+                                )
+                                if (dest.route == ScreenRoute.Downloads && stagedCount > 0) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .offset(x = 8.dp, y = (-5).dp)
+                                            .height(16.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.primary)
+                                            .padding(horizontal = if (stagedCount > 9) 4.dp else 0.dp)
+                                            .then(if (stagedCount <= 9) Modifier.width(16.dp) else Modifier)
+                                    ) {
+                                        Text(
+                                            text = if (stagedCount > 99) "99+" else stagedCount.toString(),
+                                            color = colors.onPrimary,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         Text(
                             text = title,
-                            color = pillContent,
-                            fontSize = if (selected) 10.sp else 9.5.sp,
-                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = labelColor,
+                            fontSize = 10.5.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -369,56 +351,6 @@ private fun FloatingCapsuleBottomDock(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun StagedRelayPill(
-    stagedCount: Int,
-    previewTitle: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = AniFlowTheme.colors
-    Surface(
-        color = colors.surfaceElevated,
-        shape = RoundedCornerShape(50),
-        shadowElevation = 10.dp,
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(colors.primary)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Launch,
-                    contentDescription = null,
-                    tint = colors.onPrimary,
-                    modifier = Modifier.size(13.dp)
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (!previewTitle.isNullOrBlank()) {
-                    "$stagedCount staged • ${previewTitle.take(28)}"
-                } else {
-                    "$stagedCount staged in Relay Queue"
-                },
-                color = colors.textPrimary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

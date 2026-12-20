@@ -167,6 +167,7 @@ fun EmptyState(
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -177,7 +178,7 @@ fun EmptyState(
         Icon(
             imageVector = Icons.Default.HourglassEmpty,
             contentDescription = null,
-            tint = TextMuted,
+            tint = colors.textMuted,
             modifier = Modifier.size(64.dp)
         )
         Spacer(modifier = Modifier.height(16.dp))
@@ -185,17 +186,16 @@ fun EmptyState(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+            color = colors.textPrimary
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
+            color = colors.textSecondary,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         if (actionLabel != null && onActionClick != null) {
-            val colors = AniFlowTheme.colors
             Spacer(modifier = Modifier.height(20.dp))
             Button(
                 onClick = onActionClick,
