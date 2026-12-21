@@ -232,6 +232,16 @@ fun DownloadsScreen(
                                                 }
                                             )
                                         }
+                                        if (failedTasks.isNotEmpty()) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.relay_clear_failed, failedTasks.size)) },
+                                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = colors.error) },
+                                                onClick = {
+                                                    topMenuExpanded = false
+                                                    failedTasks.forEach { viewModel?.deleteTask(it.id) }
+                                                }
+                                            )
+                                        }
                                         DropdownMenuItem(
                                             text = { Text("Relay Statistics") },
                                             leadingIcon = { Icon(Icons.Default.BarChart, contentDescription = null) },

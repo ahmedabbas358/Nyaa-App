@@ -90,20 +90,20 @@ val SecondaryTeal = SoftLavender
 val AccentCyan = VibrantLavender
 
 // Dark Theme Surfaces — Refined Deep OLED Obsidian Cinema Canvas
-val DarkBackground = Color(0xFF090B12)          // Deep Obsidian Cinema canvas
-val DarkSurface = Color(0xFF121622)             // Surface container / cards
-val DarkSurfaceElevated = Color(0xFF181D2D)     // Elevated bottom sheet, chrome & menus
-val DarkSurfaceVariant = Color(0xFF1E2438)      // Chips, inputs, nested tiles
-val DarkCardBorder = Color(0xFF283049)          // Crisp hairline card stroke
-val DarkCardBorderSubtle = Color(0xFF191F30)
+val DarkBackground = Color(0xFF080A10)          // Deep Obsidian Cinema canvas
+val DarkSurface = Color(0xFF111521)             // Surface container / cards
+val DarkSurfaceElevated = Color(0xFF181E30)     // Elevated bottom sheet, chrome & menus
+val DarkSurfaceVariant = Color(0xFF1F263B)      // Chips, inputs, nested tiles
+val DarkCardBorder = Color(0xFF2E3854)          // Crisp hairline card stroke
+val DarkCardBorderSubtle = Color(0xFF1A2134)
 
 // Light Theme Surfaces — Crisp Daylight Alabaster Canvas
-val LightBackground = Color(0xFFF5F7FB)         // Cool alabaster canvas
+val LightBackground = Color(0xFFF4F6FA)         // Cool alabaster canvas
 val LightSurface = Color(0xFFFFFFFF)            // Crisp elevated white card
-val LightSurfaceElevated = Color(0xFFF0F4FA)    // Header/footer chrome
-val LightSurfaceVariant = Color(0xFFE6ECF5)     // Tonal pill & input surface
-val LightCardBorder = Color(0xFFD4DDEA)         // Crisp light border
-val LightCardBorderSubtle = Color(0xFFE5ECF5)
+val LightSurfaceElevated = Color(0xFFEDF2F9)    // Header/footer chrome
+val LightSurfaceVariant = Color(0xFFE3EAF4)     // Tonal pill & input surface
+val LightCardBorder = Color(0xFFCBD5E4)         // Crisp light border
+val LightCardBorderSubtle = Color(0xFFE2E9F3)
 
 // Nyaa Semantic Status Colors
 val SuccessGreen = Color(0xFF10B981)            // Trusted Nyaa / Healthy seeds (high contrast on both dark & light)
@@ -120,15 +120,15 @@ val BadgeAv1 = Color(0xFF38BDF8)
 val BadgeTrusted = Color(0xFF34D399)
 val BadgeRemake = Color(0xFFF97316)
 
-// Text Colors - Dark
-val TextPrimary = Color(0xFFF5F7FC)
-val TextSecondary = Color(0xFFA7ADC0)
-val TextMuted = Color(0xFF727892)
+// Text Colors - Dark (WCAG AA compliant >= 4.5:1 on surfaces)
+val TextPrimary = Color(0xFFF6F8FD)
+val TextSecondary = Color(0xFFB3BAD0)
+val TextMuted = Color(0xFF939BB8)
 
-// Text Colors - Light
+// Text Colors - Light (WCAG AA compliant >= 4.5:1 on surfaces)
 val TextPrimaryLight = Color(0xFF0F172A)
-val TextSecondaryLight = Color(0xFF475569)
-val TextMutedLight = Color(0xFF64748B)
+val TextSecondaryLight = Color(0xFF3D4B61)
+val TextMutedLight = Color(0xFF526075)
 
 /**
  * Immutable Color Scheme for AniFlow's Bento Design System.

@@ -14,10 +14,13 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.aniflow.core.common.torrent.MagnetBuilder
 import com.aniflow.core.common.torrent.ParsedTorrentMetadata
 import com.aniflow.core.common.torrent.TorrentMetadataParser
+import com.aniflow.core.common.transfer.BatchDispatchPlanner
+import com.aniflow.core.common.transfer.BatchPayloadItem
 import com.aniflow.core.network.HttpClientFactory
 import com.aniflow.core.network.resilience.ResilientNyaaDns
 import com.aniflow.core.ui.settings.AppBrokerPreferences
@@ -32,16 +35,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.coroutines.resume
 
 /**
  * Metadata for an installed BitTorrent or download manager application.
@@ -74,6 +84,7 @@ data class RelayDispatchItem(
 
 /**
  * Pre-fetched and bencode-verified batch payload ready for instant 0ms external client dispatch.
+ * Index-keyed maps prevent collisions when multiple anime releases share long/similar titles.
  */
 data class PreparedTorrentBatch(
     val contentUris: List<Uri>,
@@ -81,7 +92,9 @@ data class PreparedTorrentBatch(
     val synthesizedMagnetsByTitle: Map<String, String>,
     val torrentBytesByUrl: Map<String, ByteArray>,
     val successCount: Int,
-    val totalCount: Int
+    val totalCount: Int,
+    val filesByIndex: Map<Int, File> = emptyMap(),
+    val synthesizedMagnetsByIndex: Map<Int, String> = emptyMap()
 )
 
 /**
@@ -93,19 +106,41 @@ data class VerifiedTorrentFileResult(
 )
 
 /**
- * Universal High-Speed Multi-Download Broker Bridge (v3.0):
+ * Result describing the exact transport channel used when dispatching a batch to 1DM or another manager.
+ */
+enum class BatchDispatchChannel {
+    ONE_DM_URL_LIST,
+    ONE_DM_DELIMITED,
+    INTENT_TEXT,
+    TEXT_FILE_STREAM,
+    CLIPBOARD_FALLBACK,
+    SAVED_TXT_TOO_LARGE,
+    FAILED
+}
+
+data class BatchDispatchResult(
+    val launched: Boolean,
+    val channel: BatchDispatchChannel,
+    val itemCount: Int,
+    val utf8Bytes: Int,
+    val message: String
+)
+
+/**
+ * Universal High-Speed Multi-Download Broker Bridge (v5.1):
  * - Dynamic discovery of ALL installed torrent & download managers on Android 10–16
- * - Hedged mirror racing (races fallback mirror after 1.5s if primary stalls!)
- * - Bencode integrity verification rejecting HTML/DDoS-Guard pages before saving
- * - Multi-URI `.torrent` (`ACTION_SEND_MULTIPLE`), clean `.txt` batch stream, `.zip` pack,
- *   and Watch-Folder exports (zero re-downloads from cache)
- * - Clean task-isolated launches (`FLAG_ACTIVITY_NEW_TASK`) so Back returns straight to NyaaFlow
+ * - Official 1DM / 1DM+ / 1DM Lite multi-file Intent API (`url_list`, `url_list_delimited`)
+ *   plus Start/Pause All remote service actions (`DownloadServiceExternal`)
+ * - Binder-safe byte-budget guards preventing `TransactionTooLargeException` on large anime batches
+ * - Hedged mirror racing with proper OkHttp cancellation on timeout
+ * - Index-keyed cache files & maps preventing collisions on long/duplicate episode titles
  */
 object TorrentClientBridge {
 
     private val KNOWN_TORRENT_CLIENTS = listOf(
         TorrentAppDescriptor("idm.internet.download.manager.plus", "1DM+", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("idm.internet.download.manager", "1DM", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
+        TorrentAppDescriptor("idm.internet.download.manager.adm.lite", "1DM Lite", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("idm.internet.download.manager.lite", "1DM Lite", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("com.dv.adm", "ADM", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
         TorrentAppDescriptor("com.dv.adm.pay", "ADM Pro", supportsMultiLinkImport = true, isClipboardBatchDownloader = true),
@@ -319,32 +354,103 @@ object TorrentClientBridge {
         label: String = "NyaaFlow Link",
         toastMessage: String = "Copied to clipboard"
     ) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val clip = ClipData.newPlainText(label, text)
-        clipboard?.setPrimaryClip(clip)
-        if (toastMessage.isNotBlank()) {
-            postToast(context, toastMessage)
+        copyToClipboardSafe(context, text, label, toastMessage)
+    }
+
+    fun copyToClipboardSafe(
+        context: Context,
+        text: String,
+        label: String = "NyaaFlow Link",
+        toastMessage: String = "Copied to clipboard"
+    ): Boolean {
+        val byteLen = text.toByteArray(StandardCharsets.UTF_8).size
+        if (byteLen > BatchDispatchPlanner.MAX_CLIPBOARD_SAFE_BYTES) {
+            // Auto-save oversized payload to .txt so nothing crashes with TransactionTooLargeException
+            val file = saveRawTextExportFile(context, label.ifBlank { "batch_links" }, text)
+            val msg = if (file != null) {
+                "Too large for clipboard (${byteLen / 1024} KB) — saved ${file.name} instead"
+            } else {
+                "Payload too large for clipboard (${byteLen / 1024} KB) — use Export .txt"
+            }
+            postToast(context, msg, Toast.LENGTH_LONG)
+            return false
+        }
+        return try {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clip = ClipData.newPlainText(label, text)
+            clipboard?.setPrimaryClip(clip)
+            if (toastMessage.isNotBlank()) {
+                postToast(context, toastMessage)
+            }
+            true
+        } catch (_: Exception) {
+            val file = saveRawTextExportFile(context, label.ifBlank { "batch_links" }, text)
+            val msg = if (file != null) {
+                "Clipboard limit hit — saved ${file.name}"
+            } else {
+                "Clipboard failed — use Export .txt"
+            }
+            postToast(context, msg, Toast.LENGTH_LONG)
+            false
         }
     }
 
     fun copyBatchMagnets(
         context: Context,
-        magnets: List<String>
+        magnets: List<String>,
+        compactMode: Boolean = false
     ) {
-        val cleanLinks = magnets.map { it.trim() }
-            .filter { it.isNotBlank() }
-            .map { if (it.startsWith("magnet:?", ignoreCase = true)) MagnetBuilder.enrichMagnet(it) else it }
-        if (cleanLinks.isEmpty()) {
+        val rawClean = magnets.map { it.trim() }.filter { it.isNotBlank() }
+        if (rawClean.isEmpty()) {
             postToast(context, "No links to copy")
             return
         }
+        val shouldCompact = compactMode || rawClean.size > BatchDispatchPlanner.AUTO_COMPACT_THRESHOLD_ITEMS
+        val cleanLinks = rawClean.map { link ->
+            when {
+                link.startsWith("magnet:?", ignoreCase = true) && shouldCompact ->
+                    MagnetBuilder.compactMagnet(link, maxTrackers = 2)
+                link.startsWith("magnet:?", ignoreCase = true) ->
+                    MagnetBuilder.enrichMagnet(link)
+                else -> link
+            }
+        }
         val joined = cleanLinks.joinToString("\n")
-        copyToClipboard(
+        val ok = copyToClipboardSafe(
             context = context,
             text = joined,
-            label = "NyaaFlow Batch Links (${cleanLinks.size})",
-            toastMessage = "Copied ${cleanLinks.size} enriched links"
+            label = "NyaaFlow_Batch_${cleanLinks.size}",
+            toastMessage = if (shouldCompact) {
+                "Copied ${cleanLinks.size} compact links"
+            } else {
+                "Copied ${cleanLinks.size} enriched links"
+            }
         )
+        if (!ok) return
+    }
+
+    private fun saveRawTextExportFile(
+        context: Context,
+        baseName: String,
+        content: String
+    ): File? {
+        return try {
+            val safeName = sanitizeFileName(baseName, "batch")
+            val fileName = if (safeName.endsWith(".txt")) safeName else "${safeName}_links.txt"
+            val outDir = getStorageTargetDir(context, "Batch_Exports")
+            val txtFile = File(outDir, fileName).apply { writeText(content) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                writeToMediaStoreDownloadsSafely(
+                    context = context,
+                    fileName = fileName,
+                    mimeType = "text/plain",
+                    subFolder = "Batch_Exports"
+                ) { out -> out.write(content.toByteArray(StandardCharsets.UTF_8)) }
+            }
+            txtFile
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun excludeSelfFromChooser(context: Context, chooser: Intent): Intent {
@@ -360,6 +466,9 @@ object TorrentClientBridge {
         targetPackage: String?
     ) {
         if (uris.isEmpty()) return
+        // Android automatically grants read permission for URIs present in intent.clipData when
+        // FLAG_GRANT_READ_URI_PERMISSION is set; avoid N*M Binder IPC storms on large batches.
+        if (targetPackage.isNullOrBlank() && uris.size > 8) return
         val targetPackages = if (!targetPackage.isNullOrBlank()) {
             listOf(targetPackage)
         } else {
@@ -368,8 +477,9 @@ object TorrentClientBridge {
                 .filter { it != context.packageName }
                 .distinct()
         }
+        val cappedUris = uris.take(BatchDispatchPlanner.MAX_MULTI_TORRENT_URIS)
         for (pkg in targetPackages) {
-            for (uri in uris) {
+            for (uri in cappedUris) {
                 runCatching {
                     context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
@@ -778,6 +888,7 @@ object TorrentClientBridge {
         val completedCount = java.util.concurrent.atomic.AtomicInteger(0)
 
         data class ItemOutcome(
+            val index: Int,
             val uri: Uri?,
             val filePair: Pair<String, File>?,
             val magnetPair: Pair<String, String>?,
@@ -808,7 +919,8 @@ object TorrentClientBridge {
                             val verified = fetchTorrentBytesVerified(context, resolvedTorrentUrl)
                             if (verified != null) {
                                 val (bytes, meta) = verified
-                                val fileName = "${sanitizeFileName(item.title, "ep_${idx + 1}")}.torrent"
+                                val shortHash = meta.infoHash.take(8).ifBlank { idx.toString() }
+                                val fileName = "${idx + 1}_${shortHash}_${sanitizeFileName(item.title, "ep_${idx + 1}").take(80)}.torrent"
                                 val outFile = File(cacheDir, fileName)
                                 FileOutputStream(outFile).use { it.write(bytes) }
                                 contentUri = runCatching {
@@ -833,7 +945,7 @@ object TorrentClientBridge {
 
                         val done = completedCount.incrementAndGet()
                         mainHandler.post { onProgress(done, items.size, item.title) }
-                        ItemOutcome(contentUri, filePair, magnetPair, payloadPair)
+                        ItemOutcome(idx, contentUri, filePair, magnetPair, payloadPair)
                     }
                 }
             }.awaitAll()
@@ -843,19 +955,24 @@ object TorrentClientBridge {
         val filesMap = outcomes.mapNotNull { it.filePair }.toMap()
         val magnetsMap = outcomes.mapNotNull { it.magnetPair }.toMap()
         val payloadsMap = outcomes.mapNotNull { it.payloadPair }.toMap()
+        val filesByIndex = outcomes.mapNotNull { out -> out.filePair?.let { out.index to it.second } }.toMap()
+        val magnetsByIndex = outcomes.mapNotNull { out -> out.magnetPair?.let { out.index to it.second } }.toMap()
 
         return PreparedTorrentBatch(
             contentUris = uris,
             filesByTitle = filesMap,
             synthesizedMagnetsByTitle = magnetsMap,
             torrentBytesByUrl = payloadsMap,
-            successCount = maxOf(uris.size, magnetsMap.size),
-            totalCount = items.size
+            successCount = maxOf(uris.size, magnetsByIndex.size),
+            totalCount = items.size,
+            filesByIndex = filesByIndex,
+            synthesizedMagnetsByIndex = magnetsByIndex
         )
     }
 
     /**
      * Dispatches pre-fetched `.torrent` URIs via `ACTION_SEND_MULTIPLE` cleanly.
+     * Enforces a safe URI cap when sending directly so Android Binder never drops the Intent.
      */
     fun dispatchPreparedTorrentsToClient(
         context: Context,
@@ -863,7 +980,7 @@ object TorrentClientBridge {
         targetPackage: String? = null
     ): Boolean {
         if (uris.isEmpty()) return false
-        val uriList = ArrayList(uris)
+        val uriList = ArrayList(uris.take(BatchDispatchPlanner.MAX_MULTI_TORRENT_URIS))
         val mimeCandidates = if (!targetPackage.isNullOrBlank()) {
             listOf("application/x-bittorrent", "*/*")
         } else {
@@ -898,33 +1015,260 @@ object TorrentClientBridge {
         return false
     }
 
+    fun is1dmPackage(packageName: String?): Boolean = BatchDispatchPlanner.is1dmPackage(packageName)
+
     /**
-     * Copies clean newline-separated enriched links AND sends them directly via `ACTION_SEND` (text/plain)
-     * or falls back to launching the target app so clipboard grabbers (`1DM+`, `ADM`, `FDM`, `PikPak`, `Thunder`,
-     * or Any App via System Picker) receive the entire batch cleanly in 1 tap.
+     * Formats [RelayDispatchItem] entries into compact or enriched URI pairs ready for 1DM/ADM/FDM.
+     */
+    fun buildDispatchPayloadItems(
+        context: Context,
+        items: List<RelayDispatchItem>,
+        compactMode: Boolean
+    ): List<BatchPayloadItem> {
+        return items.mapNotNull { item ->
+            val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
+            val uri = when {
+                mag != null && compactMode -> MagnetBuilder.compactMagnet(mag, fallbackTitle = item.title, maxTrackers = 2)
+                mag != null -> MagnetBuilder.enrichMagnet(mag, item.title)
+                else -> item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
+            }
+            if (uri.isNullOrBlank()) null else BatchPayloadItem(item.title, uri)
+        }
+    }
+
+    /**
+     * Official 1DM / 1DM+ / 1DM Lite batch dispatcher with 5-tier guaranteed delivery:
+     * 1. `idm.internet.download.manager.Downloader` with `url_list` + `url_list.filename` (v157+)
+     * 2. Same component with `url_list_delimited` + `url_list_delimited.delimiter` (v10210+/30210+)
+     * 3. `ACTION_SEND` `text/plain` (only when under Binder safe byte budget!)
+     * 4. Clean 1-URI-per-line `.txt` file via `EXTRA_STREAM` (zero Binder limit, 500+ links!)
+     * 5. Byte-guarded Clipboard copy (or auto-saved `.txt` export if > 110 KB)
+     */
+    fun dispatchBatchTo1dm(
+        context: Context,
+        items: List<RelayDispatchItem>,
+        targetPackage: String,
+        batchTitle: String,
+        compactMode: Boolean = true
+    ): BatchDispatchResult {
+        if (items.isEmpty()) {
+            return BatchDispatchResult(false, BatchDispatchChannel.FAILED, 0, 0, "Empty batch")
+        }
+        val initialPayload = buildDispatchPayloadItems(context, items, compactMode = compactMode)
+        if (initialPayload.isEmpty()) {
+            return BatchDispatchResult(false, BatchDispatchChannel.FAILED, 0, 0, "No valid links")
+        }
+        val initialBytes = BatchDispatchPlanner.measureUtf8Bytes(initialPayload.map { it.uri })
+        // Auto-compact if enriched payload exceeds Binder threshold
+        val useCompact = compactMode || initialBytes > BatchDispatchPlanner.AUTO_COMPACT_THRESHOLD_BYTES
+        val payloadItems = if (useCompact && !compactMode) {
+            buildDispatchPayloadItems(context, items, compactMode = true)
+        } else {
+            initialPayload
+        }
+        val urls = payloadItems.map { it.uri }
+        val names = payloadItems.map { sanitizeFileName(it.title, "anime_release").take(80) }
+        val joined = urls.joinToString("\n")
+        val utf8Bytes = joined.toByteArray(StandardCharsets.UTF_8).size
+        val filenameOverhead = names.sumOf { it.toByteArray(StandardCharsets.UTF_8).size }
+        val totalIntentBytes = utf8Bytes + filenameOverhead
+
+        // Always keep clipboard synced when under safe ceiling for easy manual paste fallback
+        if (utf8Bytes <= BatchDispatchPlanner.MAX_CLIPBOARD_SAFE_BYTES) {
+            copyToClipboardSafe(
+                context = context,
+                text = joined,
+                label = "NyaaFlow_1DM_${payloadItems.size}",
+                toastMessage = ""
+            )
+        }
+
+        val downloaderComponent = ComponentName(targetPackage, "idm.internet.download.manager.Downloader")
+
+        // Tier 1 & 2: Official 1DM Multi-File API (only when total Intent payload fits safely in Binder)
+        if (totalIntentBytes <= BatchDispatchPlanner.MAX_INTENT_TEXT_BYTES) {
+            val urlListIntent = Intent(Intent.ACTION_VIEW, Uri.parse(urls.first())).apply {
+                component = downloaderComponent
+                putExtra("url_list", urls.toTypedArray())
+                putExtra("url_list.filename", names.toTypedArray())
+                putExtra("secure_uri", true)
+                putExtra("hide_browser_option", true)
+            }
+            if (launchIntentSafely(context, urlListIntent)) {
+                val msg = "Sent ${payloadItems.size} links to 1DM (${utf8Bytes / 1024} KB • url_list)"
+                postToast(context, msg)
+                return BatchDispatchResult(true, BatchDispatchChannel.ONE_DM_URL_LIST, payloadItems.size, utf8Bytes, msg)
+            }
+
+            val delimitedIntent = Intent(Intent.ACTION_VIEW, Uri.parse(urls.first())).apply {
+                component = downloaderComponent
+                putExtra("url_list_delimited", joined)
+                putExtra("url_list_delimited.delimiter", "\n")
+                putExtra("url_list_delimited.filename", names.joinToString("\n"))
+                putExtra("secure_uri", true)
+            }
+            if (launchIntentSafely(context, delimitedIntent)) {
+                val msg = "Sent ${payloadItems.size} links to 1DM (${utf8Bytes / 1024} KB • batch)"
+                postToast(context, msg)
+                return BatchDispatchResult(true, BatchDispatchChannel.ONE_DM_DELIMITED, payloadItems.size, utf8Bytes, msg)
+            }
+        }
+
+        // Tier 3: ACTION_SEND text/plain (strictly guarded by Binder byte budget)
+        if (utf8Bytes <= BatchDispatchPlanner.MAX_INTENT_TEXT_BYTES) {
+            val textIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, batchTitle)
+                putExtra(Intent.EXTRA_TEXT, joined)
+                setPackage(targetPackage)
+            }
+            if (launchIntentSafely(context, textIntent)) {
+                val msg = "Sent ${payloadItems.size} links to 1DM (copied too)"
+                postToast(context, msg)
+                return BatchDispatchResult(true, BatchDispatchChannel.INTENT_TEXT, payloadItems.size, utf8Bytes, msg)
+            }
+        }
+
+        // Tier 4: Unlimited-size clean .txt stream (prevents TransactionTooLargeException on 100-500+ anime!)
+        val txtFile = saveAndShareCleanBatchTextFile(
+            context = context,
+            batchTitle = batchTitle,
+            items = items,
+            targetPackage = targetPackage,
+            compactMode = useCompact
+        )
+        if (txtFile != null) {
+            val msg = "Batch too large for direct Intent (${utf8Bytes / 1024} KB) — exported ${txtFile.name} (${payloadItems.size} links)"
+            return BatchDispatchResult(true, BatchDispatchChannel.TEXT_FILE_STREAM, payloadItems.size, utf8Bytes, msg)
+        }
+
+        // Tier 5: Clipboard fallback (auto-saves file if > 110 KB)
+        val copied = copyToClipboardSafe(
+            context = context,
+            text = joined,
+            label = "NyaaFlow_1DM_${payloadItems.size}",
+            toastMessage = "Copied ${payloadItems.size} links — open 1DM & paste"
+        )
+        return if (copied) {
+            val launch = context.packageManager.getLaunchIntentForPackage(targetPackage)
+            val opened = launch != null && launchIntentSafely(context, launch)
+            BatchDispatchResult(
+                launched = opened,
+                channel = BatchDispatchChannel.CLIPBOARD_FALLBACK,
+                itemCount = payloadItems.size,
+                utf8Bytes = utf8Bytes,
+                message = "Copied ${payloadItems.size} links — paste in 1DM"
+            )
+        } else {
+            BatchDispatchResult(
+                launched = false,
+                channel = BatchDispatchChannel.SAVED_TXT_TOO_LARGE,
+                itemCount = payloadItems.size,
+                utf8Bytes = utf8Bytes,
+                message = "Saved .txt file for ${payloadItems.size} links (exceeded clipboard limit)"
+            )
+        }
+    }
+
+    /**
+     * Triggers 1DM's official `action_start_all` remote service (v20262+/30262+ `DownloadServiceExternal`,
+     * falling back to legacy `DownloadService` for older builds & 1DM Lite).
+     */
+    fun trigger1dmStartAll(context: Context, packageName: String): Boolean {
+        return send1dmServiceCommand(context, packageName, "$packageName:action_start_all", "1DM: Start All sent")
+    }
+
+    /**
+     * Triggers 1DM's official `action_pause_all` remote service.
+     */
+    fun trigger1dmPauseAll(context: Context, packageName: String): Boolean {
+        return send1dmServiceCommand(context, packageName, "$packageName:action_pause_all", "1DM: Pause All sent")
+    }
+
+    private fun send1dmServiceCommand(
+        context: Context,
+        packageName: String,
+        action: String,
+        successToast: String
+    ): Boolean {
+        if (!is1dmPackage(packageName)) return false
+        val serviceCandidates = if (packageName.endsWith(".lite")) {
+            listOf("idm.internet.download.manager.DownloadService", "idm.internet.download.manager.DownloadServiceExternal")
+        } else {
+            listOf("idm.internet.download.manager.DownloadServiceExternal", "idm.internet.download.manager.DownloadService")
+        }
+        for (serviceClass in serviceCandidates) {
+            val intent = Intent(action).apply {
+                component = ComponentName(packageName, serviceClass)
+            }
+            val started = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            }.getOrDefault(false)
+            if (started) {
+                postToast(context, successToast)
+                return true
+            }
+        }
+        postToast(context, "Could not reach 1DM background service")
+        return false
+    }
+
+    /**
+     * Sends multiple links safely to any downloader app:
+     * - Uses official 1DM multi-file Intent API when targeting 1DM / 1DM+ / 1DM Lite
+     * - Auto-compacts large magnet batches to prevent Binder overflow
+     * - Falls back cleanly to `.txt` `EXTRA_STREAM` when payload exceeds 28 KB
      */
     fun sendMultiLinksTextToApp(
         context: Context,
         items: List<RelayDispatchItem>,
         targetPackage: String?,
-        batchTitle: String
+        batchTitle: String,
+        compactMode: Boolean = false
     ): Boolean {
         if (items.isEmpty()) return false
-        val cleanLinks = items.mapNotNull { item ->
-            val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
-            if (mag != null) {
-                MagnetBuilder.enrichMagnet(mag, item.title)
-            } else {
-                item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
-            }
+        if (is1dmPackage(targetPackage) && !targetPackage.isNullOrBlank()) {
+            return dispatchBatchTo1dm(
+                context = context,
+                items = items,
+                targetPackage = targetPackage,
+                batchTitle = batchTitle,
+                compactMode = compactMode
+            ).launched
         }
-        if (cleanLinks.isEmpty()) return false
-        val payload = cleanLinks.joinToString("\n")
-        copyToClipboard(
+
+        val initial = buildDispatchPayloadItems(context, items, compactMode = compactMode)
+        if (initial.isEmpty()) return false
+        val initialBytes = BatchDispatchPlanner.measureUtf8Bytes(initial.map { it.uri })
+        val useCompact = compactMode || initialBytes > BatchDispatchPlanner.AUTO_COMPACT_THRESHOLD_BYTES
+        val finalItems = if (useCompact && !compactMode) {
+            buildDispatchPayloadItems(context, items, compactMode = true)
+        } else {
+            initial
+        }
+        val payload = finalItems.joinToString("\n") { it.uri }
+        val payloadBytes = payload.toByteArray(StandardCharsets.UTF_8).size
+
+        if (payloadBytes > BatchDispatchPlanner.MAX_INTENT_TEXT_BYTES) {
+            return saveAndShareCleanBatchTextFile(
+                context = context,
+                batchTitle = batchTitle,
+                items = items,
+                targetPackage = targetPackage,
+                compactMode = useCompact
+            ) != null
+        }
+
+        copyToClipboardSafe(
             context = context,
             text = payload,
-            label = "NyaaFlow Batch Links (${cleanLinks.size})",
-            toastMessage = "Copied ${cleanLinks.size} links"
+            label = "NyaaFlow_Batch_${finalItems.size}",
+            toastMessage = "Copied ${finalItems.size} links"
         )
 
         val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
@@ -943,89 +1287,97 @@ object TorrentClientBridge {
         } else {
             val chooser = excludeSelfFromChooser(
                 context,
-                Intent.createChooser(textOnlyIntent, "Send ${cleanLinks.size} Links")
+                Intent.createChooser(textOnlyIntent, "Send ${finalItems.size} Links")
             )
             return launchIntentSafely(context, chooser)
         }
     }
 
     /**
-     * Copies clean newline-separated enriched links to clipboard and opens the target app cleanly
-     * (NO conflicting EXTRA_STREAM + EXTRA_TEXT mix!).
+     * Copies clean newline-separated links (safely byte-guarded!) and opens the target app cleanly.
      */
     fun copyLinksAndOpenApp(
         context: Context,
         items: List<RelayDispatchItem>,
         targetPackage: String?,
-        batchTitle: String
+        batchTitle: String,
+        compactMode: Boolean = false
     ): Boolean {
         if (items.isEmpty()) return false
-        val cleanLinks = items.mapNotNull { item ->
-            val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
-            if (mag != null) {
-                MagnetBuilder.enrichMagnet(mag, item.title)
-            } else {
-                item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
-            }
+        val initial = buildDispatchPayloadItems(context, items, compactMode = compactMode)
+        if (initial.isEmpty()) return false
+        val useCompact = compactMode || initial.size > BatchDispatchPlanner.AUTO_COMPACT_THRESHOLD_ITEMS
+        val finalItems = if (useCompact && !compactMode) {
+            buildDispatchPayloadItems(context, items, compactMode = true)
+        } else initial
+        val payload = finalItems.joinToString("\n") { it.uri }
+        val payloadBytes = payload.toByteArray(StandardCharsets.UTF_8).size
+        if (payloadBytes > BatchDispatchPlanner.MAX_CLIPBOARD_SAFE_BYTES) {
+            return saveAndShareCleanBatchTextFile(
+                context = context,
+                batchTitle = batchTitle,
+                items = items,
+                targetPackage = targetPackage,
+                compactMode = true
+            ) != null
         }
-        if (cleanLinks.isEmpty()) return false
-        val payload = cleanLinks.joinToString("\n")
-        copyToClipboard(
+
+        copyToClipboardSafe(
             context = context,
             text = payload,
-            label = "NyaaFlow Batch Links (${cleanLinks.size})",
-            toastMessage = "Copied ${cleanLinks.size} links — paste in target app"
+            label = "NyaaFlow_Batch_${finalItems.size}",
+            toastMessage = "Copied ${finalItems.size} links — paste in target app"
         )
 
         if (!targetPackage.isNullOrBlank()) {
-            // Launch target app directly so its clipboard grabber / paste flow activates cleanly
             val launchIntent = context.packageManager.getLaunchIntentForPackage(targetPackage)
             if (launchIntent != null && launchIntentSafely(context, launchIntent)) {
                 return true
             }
-            val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, batchTitle)
-                putExtra(Intent.EXTRA_TEXT, payload)
-                setPackage(targetPackage)
+            if (payloadBytes <= BatchDispatchPlanner.MAX_INTENT_TEXT_BYTES) {
+                val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, batchTitle)
+                    putExtra(Intent.EXTRA_TEXT, payload)
+                    setPackage(targetPackage)
+                }
+                return launchIntentSafely(context, textOnlyIntent)
             }
-            return launchIntentSafely(context, textOnlyIntent)
+            return false
         } else {
-            val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, batchTitle)
-                putExtra(Intent.EXTRA_TEXT, payload)
+            return if (payloadBytes <= BatchDispatchPlanner.MAX_INTENT_TEXT_BYTES) {
+                val textOnlyIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, batchTitle)
+                    putExtra(Intent.EXTRA_TEXT, payload)
+                }
+                val chooser = excludeSelfFromChooser(
+                    context,
+                    Intent.createChooser(textOnlyIntent, "Send ${finalItems.size} Links")
+                )
+                launchIntentSafely(context, chooser)
+            } else {
+                saveAndShareCleanBatchTextFile(context, batchTitle, items, null, compactMode = true) != null
             }
-            val chooser = excludeSelfFromChooser(
-                context,
-                Intent.createChooser(textOnlyIntent, "Send ${cleanLinks.size} Links")
-            )
-            return launchIntentSafely(context, chooser)
         }
     }
 
     /**
      * Writes a clean 1-URI-per-line `.txt` file (NO `#` comment lines) to Downloads/NyaaFlow/Batch_Exports
-     * and shares via ACTION_SEND with EXTRA_STREAM ONLY (clean for 1DM/ADM/FDM "Import from file").
+     * and shares via ACTION_SEND with EXTRA_STREAM ONLY (clean for 1DM/ADM/FDM "Import from file", zero Binder cap!).
      */
     fun saveAndShareCleanBatchTextFile(
         context: Context,
         batchTitle: String,
         items: List<RelayDispatchItem>,
-        targetPackage: String? = null
+        targetPackage: String? = null,
+        compactMode: Boolean = false
     ): File? {
         if (items.isEmpty()) return null
         return try {
-            val cleanLinks = items.mapNotNull { item ->
-                val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
-                if (mag != null) {
-                    MagnetBuilder.enrichMagnet(mag, item.title)
-                } else {
-                    item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
-                }
-            }
-            if (cleanLinks.isEmpty()) return null
-            val payload = cleanLinks.joinToString("\n")
+            val payloadItems = buildDispatchPayloadItems(context, items, compactMode = compactMode)
+            if (payloadItems.isEmpty()) return null
+            val payload = payloadItems.joinToString("\n") { it.uri }
             val safeName = sanitizeFileName(batchTitle, "batch")
             val fileName = "${safeName}_links.txt"
             val outDir = getStorageTargetDir(context, "Batch_Exports")
@@ -1037,7 +1389,7 @@ object TorrentClientBridge {
                     fileName = fileName,
                     mimeType = "text/plain",
                     subFolder = "Batch_Exports"
-                ) { out -> out.write(payload.toByteArray()) }
+                ) { out -> out.write(payload.toByteArray(StandardCharsets.UTF_8)) }
             }
 
             val txtUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", txtFile)
@@ -1062,12 +1414,12 @@ object TorrentClientBridge {
                             clipData = ClipData.newUri(context.contentResolver, fileName, txtUri)
                             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
                         },
-                        "Import $fileName (${cleanLinks.size} links)"
+                        "Import $fileName (${payloadItems.size} links)"
                     ).apply { flags = Intent.FLAG_GRANT_READ_URI_PERMISSION }
                 )
                 launchIntentSafely(context, chooser)
             }
-            postToast(context, "Saved $fileName (${cleanLinks.size} links)")
+            postToast(context, "Saved $fileName (${payloadItems.size} links)")
             txtFile
         } catch (e: Exception) {
             postToast(context, "Failed exporting .txt: ${e.message}")
@@ -1181,7 +1533,7 @@ object TorrentClientBridge {
         val activeMirror = getActiveMirror(context)
         val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-        fun fetchSingle(candidate: String): Pair<String, Pair<ByteArray, ParsedTorrentMetadata>>? {
+        suspend fun fetchSingle(candidate: String): Pair<String, Pair<ByteArray, ParsedTorrentMetadata>>? {
             return try {
                 val candidateHttp = candidate.toHttpUrlOrNull()
                 val candidateOrigin = candidateHttp?.let { "${it.scheme}://${it.host}" } ?: activeMirror
@@ -1193,16 +1545,34 @@ object TorrentClientBridge {
                     .header("Referer", candidateReferer)
                     .build()
                 val call = okHttpClient.newCall(request)
-                call.execute().use { response ->
-                    if (!response.isSuccessful) return null
-                    val bytes = response.body?.bytes() ?: return null
-                    if (TorrentMetadataParser.isValidTorrentBytes(bytes)) {
-                        val meta = TorrentMetadataParser.parse(bytes)
-                        candidateOrigin to (bytes to meta)
-                    } else null
+                suspendCancellableCoroutine { cont ->
+                    cont.invokeOnCancellation { runCatching { call.cancel() } }
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, e: IOException) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            val result = try {
+                                response.use { res ->
+                                    if (!res.isSuccessful) null
+                                    else {
+                                        val bytes = res.body?.bytes()
+                                        if (bytes != null && TorrentMetadataParser.isValidTorrentBytes(bytes)) {
+                                            val meta = TorrentMetadataParser.parse(bytes)
+                                            candidateOrigin to (bytes to meta)
+                                        } else null
+                                    }
+                                }
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (cont.isActive) cont.resume(result)
+                        }
+                    })
                 }
             } catch (_: CancellationException) {
-                null
+                throw CancellationException()
             } catch (_: Exception) {
                 null
             }

@@ -389,58 +389,73 @@ fun EpisodeBatchSelectionSheet(
                 }
             }
 
-            // Selection Actions Bar (All, None, Invert, Smart Best, Range)
+            // Selection Actions Bar (scrollable so chips never overflow on compact phones or RTL Arabic)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SelectionActionChip("All") {
-                        filteredReleases.forEach { rel -> selectionMap[rel.id] = true }
-                    }
-                    SelectionActionChip("None") {
-                        filteredReleases.forEach { rel -> selectionMap[rel.id] = false }
-                    }
-                    SelectionActionChip("Invert") {
-                        filteredReleases.forEach { rel -> selectionMap[rel.id] = !(selectionMap[rel.id] ?: false) }
-                    }
-                    SelectionActionChip("Best/Ep") {
-                        // Smart deduplicator: keeps highest-seeder/trusted single release per episode
-                        val bestIds = filteredReleases
-                            .groupBy { AnimeReleaseGrouper.extractEpisodeNumber(it.title) ?: it.id.hashCode() }
-                            .values
-                            .mapNotNull { group ->
-                                group.maxByOrNull { (if (it.isTrusted) 1_000_000 else 0) + it.seeders }?.id
-                            }
-                            .toSet()
-                        groupedAnime.releases.forEach { rel ->
-                            selectionMap[rel.id] = rel.id in bestIds
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    item(key = "sel_all") {
+                        SelectionActionChip("All") {
+                            filteredReleases.forEach { rel -> selectionMap[rel.id] = true }
                         }
                     }
-                    SelectionActionChip("Range…") {
-                        showRangeDialog = true
+                    item(key = "sel_none") {
+                        SelectionActionChip("None") {
+                            filteredReleases.forEach { rel -> selectionMap[rel.id] = false }
+                        }
                     }
-
-                    IconButton(
-                        onClick = { isAscending = !isAscending },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.SwapVert,
-                            contentDescription = "Sort",
-                            tint = colors.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    item(key = "sel_invert") {
+                        SelectionActionChip("Invert") {
+                            filteredReleases.forEach { rel -> selectionMap[rel.id] = !(selectionMap[rel.id] ?: false) }
+                        }
+                    }
+                    item(key = "sel_best") {
+                        SelectionActionChip("Best/Ep") {
+                            val bestIds = filteredReleases
+                                .groupBy { AnimeReleaseGrouper.extractEpisodeNumber(it.title) ?: it.id.hashCode() }
+                                .values
+                                .mapNotNull { group ->
+                                    group.maxByOrNull { (if (it.isTrusted) 1_000_000 else 0) + it.seeders }?.id
+                                }
+                                .toSet()
+                            groupedAnime.releases.forEach { rel ->
+                                selectionMap[rel.id] = rel.id in bestIds
+                            }
+                        }
+                    }
+                    item(key = "sel_range") {
+                        SelectionActionChip("Range…") {
+                            showRangeDialog = true
+                        }
+                    }
+                    item(key = "sel_sort") {
+                        IconButton(
+                            onClick = { isAscending = !isAscending },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.SwapVert,
+                                contentDescription = "Sort",
+                                tint = colors.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
 
                 Text(
                     text = "$selectedCount sel",
                     style = AppTypography.Caption.copy(fontWeight = FontWeight.Bold),
-                    color = if (selectedCount > 0) colors.primary else colors.textMuted
+                    color = if (selectedCount > 0) colors.primary else colors.textMuted,
+                    maxLines = 1
                 )
             }
 
@@ -558,30 +573,22 @@ fun EpisodeBatchSelectionSheet(
                             Text(".torrent", fontSize = 10.sp, maxLines = 1)
                         }
 
-                        // 4. Copy magnets
+                        // 4. Copy magnets (Binder/clipboard-safe with compact mode for large seasons)
                         OutlinedButton(
                             onClick = {
-                                val magnetItems = selectedReleases.mapNotNull { rel ->
+                                val magnetLinks = selectedReleases.mapNotNull { rel ->
                                     val cleanId = rel.id.removePrefix("rel-").removePrefix("rel_nyaa_").trim()
                                     val fallbackUrl = cleanId.takeIf { id -> id.isNotEmpty() && id.all(Char::isDigit) }
                                         ?.let { id -> TorrentClientBridge.buildTorrentUrlForId(context, id) }
-                                    val uri = rel.magnetUri?.takeIf { it.isNotBlank() }
+                                    rel.magnetUri?.takeIf { it.isNotBlank() }
                                         ?: rel.torrentUrl?.takeIf { it.isNotBlank() }
                                         ?: fallbackUrl
-                                        ?: return@mapNotNull null
-                                    rel.title to uri
                                 }
-                                if (magnetItems.isNotEmpty()) {
-                                    TorrentClientBridge.exportBatchMagnetsToTextFile(
+                                if (magnetLinks.isNotEmpty()) {
+                                    TorrentClientBridge.copyBatchMagnets(
                                         context = context,
-                                        batchTitle = "${groupedAnime.title}_S${groupedAnime.seasonNumber}",
-                                        items = magnetItems
-                                    )
-                                    val allMagnets = magnetItems.joinToString("\n") { it.second }
-                                    TorrentClientBridge.copyToClipboard(
-                                        context,
-                                        allMagnets,
-                                        toastMessage = "Copied ${magnetItems.size} links & exported file"
+                                        magnets = magnetLinks,
+                                        compactMode = magnetLinks.size > 12
                                     )
                                 }
                             },

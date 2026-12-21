@@ -276,7 +276,7 @@ fun SearchScreen(
                             brokerPrefs.setFeedDisplayMode(nextMode)
                         },
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(colors.surface)
                             .border(1.dp, colors.border, CircleShape)
@@ -286,7 +286,7 @@ fun SearchScreen(
                             FeedDisplayMode.PosterGrid -> Icons.Default.GridView
                             FeedDisplayMode.CompactList -> Icons.AutoMirrored.Filled.ViewList
                         }
-                        Icon(viewIcon, contentDescription = "Cycle View Mode", tint = colors.textPrimary, modifier = Modifier.size(19.dp))
+                        Icon(viewIcon, contentDescription = "Cycle View Mode", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                     }
 
                     IconButton(
@@ -301,29 +301,29 @@ fun SearchScreen(
                             onOpenPortal(portalUrl)
                         },
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(colors.surface)
                             .border(1.dp, colors.border, CircleShape)
                     ) {
-                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = colors.primary, modifier = Modifier.size(19.dp))
+                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = colors.primary, modifier = Modifier.size(18.dp))
                     }
 
                     Box(contentAlignment = Alignment.TopEnd) {
                         IconButton(
                             onClick = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(true)) },
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
                                 .background(colors.surface)
                                 .border(1.dp, if (hasActiveAdvancedFilters) colors.primary else colors.border, CircleShape)
                         ) {
-                            Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = if (hasActiveAdvancedFilters) colors.primary else colors.textSecondary, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = if (hasActiveAdvancedFilters) colors.primary else colors.textSecondary, modifier = Modifier.size(18.dp))
                         }
                         if (hasActiveAdvancedFilters) {
                             Box(
                                 modifier = Modifier
-                                    .padding(3.dp)
+                                    .padding(2.dp)
                                     .size(9.dp)
                                     .clip(CircleShape)
                                     .background(colors.primary)
@@ -414,6 +414,60 @@ fun SearchScreen(
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colors.primary,
                                 selectedLabelColor = colors.onPrimary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary
+                            ),
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+
+                    // Instant 1-tap quality / format filter chips (client-side, zero extra network call)
+                    items(listOf("1080p", "720p", "4K")) { res ->
+                        val isResActive = uiState.filterSelection.resolution.equals(res, ignoreCase = true)
+                        FilterChip(
+                            selected = isResActive,
+                            onClick = {
+                                val next = if (isResActive) null else res
+                                viewModel.onEvent(SearchUiEvent.ApplyFilters(uiState.filterSelection.copy(resolution = next)))
+                            },
+                            label = { Text(res, fontSize = 11.sp, fontWeight = if (isResActive) FontWeight.Bold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.primary,
+                                selectedLabelColor = colors.onPrimary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary
+                            ),
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                    item {
+                        val isHevc = uiState.filterSelection.codec.equals("HEVC", ignoreCase = true)
+                        FilterChip(
+                            selected = isHevc,
+                            onClick = {
+                                viewModel.onEvent(SearchUiEvent.ApplyFilters(uiState.filterSelection.copy(codec = if (isHevc) null else "HEVC")))
+                            },
+                            label = { Text("HEVC", fontSize = 11.sp, fontWeight = if (isHevc) FontWeight.Bold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.primarySubtle,
+                                selectedLabelColor = colors.primary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary
+                            ),
+                            shape = RoundedCornerShape(50)
+                        )
+                    }
+                    item {
+                        val isBatch = uiState.filterSelection.isBatchOnly
+                        FilterChip(
+                            selected = isBatch,
+                            onClick = {
+                                viewModel.onEvent(SearchUiEvent.ApplyFilters(uiState.filterSelection.copy(isBatchOnly = !isBatch)))
+                            },
+                            label = { Text("Batch", fontSize = 11.sp, fontWeight = if (isBatch) FontWeight.Bold else FontWeight.Medium) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.primarySubtle,
+                                selectedLabelColor = colors.primary,
                                 containerColor = colors.surface,
                                 labelColor = colors.textSecondary
                             ),
@@ -611,6 +665,10 @@ fun SearchScreen(
                             ) {
                             if (!uiState.isGroupedView) {
                                 item(key = "search_multiselect_header") {
+                                    val visibleIds = remember(uiState.results) {
+                                        uiState.results.filterIsInstance<SearchResultItem.ReleaseResult>().map { it.id }.toSet()
+                                    }
+                                    val allSelected = visibleIds.isNotEmpty() && visibleIds.all { it in uiState.selectedBatchIds }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -624,7 +682,7 @@ fun SearchScreen(
                                             color = colors.textMuted
                                         )
                                         Surface(
-                                            color = colors.surfaceVariant,
+                                            color = if (allSelected) colors.primarySubtle else colors.surfaceVariant,
                                             shape = RoundedCornerShape(50),
                                             modifier = Modifier.clickable { viewModel.onEvent(SearchUiEvent.SelectAllVisibleForBatch) }
                                         ) {
@@ -634,7 +692,12 @@ fun SearchScreen(
                                             ) {
                                                 Icon(Icons.Default.SelectAll, contentDescription = null, tint = colors.primary, modifier = Modifier.size(14.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Select All", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                                Text(
+                                                    text = if (allSelected) stringResource(R.string.select_none) else stringResource(R.string.select_all),
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (allSelected) colors.primary else colors.textPrimary
+                                                )
                                             }
                                         }
                                     }

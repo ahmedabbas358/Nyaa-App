@@ -597,6 +597,106 @@ fun SettingsScreen(
                                     colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary)
                                 )
                             }
+
+                            // 1DM & Large Batch Tuning Controls
+                            AniSettingRow(
+                                title = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.relay_compact_magnets),
+                                description = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.relay_compact_magnets_desc),
+                                icon = Icons.Default.Tune,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.compactMagnetsForBatch,
+                                        onCheckedChange = { prefs.setCompactMagnetsForBatch(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.relay_chunk_size_label),
+                                    style = AppTypography.BodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf(15, 25, 40, 0).forEach { cap ->
+                                        val active = brokerState.batchChunkSize == cap
+                                        Surface(
+                                            color = if (active) colors.primary else colors.surfaceVariant,
+                                            shape = AppShapes.pill,
+                                            border = if (active) null else BorderStroke(1.dp, colors.border),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { prefs.setBatchChunkSize(cap) }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 7.dp)) {
+                                                Text(
+                                                    text = if (cap == 0) androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.relay_chunk_all) else "$cap",
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (active) colors.onPrimary else colors.textPrimary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(modifier = Modifier.padding(horizontal = AppSpacing.md, vertical = 8.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Auto-Next Return Delay", style = AppTypography.BodySmall, color = colors.textPrimary)
+                                    Text("${brokerState.autoNextDelayMs} ms", style = AppTypography.numericSpeed, color = colors.primary)
+                                }
+                                Slider(
+                                    value = brokerState.autoNextDelayMs.toFloat(),
+                                    onValueChange = { prefs.setAutoNextDelayMs((it / 50f).toLong() * 50L) },
+                                    valueRange = 300f..2000f,
+                                    colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary)
+                                )
+                            }
+
+                            val oneDmPkg = installedClients.firstOrNull { TorrentClientBridge.is1dmPackage(it.packageName) }?.packageName
+                            if (oneDmPkg != null) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = AppSpacing.md, vertical = 10.dp)
+                                ) {
+                                    Button(
+                                        onClick = { TorrentClientBridge.trigger1dmStartAll(context, oneDmPkg) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.success.copy(alpha = 0.16f), contentColor = colors.success),
+                                        shape = AppShapes.pill,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.relay_1dm_start_all),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { TorrentClientBridge.trigger1dmPauseAll(context, oneDmPkg) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.warning.copy(alpha = 0.16f), contentColor = colors.warning),
+                                        shape = AppShapes.pill,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(
+                                            text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.relay_1dm_pause_all),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.5.sp
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -791,7 +891,7 @@ fun SettingsScreen(
                                     text = msg,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (ok) com.aniflow.core.ui.theme.SuccessGreen else com.aniflow.core.ui.theme.ErrorRose
+                                    color = if (ok) colors.success else colors.error
                                 )
                             }
                         }

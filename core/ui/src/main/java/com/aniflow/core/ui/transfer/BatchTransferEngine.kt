@@ -272,6 +272,16 @@ class BatchTransferEngine(
         }
     }
 
+    fun markIndicesRelayed(indices: Collection<Int>) {
+        val target = indices.toSet()
+        if (target.isEmpty()) return
+        _state.update { snap ->
+            snap.copy(
+                items = snap.items.map { if (it.index in target) it.copy(relayed = true) else it }
+            )
+        }
+    }
+
     fun markAllRelayed() {
         _state.update { snap ->
             snap.copy(items = snap.items.map { it.copy(relayed = true) })
@@ -290,9 +300,16 @@ class BatchTransferEngine(
         val filesByTitle = snap.items.mapNotNull { entry ->
             entry.cachedFile?.let { entry.item.title to it }
         }.toMap()
+        val filesByIndex = snap.items.mapNotNull { entry ->
+            entry.cachedFile?.let { entry.index to it }
+        }.toMap()
         val magnetsByTitle = snap.items.mapNotNull { entry ->
             val mag = entry.synthesizedMagnet ?: entry.item.magnetUrl
             mag?.takeIf { it.isNotBlank() }?.let { entry.item.title to it }
+        }.toMap()
+        val magnetsByIndex = snap.items.mapNotNull { entry ->
+            val mag = entry.synthesizedMagnet ?: entry.item.magnetUrl
+            mag?.takeIf { it.isNotBlank() }?.let { entry.index to it }
         }.toMap()
         val bytesByUrl = snap.items.mapNotNull { entry ->
             val url = entry.item.torrentUrl
@@ -305,8 +322,10 @@ class BatchTransferEngine(
             filesByTitle = filesByTitle,
             synthesizedMagnetsByTitle = magnetsByTitle,
             torrentBytesByUrl = bytesByUrl,
-            successCount = maxOf(uris.size, magnetsByTitle.size),
-            totalCount = snap.totalCount
+            successCount = maxOf(uris.size, magnetsByIndex.size),
+            totalCount = snap.totalCount,
+            filesByIndex = filesByIndex,
+            synthesizedMagnetsByIndex = magnetsByIndex
         )
     }
 
@@ -344,8 +363,8 @@ class BatchTransferEngine(
                         phase = BatchTransferPhase.COMPLETED,
                         estimatedBytesPerSec = 0L,
                         statusMessage = when {
-                            failed == 0 && ready > 0 -> "Ready (0ms): $ready/${snap.totalCount} verified & enriched"
-                            ready > 0 -> "Ready: $ready/${snap.totalCount} • $failed failed (tap Retry Failed)"
+                            failed == 0 && ready > 0 -> "Ready: $ready/${snap.totalCount} verified & enriched"
+                            ready > 0 -> "Ready: $ready/${snap.totalCount} • $failed failed"
                             else -> "Could not verify .torrents — magnet links remain available if present"
                         }
                     )
@@ -394,8 +413,9 @@ class BatchTransferEngine(
                 }
                 if (verified != null) {
                     val (bytes, meta) = verified
-                    val safeName = sanitizeName(item.title, "ep_${currentEntry.index + 1}")
-                    val outFile = File(cacheDir, "$safeName.torrent")
+                    val shortHash = meta.infoHash.take(8).ifBlank { currentEntry.index.toString() }
+                    val safeName = sanitizeName(item.title, "ep_${currentEntry.index + 1}").take(80)
+                    val outFile = File(cacheDir, "${currentEntry.index + 1}_${shortHash}_$safeName.torrent")
                     FileOutputStream(outFile).use { it.write(bytes) }
                     val contentUri = runCatching {
                         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
@@ -410,21 +430,25 @@ class BatchTransferEngine(
                     val elapsedSec = ((SystemClock.elapsedRealtime() - runStartElapsedMs).coerceAtLeast(100L)) / 1000.0
                     val speedBps = (totalBytes / elapsedSec).toLong()
 
-                    updateItem(itemId) {
-                        it.copy(
-                            status = BatchItemStatus.Verified(bytes.size.toLong(), meta.files.size),
-                            cachedFile = outFile,
-                            contentUri = contentUri,
-                            torrentBytes = bytes,
-                            synthesizedMagnet = synthesized,
-                            attempts = attempt
-                        )
-                    }
                     _state.update { snap ->
+                        val updatedItems = snap.items.map { entry ->
+                            if (entry.id == itemId) {
+                                entry.copy(
+                                    status = BatchItemStatus.Verified(bytes.size.toLong(), meta.files.size),
+                                    cachedFile = outFile,
+                                    contentUri = contentUri,
+                                    torrentBytes = bytes,
+                                    synthesizedMagnet = synthesized,
+                                    attempts = attempt
+                                )
+                            } else entry
+                        }
+                        val readyNow = updatedItems.count { it.status is BatchItemStatus.Verified || it.status is BatchItemStatus.MagnetReady }
                         snap.copy(
+                            items = updatedItems,
                             bytesTransferred = totalBytes,
                             estimatedBytesPerSec = speedBps,
-                            statusMessage = "Verified ${snap.verifiedCount}/${snap.totalCount}: ${item.title}"
+                            statusMessage = "Verified $readyNow/${snap.totalCount}: ${item.title}"
                         )
                     }
                     return

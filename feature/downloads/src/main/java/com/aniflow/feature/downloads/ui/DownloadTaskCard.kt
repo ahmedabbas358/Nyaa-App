@@ -93,8 +93,8 @@ fun DownloadTaskCard(
         else -> "STAGED"
     }
     val statusColor = when {
-        isRelayed -> SuccessGreen
-        isFailed -> ErrorRose
+        isRelayed -> colors.success
+        isFailed -> colors.error
         else -> colors.primary
     }
 
@@ -209,7 +209,7 @@ fun DownloadTaskCard(
                                 text = { Text("Copy Link / Magnet") },
                                 onClick = {
                                     showOverflowMenu = false
-                                    TorrentClientBridge.copyToClipboard(context, primaryLink, "Copied link")
+                                    TorrentClientBridge.copyToClipboard(context, primaryLink, label = task.title, toastMessage = "Copied link")
                                 }
                             )
                         }
@@ -258,7 +258,7 @@ fun DownloadTaskCard(
                     )
                     task.errorMessage?.takeIf { isFailed && it.isNotBlank() }?.let { err ->
                         Spacer(Modifier.height(3.dp))
-                        Text(text = err, fontSize = 11.sp, color = ErrorRose, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(text = err, fontSize = 11.sp, color = colors.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -276,7 +276,7 @@ fun DownloadTaskCard(
                         color = colors.surfaceVariant,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.clickable {
-                            TorrentClientBridge.copyToClipboard(context, primaryLink, "Copied link")
+                            TorrentClientBridge.copyToClipboard(context, primaryLink, label = task.title, toastMessage = "Copied link")
                         }
                     ) {
                         Row(

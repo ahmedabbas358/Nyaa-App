@@ -205,7 +205,8 @@ object ExternalLinkDispatcher {
         context: Context,
         items: List<RelayDispatchItem>,
         targetPackage: String?,
-        batchTitle: String
+        batchTitle: String,
+        compactMode: Boolean = false
     ): DispatchOutcome {
         if (items.isEmpty()) {
             return DispatchOutcome.ValidationFailed("Batch is empty")
@@ -228,7 +229,7 @@ object ExternalLinkDispatcher {
             if (validated.kind == LinkKind.MAGNET) {
                 RelayDispatchItem(
                     title = title,
-                    magnetUrl = MagnetBuilder.enrichMagnet(validated.normalized, title)
+                    magnetUrl = validated.normalized
                 )
             } else {
                 RelayDispatchItem(
@@ -238,17 +239,40 @@ object ExternalLinkDispatcher {
             }
         }
 
-        val launched = TorrentClientBridge.sendMultiLinksTextToApp(
-            context = context,
-            items = cleanItems,
-            targetPackage = targetPackage,
-            batchTitle = batchTitle
-        )
+        val useCompact = compactMode || cleanItems.size > com.aniflow.core.common.transfer.BatchDispatchPlanner.AUTO_COMPACT_THRESHOLD_ITEMS
         val dedupNote = buildString {
             append("${cleanItems.size} link(s)")
             if (report.duplicateCount > 0) append(" • ${report.duplicateCount} dup removed")
             if (report.invalidCount > 0) append(" • ${report.invalidCount} invalid skipped")
         }
+
+        if (TorrentClientBridge.is1dmPackage(targetPackage) && !targetPackage.isNullOrBlank()) {
+            val res = TorrentClientBridge.dispatchBatchTo1dm(
+                context = context,
+                items = cleanItems,
+                targetPackage = targetPackage,
+                batchTitle = batchTitle,
+                compactMode = useCompact
+            )
+            if (res.launched) {
+                recordActivity(
+                    context = context,
+                    category = ActivityCategory.RELAY,
+                    title = batchTitle,
+                    subtitle = "1DM (${res.channel.name}): $dedupNote"
+                )
+                return DispatchOutcome.SentDirect(targetPackage, res.itemCount, res.channel.name)
+            }
+            return DispatchOutcome.CopiedFallback(res.itemCount, res.message)
+        }
+
+        val launched = TorrentClientBridge.sendMultiLinksTextToApp(
+            context = context,
+            items = cleanItems,
+            targetPackage = targetPackage,
+            batchTitle = batchTitle,
+            compactMode = useCompact
+        )
 
         return if (launched) {
             recordActivity(
@@ -263,7 +287,7 @@ object ExternalLinkDispatcher {
                 DispatchOutcome.OpenedChooser(cleanItems.size, "BATCH_TEXT")
             }
         } else {
-            val instruction = "Copied $dedupNote — open your downloader and paste the list."
+            val instruction = "Saved / copied $dedupNote — open your downloader to import."
             postToast(context, instruction, Toast.LENGTH_LONG)
             DispatchOutcome.CopiedFallback(cleanItems.size, instruction)
         }

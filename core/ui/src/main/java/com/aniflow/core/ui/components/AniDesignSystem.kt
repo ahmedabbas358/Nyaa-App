@@ -382,18 +382,19 @@ fun AniLandscapeMediaCard(
 @Composable
 fun AniStatusBadge(
     label: String,
-    color: Color = PrimaryIndigo,
+    color: Color = Color.Unspecified,
     modifier: Modifier = Modifier
 ) {
+    val resolvedColor = if (color == Color.Unspecified) AniFlowTheme.colors.primary else color
     Surface(
-        color = color.copy(alpha = 0.15f),
+        color = resolvedColor.copy(alpha = 0.16f),
         shape = AppShapes.small,
-        border = androidx.compose.foundation.BorderStroke(1.dp, color.copy(alpha = 0.35f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, resolvedColor.copy(alpha = 0.38f)),
         modifier = modifier
     ) {
         Text(
             text = label,
-            color = color,
+            color = resolvedColor,
             style = AppTypography.caption.copy(fontSize = 11.sp),
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
@@ -2258,7 +2259,7 @@ fun SwarmMetricPill(
         Text(
             text = "S:$seeders",
             style = AppTypography.numericSpeed.copy(fontSize = 11.sp),
-            color = SuccessGreen,
+            color = colors.success,
             fontWeight = FontWeight.Bold
         )
         Text(

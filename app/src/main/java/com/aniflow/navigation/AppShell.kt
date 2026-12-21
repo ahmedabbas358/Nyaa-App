@@ -257,9 +257,10 @@ private fun PrecisionDockedBottomBar(
     modifier: Modifier = Modifier
 ) {
     val colors = AniFlowTheme.colors
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Surface(
         color = colors.dockContainer,
-        shadowElevation = if (colors.isDark) 0.dp else 6.dp,
+        shadowElevation = if (colors.isDark) 0.dp else 8.dp,
         modifier = modifier
             .fillMaxWidth()
             .zIndex(AppZIndex.BottomBar)
@@ -271,7 +272,7 @@ private fun PrecisionDockedBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .height(64.dp)
+                    .height(66.dp)
                     .padding(horizontal = 6.dp)
             ) {
                 destinations.forEach { dest ->
@@ -285,7 +286,7 @@ private fun PrecisionDockedBottomBar(
                         label = "dockIndicatorBg"
                     )
                     val pillWidth by animateDpAsState(
-                        targetValue = if (selected) 56.dp else 0.dp,
+                        targetValue = if (selected) 58.dp else 0.dp,
                         animationSpec = tween(220),
                         label = "dockIndicatorWidth"
                     )
@@ -316,14 +317,19 @@ private fun PrecisionDockedBottomBar(
                                 interactionSource = interactionSource,
                                 indication = null,
                                 role = Role.Tab,
-                                onClick = { onSelect(dest) }
+                                onClick = {
+                                    if (!selected) {
+                                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    }
+                                    onSelect(dest)
+                                }
                             )
                             .semantics { contentDescription = title }
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .width(56.dp)
+                                .width(58.dp)
                                 .height(32.dp)
                         ) {
                             Box(

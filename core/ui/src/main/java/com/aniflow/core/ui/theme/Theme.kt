@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -38,43 +39,47 @@ fun AniFlowTheme(
         ThemeMode.Light -> false
     }
 
-    val aniColors = createAniFlowColorScheme(isDark = isDark, accent = themeAccent)
-    val materialColors = if (isDark) {
-        darkColorScheme(
-            primary = aniColors.primary,
-            onPrimary = aniColors.onPrimary,
-            primaryContainer = aniColors.primarySubtle,
-            onPrimaryContainer = aniColors.primary,
-            secondary = aniColors.secondary,
-            onSecondary = aniColors.onSecondary,
-            background = aniColors.background,
-            onBackground = aniColors.textPrimary,
-            surface = aniColors.surface,
-            onSurface = aniColors.textPrimary,
-            surfaceVariant = aniColors.surfaceVariant,
-            onSurfaceVariant = aniColors.textSecondary,
-            outline = aniColors.border,
-            error = aniColors.error,
-            onError = Color.White
-        )
-    } else {
-        lightColorScheme(
-            primary = aniColors.primary,
-            onPrimary = aniColors.onPrimary,
-            primaryContainer = aniColors.primarySubtle,
-            onPrimaryContainer = aniColors.textPrimary,
-            secondary = aniColors.secondary,
-            onSecondary = aniColors.onSecondary,
-            background = aniColors.background,
-            onBackground = aniColors.textPrimary,
-            surface = aniColors.surface,
-            onSurface = aniColors.textPrimary,
-            surfaceVariant = aniColors.surfaceVariant,
-            onSurfaceVariant = aniColors.textSecondary,
-            outline = aniColors.border,
-            error = aniColors.error,
-            onError = Color.White
-        )
+    val aniColors = remember(isDark, themeAccent) {
+        createAniFlowColorScheme(isDark = isDark, accent = themeAccent)
+    }
+    val materialColors = remember(aniColors) {
+        if (isDark) {
+            darkColorScheme(
+                primary = aniColors.primary,
+                onPrimary = aniColors.onPrimary,
+                primaryContainer = aniColors.primarySubtle,
+                onPrimaryContainer = aniColors.primary,
+                secondary = aniColors.secondary,
+                onSecondary = aniColors.onSecondary,
+                background = aniColors.background,
+                onBackground = aniColors.textPrimary,
+                surface = aniColors.surface,
+                onSurface = aniColors.textPrimary,
+                surfaceVariant = aniColors.surfaceVariant,
+                onSurfaceVariant = aniColors.textSecondary,
+                outline = aniColors.border,
+                error = aniColors.error,
+                onError = Color.White
+            )
+        } else {
+            lightColorScheme(
+                primary = aniColors.primary,
+                onPrimary = aniColors.onPrimary,
+                primaryContainer = aniColors.primarySubtle,
+                onPrimaryContainer = aniColors.textPrimary,
+                secondary = aniColors.secondary,
+                onSecondary = aniColors.onSecondary,
+                background = aniColors.background,
+                onBackground = aniColors.textPrimary,
+                surface = aniColors.surface,
+                onSurface = aniColors.textPrimary,
+                surfaceVariant = aniColors.surfaceVariant,
+                onSurfaceVariant = aniColors.textSecondary,
+                outline = aniColors.border,
+                error = aniColors.error,
+                onError = Color.White
+            )
+        }
     }
 
     CompositionLocalProvider(

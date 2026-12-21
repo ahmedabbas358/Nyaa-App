@@ -33,8 +33,8 @@
     <string name="search_history_earlier">سابقاً</string>
 
     <!-- Home Sections -->
-    <string name="home_title">أنيفلو</string>
-    <string name="home_subtitle">اكتشف. نظّم. شاهد.</string>
+    <string name="home_title">نيافلو</string>
+    <string name="home_subtitle">اكتشف. نظّم. أرسل.</string>
     <string name="home_continue_watching">متابعة المشاهدة</string>
     <string name="home_recently_added">أُضيف مؤخراً</string>
     <string name="home_new_releases">إصدارات جديدة</string>
@@ -529,4 +529,35 @@
     <string name="more_title">المزيد</string>
     <string name="more_group_library">المكتبة والتحميل</string>
     <string name="more_group_system">المظهر والخوادم والنظام</string>
+
+    <!-- v5.1 1DM Safe Batch Relay & Controls -->
+    <string name="relay_compact_magnets">روابط مغناطيس مضغوطة</string>
+    <string name="relay_compact_magnets_desc">يقلّل حجم الدفعات الكبيرة بنسبة ~70% لمنع أخطاء الإرسال لـ 1DM</string>
+    <string name="relay_chunk_size_label">حجم الجزء الآمن للدفعة</string>
+    <string name="relay_chunk_all">الكل</string>
+    <string name="relay_send_chunk_btn">إرسال الجزء %1$d/%2$d (%3$s)</string>
+    <string name="relay_copy_chunk_btn">نسخ الجزء</string>
+    <string name="relay_export_txt_unlimited">تصدير ملف .txt نظيف (بلا حدود)</string>
+    <string name="relay_1dm_start_all">تشغيل الكل</string>
+    <string name="relay_1dm_pause_all">إيقاف الكل</string>
+    <string name="relay_1dm_controls_title">تحكم عن بُعد في 1DM</string>
+    <string name="relay_auto_next_return">إرسال التالي تلقائياً عند العودة</string>
+    <string name="relay_auto_next_desc">ارجع من %1$s لإرسال العنصر التالي تلقائياً</string>
+    <string name="relay_filter_all">الكل</string>
+    <string name="relay_filter_ready">جاهز</string>
+    <string name="relay_filter_failed">فشل</string>
+    <string name="relay_filter_sent">تم الإرسال</string>
+    <string name="relay_filter_pending">قيد الانتظار</string>
+    <string name="relay_queue_search_hint">تصفية عناصر الدفعة…</string>
+    <string name="relay_payload_warning">حجم كبير (%1$s) — تم تفعيل الضغط والتقسيم الآمن تلقائياً</string>
+    <string name="relay_retry_failed">إعادة الفاشلة (%1$d)</string>
+    <string name="relay_queue_reset">إعادة ضبط</string>
+    <string name="relay_individual_queue">القائمة (%1$d/%2$d مُرسل)</string>
+    <string name="import_from_file">استيراد ملف .txt أو .torrent</string>
+    <string name="import_dedup_badge">حُذف %1$d مكرر</string>
+    <string name="relay_tuning_title">ضبط 1DM والدفعات الكبيرة</string>
+    <string name="relay_tuning_subtitle">لمنع سقوط أو فشل الروابط عند إرسال 50–500 أنمي دفعة واحدة</string>
+    <string name="relay_clear_failed">مسح الفاشلة (%1$d)</string>
+    <string name="relay_send_all_1dm">إرسال %1$d رابط إلى %2$s</string>
+    <string name="relay_copy_and_open">نسخ %1$d رابط وفتح %2$s</string>
 </resources>

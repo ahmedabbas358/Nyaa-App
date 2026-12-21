@@ -308,11 +308,18 @@ class SearchViewModel(
 
     private fun selectAllVisibleForBatch() {
         _uiState.update { state ->
-            val ids = state.results
+            val visibleIds = state.results
                 .filterIsInstance<SearchResultItem.ReleaseResult>()
                 .map { it.id }
                 .toSet()
-            state.copy(selectedBatchIds = ids)
+            val allAlreadySelected = visibleIds.isNotEmpty() && visibleIds.all { it in state.selectedBatchIds }
+            state.copy(
+                selectedBatchIds = if (allAlreadySelected) {
+                    state.selectedBatchIds - visibleIds
+                } else {
+                    state.selectedBatchIds + visibleIds
+                }
+            )
         }
     }
 

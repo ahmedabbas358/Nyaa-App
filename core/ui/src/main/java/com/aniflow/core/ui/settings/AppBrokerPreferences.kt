@@ -34,7 +34,10 @@ data class BrokerSettingsSnapshot(
     val aria2RpcSecret: String = "",
     val qbittorrentUrl: String = "",
     val qbittorrentUsername: String = "",
-    val qbittorrentPassword: String = ""
+    val qbittorrentPassword: String = "",
+    val batchChunkSize: Int = 25,
+    val compactMagnetsForBatch: Boolean = true,
+    val autoNextDelayMs: Long = 650L
 )
 
 /**
@@ -52,8 +55,8 @@ class AppBrokerPreferences private constructor(context: Context) {
     private fun loadSnapshot(): BrokerSettingsSnapshot {
         val themeStr = prefs.getString(KEY_THEME_MODE, ThemeMode.Dark.name) ?: ThemeMode.Dark.name
         val theme = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.Dark)
-        val accentStr = prefs.getString(KEY_THEME_ACCENT, ThemeAccent.MidnightIndigo.name) ?: ThemeAccent.MidnightIndigo.name
-        val accent = runCatching { ThemeAccent.valueOf(accentStr) }.getOrDefault(ThemeAccent.MidnightIndigo)
+        val accentStr = prefs.getString(KEY_THEME_ACCENT, ThemeAccent.ObsidianLime.name) ?: ThemeAccent.ObsidianLime.name
+        val accent = runCatching { ThemeAccent.valueOf(accentStr) }.getOrDefault(ThemeAccent.ObsidianLime)
         val displayStr = prefs.getString(KEY_FEED_DISPLAY_MODE, FeedDisplayMode.PosterCards.name) ?: FeedDisplayMode.PosterCards.name
         val displayMode = runCatching { FeedDisplayMode.valueOf(displayStr) }.getOrDefault(FeedDisplayMode.PosterCards)
         val mirror = normalizeMirror(prefs.getString(KEY_NYAA_MIRROR, "https://nyaa.si/") ?: "https://nyaa.si/")
@@ -65,7 +68,7 @@ class AppBrokerPreferences private constructor(context: Context) {
             autoCheckUpdates = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true),
             dismissedUpdateTag = prefs.getString(KEY_DISMISSED_UPDATE_TAG, "") ?: "",
             nyaaMirrorUrl = mirror,
-            maxConcurrentRelays = prefs.getInt(KEY_MAX_CONCURRENT, 3).coerceIn(1, 10),
+            maxConcurrentRelays = prefs.getInt(KEY_MAX_CONCURRENT, 4).coerceIn(1, 8),
             downloadDirectory = prefs.getString(KEY_DOWNLOAD_DIR, "Download/NyaaFlow") ?: "Download/NyaaFlow",
             preferredClientPackage = prefs.getString(KEY_PREFERRED_CLIENT, "") ?: "",
             autoSyncIntervalSeconds = prefs.getLong(KEY_SYNC_INTERVAL_SEC, 120L).coerceAtLeast(30L),
@@ -75,7 +78,10 @@ class AppBrokerPreferences private constructor(context: Context) {
             aria2RpcSecret = prefs.getString(KEY_ARIA2_SECRET, "") ?: "",
             qbittorrentUrl = prefs.getString(KEY_QBIT_URL, "") ?: "",
             qbittorrentUsername = prefs.getString(KEY_QBIT_USER, "") ?: "",
-            qbittorrentPassword = prefs.getString(KEY_QBIT_PASS, "") ?: ""
+            qbittorrentPassword = prefs.getString(KEY_QBIT_PASS, "") ?: "",
+            batchChunkSize = prefs.getInt(KEY_BATCH_CHUNK_SIZE, 25).let { if (it <= 0) 0 else it.coerceIn(5, 100) },
+            compactMagnetsForBatch = prefs.getBoolean(KEY_COMPACT_MAGNETS_BATCH, true),
+            autoNextDelayMs = prefs.getLong(KEY_AUTO_NEXT_DELAY_MS, 650L).coerceIn(300L, 2500L)
         )
     }
 
@@ -117,7 +123,7 @@ class AppBrokerPreferences private constructor(context: Context) {
     }
 
     fun setMaxConcurrentRelays(count: Int) {
-        val clamped = count.coerceIn(1, 10)
+        val clamped = count.coerceIn(1, 8)
         prefs.edit().putInt(KEY_MAX_CONCURRENT, clamped).apply()
         _state.value = _state.value.copy(maxConcurrentRelays = clamped)
     }
@@ -148,6 +154,23 @@ class AppBrokerPreferences private constructor(context: Context) {
     fun setWebPortalDarkCss(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_WEB_DARK_CSS, enabled).apply()
         _state.value = _state.value.copy(webPortalDarkCss = enabled)
+    }
+
+    fun setBatchChunkSize(size: Int) {
+        val normalized = if (size <= 0) 0 else size.coerceIn(5, 100)
+        prefs.edit().putInt(KEY_BATCH_CHUNK_SIZE, normalized).apply()
+        _state.value = _state.value.copy(batchChunkSize = normalized)
+    }
+
+    fun setCompactMagnetsForBatch(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_COMPACT_MAGNETS_BATCH, enabled).apply()
+        _state.value = _state.value.copy(compactMagnetsForBatch = enabled)
+    }
+
+    fun setAutoNextDelayMs(delayMs: Long) {
+        val clamped = delayMs.coerceIn(300L, 2500L)
+        prefs.edit().putLong(KEY_AUTO_NEXT_DELAY_MS, clamped).apply()
+        _state.value = _state.value.copy(autoNextDelayMs = clamped)
     }
 
     fun setAria2Config(rpcUrl: String, secret: String) {
@@ -200,6 +223,9 @@ class AppBrokerPreferences private constructor(context: Context) {
         private const val KEY_QBIT_URL = "qbit_url"
         private const val KEY_QBIT_USER = "qbit_user"
         private const val KEY_QBIT_PASS = "qbit_pass"
+        private const val KEY_BATCH_CHUNK_SIZE = "batch_chunk_size"
+        private const val KEY_COMPACT_MAGNETS_BATCH = "compact_magnets_batch"
+        private const val KEY_AUTO_NEXT_DELAY_MS = "auto_next_delay_ms"
 
         @Volatile
         private var instance: AppBrokerPreferences? = null

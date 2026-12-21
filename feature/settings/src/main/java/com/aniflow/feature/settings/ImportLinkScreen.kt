@@ -1,6 +1,9 @@
 package com.aniflow.feature.settings
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,15 +23,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -54,10 +58,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.common.torrent.MagnetBuilder
+import com.aniflow.core.ui.R
 import com.aniflow.core.ui.components.BentoHeroCard
 import com.aniflow.core.ui.components.TorrentClientDispatchModal
 import com.aniflow.core.ui.settings.AppBrokerPreferences
@@ -65,7 +71,6 @@ import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.SuccessGreen
 import com.aniflow.core.ui.util.TorrentClientBridge
 
 private data class ParsedImportEntry(
@@ -76,15 +81,21 @@ private data class ParsedImportEntry(
     val kindLabel: String
 )
 
-private fun parseBatchImportLines(raw: String, activeBaseMirror: String): List<ParsedImportEntry> {
+private data class ParsedBatchResult(
+    val entries: List<ParsedImportEntry>,
+    val duplicateLinesRemoved: Int
+)
+
+private fun parseBatchImportLines(raw: String, activeBaseMirror: String): ParsedBatchResult {
     val cleanMirror = activeBaseMirror.trimEnd('/')
-    val lines = raw.lineSequence()
+    val nonBlank = raw.lineSequence()
         .map { it.trim() }
         .filter { it.isNotBlank() }
-        .distinct()
         .toList()
+    val lines = nonBlank.distinct()
+    val dupCount = (nonBlank.size - lines.size).coerceAtLeast(0)
 
-    return lines.mapIndexedNotNull { idx, line ->
+    val entries = lines.mapIndexedNotNull { idx, line ->
         when {
             line.startsWith("magnet:?", ignoreCase = true) -> {
                 val dn = runCatching {
@@ -118,11 +129,13 @@ private fun parseBatchImportLines(raw: String, activeBaseMirror: String): List<P
             else -> null
         }
     }
+    return ParsedBatchResult(entries, dupCount)
 }
 
 /**
  * ImportLinkScreen — Multi-Link Batch Import & Relay Broker.
- * Supports multi-line paste of magnets, `.torrent` URLs, `nyaa.si/view/<id>`, and 40-char hex InfoHashes.
+ * Supports multi-line paste OR importing `.txt` files with 100s of magnets, `.torrent` URLs,
+ * `nyaa.si/view/<id>` links, and 40-char hex InfoHashes.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,9 +154,24 @@ fun ImportLinkScreen(
     var linkInput by remember(initialLink) { mutableStateOf(initialLink) }
     var showDispatchModal by remember { mutableStateOf(false) }
 
-    val parsedEntries = remember(linkInput, brokerSettings.nyaaMirrorUrl) {
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()?.takeIf { it.isNotBlank() }?.let { text ->
+                linkInput = text.trim()
+                val count = parseBatchImportLines(text, brokerSettings.nyaaMirrorUrl).entries.size
+                Toast.makeText(context, "Loaded $count links from file", Toast.LENGTH_SHORT).show()
+            } ?: Toast.makeText(context, "Could not read text from file", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val parseResult = remember(linkInput, brokerSettings.nyaaMirrorUrl) {
         parseBatchImportLines(linkInput, brokerSettings.nyaaMirrorUrl)
     }
+    val parsedEntries = parseResult.entries
     val firstNyaaViewUrl = parsedEntries.firstNotNullOfOrNull { it.nyaaViewUrl }
 
     Scaffold(
@@ -172,43 +200,71 @@ fun ImportLinkScreen(
             verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
             BentoHeroCard(
-                eyebrow = "BATCH PASTE RELAY",
-                title = if (parsedEntries.isEmpty()) "Paste 1 or 100 links at once" else "${parsedEntries.size} link${if (parsedEntries.size == 1) "" else "s"} ready",
+                eyebrow = "BATCH PASTE & .TXT RELAY",
+                title = if (parsedEntries.isEmpty()) "Paste or import 1–500+ links" else "${parsedEntries.size} link${if (parsedEntries.size == 1) "" else "s"} ready",
                 subtitle = "Supports magnet:? URIs, .torrent URLs, nyaa.si/view/... links, and 40-char hex hashes.",
-                badgeText = "${parsedEntries.size} PARSED"
+                badgeText = if (parseResult.duplicateLinesRemoved > 0) {
+                    "${parsedEntries.size} • -${parseResult.duplicateLinesRemoved} DUP"
+                } else {
+                    "${parsedEntries.size} PARSED"
+                }
             )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Links & InfoHashes",
-                    style = AppTypography.Caption,
-                    color = colors.textSecondary,
-                    fontWeight = FontWeight.SemiBold
-                )
                 Surface(
                     color = colors.primary,
                     shape = AppShapes.pill,
-                    modifier = Modifier.clickable {
-                        val clipText = clipboardManager.getText()?.text
-                        if (!clipText.isNullOrBlank()) {
-                            linkInput = clipText.trim()
-                            Toast.makeText(context, "Pasted from clipboard", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            val clipText = clipboardManager.getText()?.text
+                            if (!clipText.isNullOrBlank()) {
+                                linkInput = clipText.trim()
+                                Toast.makeText(context, "Pasted from clipboard", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                            }
                         }
-                    }
                 ) {
                     Row(
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Paste Clipboard", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
+                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Paste Clipboard", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary, maxLines = 1)
+                    }
+                }
+
+                Surface(
+                    color = colors.primarySubtle,
+                    shape = AppShapes.pill,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            filePickerLauncher.launch(arrayOf("text/plain", "text/*"))
+                        }
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(Icons.Default.Description, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.import_from_file),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -261,10 +317,24 @@ fun ImportLinkScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = SuccessGreen, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Parsed Batch Preview (${parsedEntries.size})", style = AppTypography.Caption, color = SuccessGreen, fontWeight = FontWeight.Bold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Check, contentDescription = null, tint = colors.success, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Parsed Batch Preview (${parsedEntries.size})", style = AppTypography.Caption, color = colors.success, fontWeight = FontWeight.Bold)
+                            }
+                            if (parseResult.duplicateLinesRemoved > 0) {
+                                Text(
+                                    text = stringResource(R.string.import_dedup_badge, parseResult.duplicateLinesRemoved),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.warning
+                                )
+                            }
                         }
                         parsedEntries.take(8).forEach { entry ->
                             Row(
@@ -322,8 +392,11 @@ fun ImportLinkScreen(
 
                     OutlinedButton(
                         onClick = {
-                            val allLinks = parsedEntries.joinToString("\n") { it.relayLink }
-                            TorrentClientBridge.copyToClipboard(context, allLinks, "Copied ${parsedEntries.size} links")
+                            TorrentClientBridge.copyBatchMagnets(
+                                context = context,
+                                magnets = parsedEntries.map { it.relayLink },
+                                compactMode = brokerSettings.compactMagnetsForBatch
+                            )
                         },
                         shape = AppShapes.pill,
                         modifier = Modifier.weight(0.9f)

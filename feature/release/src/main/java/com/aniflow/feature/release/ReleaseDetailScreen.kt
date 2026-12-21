@@ -595,7 +595,7 @@ fun ReleaseDetailScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable {
-                                                TorrentClientBridge.copyToClipboard(context, infoHashHex, "InfoHash copied")
+                                                TorrentClientBridge.copyToClipboard(context, infoHashHex, label = "InfoHash", toastMessage = "InfoHash copied")
                                             }
                                     ) {
                                         Row(
