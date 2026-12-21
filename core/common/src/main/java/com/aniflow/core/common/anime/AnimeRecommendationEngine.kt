@@ -149,16 +149,16 @@ object AnimeRecommendationEngine {
         return candidates
             .distinctBy { it.anilistId }
             .filter { it.anilistId != anchor.anilistId }
-            .map { cand ->
+            .mapNotNull { cand ->
                 val candGenres = cand.genres.map { it.lowercase() }.toSet()
                 val union = (anchorGenres + candGenres).size.coerceAtLeast(1)
                 val jaccard = anchorGenres.intersect(candGenres).size.toDouble() / union.toDouble()
                 val studioBonus = if (cand.studios.any { it.lowercase() in anchorStudios }) 0.35 else 0.0
+                if (jaccard <= 0.0 && studioBonus <= 0.0) return@mapNotNull null
                 val formatBonus = if (cand.format == anchor.format) 0.15 else 0.0
                 val scoreBonus = ((cand.averageScore ?: 60) / 100.0) * 0.2
                 cand to (jaccard * 2.0 + studioBonus + formatBonus + scoreBonus)
             }
-            .filter { it.second > 0.25 }
             .sortedByDescending { it.second }
             .map { it.first }
             .take(limit)

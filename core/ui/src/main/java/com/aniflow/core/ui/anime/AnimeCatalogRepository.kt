@@ -202,35 +202,35 @@ object AnimeCatalogRepository {
             args += "search: ${"$"}search"
             variables.put("search", filter.query.trim())
         }
-        if (filter.format != null) {
+        filter.format?.let { fmt ->
             varDefs += "${"$"}format: MediaFormat"
             args += "format: ${"$"}format"
-            variables.put("format", filter.format.apiValue)
+            variables.put("format", fmt.apiValue)
         }
-        if (!filter.genre.isNullOrBlank()) {
+        filter.genre?.takeIf { it.isNotBlank() }?.let { g ->
             varDefs += "${"$"}genre: String"
             args += "genre: ${"$"}genre"
-            variables.put("genre", filter.genre)
+            variables.put("genre", g)
         }
-        if (filter.year != null) {
+        filter.year?.let { yr ->
             varDefs += "${"$"}seasonYear: Int"
             args += "seasonYear: ${"$"}seasonYear"
-            variables.put("seasonYear", filter.year)
+            variables.put("seasonYear", yr)
         }
-        if (filter.season != null) {
+        filter.season?.let { sn ->
             varDefs += "${"$"}season: MediaSeason"
             args += "season: ${"$"}season"
-            variables.put("season", filter.season.apiValue)
+            variables.put("season", sn.apiValue)
         }
-        if (filter.status != null) {
+        filter.status?.let { st ->
             varDefs += "${"$"}status: MediaStatus"
             args += "status: ${"$"}status"
-            variables.put("status", filter.status.apiValue)
+            variables.put("status", st.apiValue)
         }
-        if (filter.minScorePercent != null && filter.minScorePercent > 0) {
+        filter.minScorePercent?.takeIf { it > 0 }?.let { minScore ->
             varDefs += "${"$"}minScore: Int"
             args += "averageScore_greater: ${"$"}minScore"
-            variables.put("minScore", filter.minScorePercent - 1)
+            variables.put("minScore", minScore - 1)
         }
 
         val query = """

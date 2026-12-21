@@ -168,9 +168,10 @@ fun AnimeCatalogDetailScreen(
 
         val item = d.item
         val episodeNumbers = remember(d.streamingEpisodes, item.episodes) {
+            val epCount = item.episodes
             when {
                 d.streamingEpisodes.isNotEmpty() -> d.streamingEpisodes.map { it.number }
-                item.episodes != null && item.episodes!! > 0 -> (1..item.episodes!!.coerceAtMost(150)).toList()
+                epCount != null && epCount > 0 -> (1..epCount.coerceAtMost(150)).toList()
                 else -> emptyList()
             }
         }

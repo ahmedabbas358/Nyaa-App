@@ -339,7 +339,8 @@ private fun MyAnimeRowCard(
                     modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val canIncrement = entry.totalEpisodes == null || entry.watchedEpisodes < entry.totalEpisodes
+                    val totalEps = entry.totalEpisodes
+                    val canIncrement = totalEps == null || entry.watchedEpisodes < totalEps
                     if (canIncrement) {
                         OutlinedButton(
                             onClick = onIncrementEpisode,
