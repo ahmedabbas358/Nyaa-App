@@ -585,6 +585,12 @@ fun HomeScreen(
     onOpenPortal: (String?) -> Unit = {},
     onReleaseClick: (String) -> Unit = {},
     onMediaPlayClick: (String) -> Unit = {},
+    onAnimeCatalogClick: (Int) -> Unit = {},
+    onExploreWithGenre: (String) -> Unit = {},
+    onExploreWithPreset: (format: String?, status: String?, sort: String?) -> Unit = { _, _, _ -> },
+    onResumePlayback: (com.aniflow.core.ui.anime.EpisodePlaybackProgress) -> Unit = {},
+    onNavigateToMyAnime: () -> Unit = {},
+    onNavigateToCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -602,6 +608,7 @@ fun HomeScreen(
     var batchModalReleases by remember { mutableStateOf<List<ReleaseUiModel>?>(null) }
     var availableUpdate by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var homePlatformMode by remember { mutableStateOf(0) } // 0 = Discover (Anime Platform), 1 = Nyaa Live Feed
 
     LaunchedEffect(brokerSettings.autoCheckUpdates) {
         if (brokerSettings.autoCheckUpdates && availableUpdate == null) {
@@ -743,92 +750,135 @@ fun HomeScreen(
         modifier = modifier
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize()) {
-            when {
-                state.isLoading && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(paddingValues)
-                    ) {
-                        AniSkeletonList(count = 6)
+            Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+                // Sleek Platform Switcher: Discover (Anime Platform) | Nyaa Live Feed
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    listOf(
+                        0 to stringResource(R.string.platform_tab_discover),
+                        1 to stringResource(R.string.platform_tab_nyaa_live)
+                    ).forEach { (idx, label) ->
+                        val active = homePlatformMode == idx
+                        Surface(
+                            color = if (active) colors.primary else colors.surfaceVariant,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { homePlatformMode = idx }
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) colors.onPrimary else colors.textSecondary
+                                )
+                            }
+                        }
                     }
                 }
-                state.error != null && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
-                    AniErrorState(
-                        title = stringResource(R.string.state_error),
-                        reason = state.error.orEmpty(),
-                        onRetry = viewModel::onRefresh,
-                        secondaryActionText = stringResource(R.string.broker_open_live_portal),
-                        onSecondaryAction = { onOpenPortal(null) },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(paddingValues)
+
+                if (homePlatformMode == 0) {
+                    AnimeDiscoverContent(
+                        onAnimeClick = onAnimeCatalogClick,
+                        onExploreWithGenre = onExploreWithGenre,
+                        onExploreWithPreset = onExploreWithPreset,
+                        onResumePlayback = onResumePlayback,
+                        onNavigateToMyAnime = onNavigateToMyAnime,
+                        onNavigateToCalendar = onNavigateToCalendar,
+                        bottomContentPadding = bottomDockPadding + 20.dp,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-                else -> {
-                    HomeDashboardContent(
-                        state = state,
-                        activeMirror = brokerSettings.nyaaMirrorUrl,
-                        displayMode = brokerSettings.feedDisplayMode,
-                        stagedReleaseIds = stagedReleaseIds,
-                        favoriteReleaseIds = collectionsState.favoriteReleases.map { it.releaseId }.toSet(),
-                        pinnedUploaders = collectionsState.pinnedUploaders,
-                        savedSearches = collectionsState.savedSearches,
-                        onToggleFavorite = { release ->
-                            val added = collectionsStore.toggleFavoriteRelease(
-                                SavedFavoriteRelease(
-                                    releaseId = release.id,
-                                    title = release.title,
-                                    animeTitle = release.animeTitle.ifBlank { release.title },
-                                    uploader = release.uploader,
-                                    resolution = release.resolution,
-                                    sizeFormatted = release.sizeFormatted,
-                                    magnetUrl = release.magnetUrl,
-                                    torrentUrl = TorrentClientBridge.resolveTorrentUrlOrNull(context, release.torrentUrl)
-                                )
-                            )
-                            Toast.makeText(
-                                context,
-                                if (added) "Added to Favorites" else "Removed from Favorites",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        onCycleDisplayMode = {
-                            val nextMode = when (brokerSettings.feedDisplayMode) {
-                                FeedDisplayMode.PosterCards -> FeedDisplayMode.PosterGrid
-                                FeedDisplayMode.PosterGrid -> FeedDisplayMode.CompactList
-                                FeedDisplayMode.CompactList -> FeedDisplayMode.PosterCards
+                } else {
+                    when {
+                        state.isLoading && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                AniSkeletonList(count = 6)
                             }
-                            brokerPrefs.setFeedDisplayMode(nextMode)
-                        },
-                        availableUpdate = availableUpdate,
-                        onViewUpdate = { showUpdateDialog = true },
-                        onDismissUpdateBanner = {
-                            availableUpdate?.let { brokerPrefs.setDismissedUpdateTag(it.tagName) }
-                            availableUpdate = null
-                        },
-                        bottomDockPadding = bottomDockPadding,
-                        selectedReleaseIds = selectedReleaseIds,
-                        onToggleSelectRelease = { id ->
-                            if (selectedReleaseIds.contains(id)) selectedReleaseIds.remove(id)
-                            else selectedReleaseIds.add(id)
-                        },
-                        onNavigateToSearch = onNavigateToSearch,
-                        onNavigateToDownloads = onNavigateToDownloads,
-                        onNavigateToImport = onNavigateToImport,
-                        onNavigateToFavorites = onNavigateToFavorites,
-                        onSearchUploader = onSearchUploader,
-                        onRunSavedSearch = onRunSavedSearch,
-                        onOpenPortal = { onOpenPortal(null) },
-                        onReleaseClick = onReleaseClick,
-                        onQuickFilterSelected = viewModel::onQuickFilterSelected,
-                        onTriggerSync = viewModel::onTriggerImmediateSync,
-                        onOpenBatchSelection = viewModel::onOpenBatchSelection,
-                        onDismissBatchSuccess = viewModel::onDismissBatchSuccessNotification,
-                        onStageRelease = viewModel::onDownloadRelease,
-                        onRelayRelease = { directRelayRelease = it },
-                        contentPadding = paddingValues
-                    )
+                        }
+                        state.error != null && state.groupedAnime.isEmpty() && state.liveReleases.isEmpty() -> {
+                            AniErrorState(
+                                title = stringResource(R.string.state_error),
+                                reason = state.error.orEmpty(),
+                                onRetry = viewModel::onRefresh,
+                                secondaryActionText = stringResource(R.string.broker_open_live_portal),
+                                onSecondaryAction = { onOpenPortal(null) },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        else -> {
+                            HomeDashboardContent(
+                                state = state,
+                                activeMirror = brokerSettings.nyaaMirrorUrl,
+                                displayMode = brokerSettings.feedDisplayMode,
+                                stagedReleaseIds = stagedReleaseIds,
+                                favoriteReleaseIds = collectionsState.favoriteReleases.map { it.releaseId }.toSet(),
+                                pinnedUploaders = collectionsState.pinnedUploaders,
+                                savedSearches = collectionsState.savedSearches,
+                                onToggleFavorite = { release ->
+                                    val added = collectionsStore.toggleFavoriteRelease(
+                                        SavedFavoriteRelease(
+                                            releaseId = release.id,
+                                            title = release.title,
+                                            animeTitle = release.animeTitle.ifBlank { release.title },
+                                            uploader = release.uploader,
+                                            resolution = release.resolution,
+                                            sizeFormatted = release.sizeFormatted,
+                                            magnetUrl = release.magnetUrl,
+                                            torrentUrl = TorrentClientBridge.resolveTorrentUrlOrNull(context, release.torrentUrl)
+                                        )
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        if (added) "Added to Favorites" else "Removed from Favorites",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                onCycleDisplayMode = {
+                                    val nextMode = when (brokerSettings.feedDisplayMode) {
+                                        FeedDisplayMode.PosterCards -> FeedDisplayMode.PosterGrid
+                                        FeedDisplayMode.PosterGrid -> FeedDisplayMode.CompactList
+                                        FeedDisplayMode.CompactList -> FeedDisplayMode.PosterCards
+                                    }
+                                    brokerPrefs.setFeedDisplayMode(nextMode)
+                                },
+                                availableUpdate = availableUpdate,
+                                onViewUpdate = { showUpdateDialog = true },
+                                onDismissUpdateBanner = {
+                                    availableUpdate?.let { brokerPrefs.setDismissedUpdateTag(it.tagName) }
+                                    availableUpdate = null
+                                },
+                                bottomDockPadding = bottomDockPadding,
+                                selectedReleaseIds = selectedReleaseIds,
+                                onToggleSelectRelease = { id ->
+                                    if (selectedReleaseIds.contains(id)) selectedReleaseIds.remove(id)
+                                    else selectedReleaseIds.add(id)
+                                },
+                                onNavigateToSearch = onNavigateToSearch,
+                                onNavigateToDownloads = onNavigateToDownloads,
+                                onNavigateToImport = onNavigateToImport,
+                                onNavigateToFavorites = onNavigateToFavorites,
+                                onSearchUploader = onSearchUploader,
+                                onRunSavedSearch = onRunSavedSearch,
+                                onOpenPortal = { onOpenPortal(null) },
+                                onReleaseClick = onReleaseClick,
+                                onQuickFilterSelected = viewModel::onQuickFilterSelected,
+                                onTriggerSync = viewModel::onTriggerImmediateSync,
+                                onOpenBatchSelection = viewModel::onOpenBatchSelection,
+                                onDismissBatchSuccess = viewModel::onDismissBatchSuccessNotification,
+                                onStageRelease = viewModel::onDownloadRelease,
+                                onRelayRelease = { directRelayRelease = it },
+                                contentPadding = PaddingValues(0.dp)
+                            )
+                        }
+                    }
                 }
             }
 

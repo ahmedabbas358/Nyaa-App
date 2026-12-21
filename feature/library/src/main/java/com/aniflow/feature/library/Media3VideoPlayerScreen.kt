@@ -1,0 +1,713 @@
+package com.aniflow.feature.library
+
+import android.app.Activity
+import android.app.PictureInPictureParams
+import android.content.Context
+import android.content.ContextWrapper
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.util.Rational
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Brightness6
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.aniflow.core.ui.R
+import com.aniflow.core.ui.anime.EpisodePlaybackProgress
+import com.aniflow.core.ui.anime.UserAnimeLibraryStore
+import com.aniflow.core.ui.theme.AniFlowTheme
+import kotlinx.coroutines.delay
+
+/**
+ * Production AndroidX Media3 / ExoPlayer Video Player (Section 7):
+ * - Plays local device files (`content://` via SAF picker) & authorized user-supplied HLS/DASH/MP4/MKV URLs
+ * - External SRT / WebVTT subtitle attachment via SAF
+ * - Real Audio & Subtitle track selection, Playback Speed (0.5x - 2.0x), Resize Mode (Fit/Zoom/Fill)
+ * - Skip Intro (+85s), ±10s seek, Volume & Brightness sliders, Screen Lock, Immersive Fullscreen, PiP
+ * - Auto-resume from saved timestamp + periodic persistence into [UserAnimeLibraryStore]
+ * - Clear error recovery + Retry button. Zero DRM bypass, zero pirated scraping.
+ */
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Media3VideoPlayerScreen(
+    mediaKey: String,
+    title: String,
+    episodeNumber: Int = 1,
+    anilistId: Int? = null,
+    coverUrl: String? = null,
+    initialSourceUri: String? = null,
+    onBack: () -> Unit,
+    onNextEpisode: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val colors = AniFlowTheme.colors
+    val store = remember { UserAnimeLibraryStore.getInstance(context) }
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val activity = remember(context) { context.findActivity() }
+
+    val savedProgress = remember(mediaKey) { store.getPlaybackProgress(mediaKey) }
+    var activeUri by remember(initialSourceUri, mediaKey) {
+        mutableStateOf(initialSourceUri?.takeIf { it.isNotBlank() } ?: savedProgress?.sourceUri)
+    }
+    var subtitleUri by remember { mutableStateOf<Uri?>(null) }
+
+    var showStreamUrlDialog by remember { mutableStateOf(false) }
+    var streamUrlInput by remember { mutableStateOf("") }
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showTracksSheet by remember { mutableStateOf(false) }
+    var showSlidersSheet by remember { mutableStateOf(false) }
+
+    var controlsVisible by remember { mutableStateOf(true) }
+    var isLocked by remember { mutableStateOf(false) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var isBuffering by remember { mutableStateOf(false) }
+    var positionMs by remember { mutableLongStateOf(0L) }
+    var durationMs by remember { mutableLongStateOf(0L) }
+    var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+    var playerError by remember { mutableStateOf<String?>(null) }
+    var currentTracks by remember { mutableStateOf<Tracks>(Tracks.EMPTY) }
+    var brightness by remember { mutableFloatStateOf(0.7f) }
+    var volumeFraction by remember {
+        mutableFloatStateOf(
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() /
+                audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1).toFloat()
+        )
+    }
+
+    val trackSelector = remember { DefaultTrackSelector(context) }
+    val exoPlayer = remember {
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .build()
+            .apply { playWhenReady = true }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activeUri = uri.toString()
+            playerError = null
+        }
+    }
+
+    val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            subtitleUri = uri
+            Toast.makeText(context, "Subtitle attached", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Build & prepare MediaItem whenever source or subtitle changes
+    LaunchedEffect(activeUri, subtitleUri) {
+        val raw = activeUri?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        playerError = null
+        val parsed = Uri.parse(raw)
+        val itemBuilder = MediaItem.Builder().setUri(parsed)
+        val sub = subtitleUri
+        if (sub != null) {
+            val mime = if (sub.toString().endsWith(".vtt", ignoreCase = true)) {
+                MimeTypes.TEXT_VTT
+            } else {
+                MimeTypes.APPLICATION_SUBRIP
+            }
+            itemBuilder.setSubtitleConfigurations(
+                listOf(
+                    MediaItem.SubtitleConfiguration.Builder(sub)
+                        .setMimeType(mime)
+                        .setLanguage("und")
+                        .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                        .build()
+                )
+            )
+        }
+        val resumePos = store.getPlaybackProgress(mediaKey)?.takeIf { it.sourceUri == raw && it.positionMs > 5_000L }?.positionMs ?: 0L
+        exoPlayer.setMediaItem(itemBuilder.build())
+        exoPlayer.prepare()
+        if (resumePos > 0L) exoPlayer.seekTo(resumePos)
+    }
+
+    // Listener + immersive fullscreen + cleanup
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                    playerError = null
+                }
+            }
+            override fun onTracksChanged(tracks: Tracks) { currentTracks = tracks }
+            override fun onPlayerError(error: PlaybackException) {
+                playerError = "${error.errorCodeName}: ${error.localizedMessage ?: "Playback failed"}"
+            }
+        }
+        exoPlayer.addListener(listener)
+        val insetsController = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        insetsController?.let {
+            it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            it.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose {
+            // Persist final resume timestamp on exit
+            val src = activeUri
+            if (!src.isNullOrBlank() && exoPlayer.currentPosition > 2_000L) {
+                store.savePlaybackProgress(
+                    EpisodePlaybackProgress(
+                        mediaKey = mediaKey,
+                        anilistId = anilistId,
+                        episodeNumber = episodeNumber,
+                        title = title,
+                        coverUrl = coverUrl,
+                        sourceUri = src,
+                        positionMs = exoPlayer.currentPosition,
+                        durationMs = exoPlayer.duration.coerceAtLeast(0L)
+                    )
+                )
+            }
+            insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
+        }
+    }
+
+    // Poll position & auto-save every 8s
+    LaunchedEffect(exoPlayer, activeUri) {
+        var tick = 0
+        while (true) {
+            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            durationMs = exoPlayer.duration.coerceAtLeast(0L)
+            tick++
+            val src = activeUri
+            if (!src.isNullOrBlank() && tick % 16 == 0 && positionMs > 5_000L) {
+                store.savePlaybackProgress(
+                    EpisodePlaybackProgress(
+                        mediaKey = mediaKey,
+                        anilistId = anilistId,
+                        episodeNumber = episodeNumber,
+                        title = title,
+                        coverUrl = coverUrl,
+                        sourceUri = src,
+                        positionMs = positionMs,
+                        durationMs = durationMs
+                    )
+                )
+            }
+            delay(500)
+        }
+    }
+
+    LaunchedEffect(controlsVisible, isPlaying, isLocked) {
+        if (controlsVisible && isPlaying && !isLocked) {
+            delay(4500)
+            controlsVisible = false
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                controlsVisible = !controlsVisible
+            }
+    ) {
+        if (activeUri.isNullOrBlank()) {
+            // Source selector when no video file/stream was passed yet
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 28.dp)
+            ) {
+                Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text("Episode $episodeNumber", fontSize = 12.5.sp, color = Color.White.copy(alpha = 0.7f))
+                Text(
+                    stringResource(R.string.player_source_notice),
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.6f)
+                )
+                Spacer(Modifier.height(4.dp))
+                Button(
+                    onClick = { videoPicker.launch(arrayOf("video/*")) },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.player_open_local), fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { showStreamUrlDialog = true },
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Default.Link, contentDescription = null, tint = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.player_open_stream), color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onBack) { Text("Back", color = Color.White.copy(alpha = 0.8f)) }
+            }
+        } else {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        player = exoPlayer
+                        useController = false
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                    }
+                },
+                update = { view -> view.resizeMode = resizeMode },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            if (isBuffering) {
+                CircularProgressIndicator(color = colors.primary, modifier = Modifier.align(Alignment.Center))
+            }
+
+            playerError?.let { err ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.88f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, colors.error),
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(18.dp)) {
+                        Text(err, color = Color.White, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { playerError = null; exoPlayer.prepare(); exoPlayer.play() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Retry")
+                            }
+                            OutlinedButton(onClick = { showStreamUrlDialog = true }) { Text("Change URL", color = Color.White) }
+                        }
+                    }
+                }
+            }
+
+            // Locked overlay
+            if (isLocked && controlsVisible) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clickable { isLocked = false }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Icon(Icons.Default.LockOpen, contentDescription = null, tint = Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.player_unlock), color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Full Player HUD
+            AnimatedVisibility(visible = controlsVisible && !isLocked, enter = fadeIn(), exit = fadeOut()) {
+                Column(
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .statusBarsPadding()
+                        .padding(14.dp)
+                ) {
+                    // Top bar
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                            }
+                            Column {
+                                Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("EP $episodeNumber • ${playbackSpeed}x", color = Color.White.copy(alpha = 0.72f), fontSize = 10.5.sp)
+                            }
+                        }
+                        Row {
+                            IconButton(onClick = { showSlidersSheet = true }) {
+                                Icon(Icons.Default.Brightness6, contentDescription = "Brightness & Volume", tint = Color.White)
+                            }
+                            IconButton(onClick = { subtitlePicker.launch(arrayOf("*/*")) }) {
+                                Icon(Icons.Default.Subtitles, contentDescription = stringResource(R.string.player_load_subtitle), tint = Color.White)
+                            }
+                            IconButton(onClick = { showTracksSheet = true }) {
+                                Icon(Icons.Default.Audiotrack, contentDescription = "Tracks", tint = Color.White)
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            val params = PictureInPictureParams.Builder()
+                                                .setAspectRatio(Rational(16, 9))
+                                                .build()
+                                            activity.enterPictureInPictureMode(params)
+                                        }
+                                    }
+                                ) {
+                                    Icon(Icons.Default.PictureInPictureAlt, contentDescription = "PiP", tint = Color.White)
+                                }
+                            }
+                            IconButton(onClick = { isLocked = true }) {
+                                Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.player_lock), tint = Color.White)
+                            }
+                        }
+                    }
+
+                    // Center transport controls
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(26.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        IconButton(
+                            onClick = { exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L)) },
+                            modifier = Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        ) {
+                            Icon(Icons.Default.Replay10, contentDescription = "-10s", tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
+                        IconButton(
+                            onClick = { if (isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                            modifier = Modifier.size(66.dp).background(colors.primary, CircleShape)
+                        ) {
+                            Icon(
+                                if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = "Play/Pause",
+                                tint = colors.onPrimary,
+                                modifier = Modifier.size(36.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = { exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(durationMs.coerceAtLeast(0L))) },
+                            modifier = Modifier.size(50.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        ) {
+                            Icon(Icons.Default.Forward10, contentDescription = "+10s", tint = Color.White, modifier = Modifier.size(28.dp))
+                        }
+                    }
+
+                    // Bottom seek bar + Skip Intro + Speed + Resize + Next Ep
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(formatTimeMs(positionMs), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    color = colors.primary.copy(alpha = 0.25f),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clickable {
+                                        exoPlayer.seekTo((exoPlayer.currentPosition + 85_000L).coerceAtMost(durationMs.coerceAtLeast(0L)))
+                                    }
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                        Icon(Icons.Default.FastForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(stringResource(R.string.player_skip_intro), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                if (onNextEpisode != null) {
+                                    Surface(
+                                        color = Color.White.copy(alpha = 0.18f),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.clickable { onNextEpisode() }
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                                            Icon(Icons.Default.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                                            Spacer(Modifier.width(3.dp))
+                                            Text("Next", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                            Text(formatTimeMs(durationMs), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+                        }
+                        Slider(
+                            value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { frac -> exoPlayer.seekTo((frac * durationMs).toLong()) },
+                            colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { showSpeedSheet = true }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("${playbackSpeed}x", color = Color.White, fontSize = 11.sp)
+                            }
+                            TextButton(
+                                onClick = {
+                                    resizeMode = when (resizeMode) {
+                                        AspectRatioFrameLayout.RESIZE_MODE_FIT -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                        else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Icon(Icons.Default.AspectRatio, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    when (resizeMode) {
+                                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> "Zoom"
+                                        AspectRatioFrameLayout.RESIZE_MODE_FILL -> "Fill"
+                                        else -> "Fit"
+                                    },
+                                    color = Color.White,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            TextButton(onClick = { videoPicker.launch(arrayOf("video/*")) }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("File", color = Color.White, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showStreamUrlDialog) {
+        AlertDialog(
+            onDismissRequest = { showStreamUrlDialog = false },
+            containerColor = colors.surface,
+            title = { Text(stringResource(R.string.player_open_stream), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = streamUrlInput,
+                    onValueChange = { streamUrlInput = it },
+                    placeholder = { Text("https://… (.m3u8 / .mpd / .mp4)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val clean = streamUrlInput.trim()
+                    if (clean.startsWith("http://") || clean.startsWith("https://") || clean.startsWith("content://")) {
+                        activeUri = clean
+                        showStreamUrlDialog = false
+                    } else {
+                        Toast.makeText(context, "Enter a valid HTTP(S) or content:// URL", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Play") }
+            },
+            dismissButton = { TextButton(onClick = { showStreamUrlDialog = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showSpeedSheet) {
+        ModalBottomSheet(onDismissRequest = { showSpeedSheet = false }, containerColor = colors.background) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.player_speed), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = colors.textPrimary)
+                listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { sp ->
+                    Surface(
+                        color = if (playbackSpeed == sp) colors.primarySubtle else colors.surface,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            playbackSpeed = sp
+                            exoPlayer.setPlaybackSpeed(sp)
+                            showSpeedSheet = false
+                        }
+                    ) {
+                        Text("${sp}x", fontWeight = FontWeight.Bold, color = if (playbackSpeed == sp) colors.primary else colors.textPrimary, modifier = Modifier.padding(12.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSlidersSheet) {
+        ModalBottomSheet(onDismissRequest = { showSlidersSheet = false }, containerColor = colors.background) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Brightness6, contentDescription = null, tint = colors.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Brightness", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = brightness,
+                    onValueChange = { b ->
+                        brightness = b
+                        activity?.window?.let { win ->
+                            val lp = win.attributes
+                            lp.screenBrightness = b.coerceIn(0.05f, 1f)
+                            win.attributes = lp
+                        }
+                    }
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.VolumeUp, contentDescription = null, tint = colors.primary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Volume", color = colors.textPrimary, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = volumeFraction,
+                    onValueChange = { v ->
+                        volumeFraction = v
+                        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).toInt(), 0)
+                    }
+                )
+            }
+        }
+    }
+
+    if (showTracksSheet) {
+        ModalBottomSheet(onDismissRequest = { showTracksSheet = false }, containerColor = colors.background) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Audio & Subtitles", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO || it.type == C.TRACK_TYPE_TEXT }.forEach { group ->
+                    val kind = if (group.type == C.TRACK_TYPE_AUDIO) "Audio" else "Subtitle"
+                    for (i in 0 until group.length) {
+                        val fmt = group.getTrackFormat(i)
+                        val label = "$kind: ${fmt.label ?: fmt.language ?: "Track ${i + 1}"}"
+                        val selected = group.isTrackSelected(i)
+                        Surface(
+                            color = if (selected) colors.primarySubtle else colors.surface,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                    .buildUpon()
+                                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
+                                    .build()
+                                showTracksSheet = false
+                            }
+                        ) {
+                            Text(label, color = if (selected) colors.primary else colors.textPrimary, modifier = Modifier.padding(12.dp))
+                        }
+                    }
+                }
+                OutlinedButton(onClick = { showTracksSheet = false; subtitlePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.player_load_subtitle))
+                }
+            }
+        }
+    }
+}
+
+private fun formatTimeMs(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

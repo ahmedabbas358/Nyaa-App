@@ -175,7 +175,168 @@ fun AniFlowApp(
                     },
                     onMediaPlayClick = { mediaId ->
                         navController.navigate(ScreenRoute.Player.createRoute(mediaId))
+                    },
+                    onAnimeCatalogClick = { anilistId ->
+                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
+                    },
+                    onExploreWithGenre = { genre ->
+                        navController.navigate(ScreenRoute.Explore.createRoute(genre = genre))
+                    },
+                    onExploreWithPreset = { format, status, sort ->
+                        navController.navigate(ScreenRoute.Explore.createRoute(format = format, status = status, sort = sort))
+                    },
+                    onResumePlayback = { prog ->
+                        navController.navigate(
+                            ScreenRoute.VideoPlayer.createRoute(
+                                mediaKey = prog.mediaKey,
+                                title = prog.title,
+                                episodeNumber = prog.episodeNumber,
+                                anilistId = prog.anilistId,
+                                coverUrl = prog.coverUrl,
+                                sourceUri = prog.sourceUri
+                            )
+                        )
+                    },
+                    onNavigateToMyAnime = {
+                        navController.navigate(ScreenRoute.MyAnime.route) { launchSingleTop = true }
+                    },
+                    onNavigateToCalendar = {
+                        navController.navigate(ScreenRoute.Calendar.route) { launchSingleTop = true }
                     }
+                )
+            }
+
+            composable(
+                route = ScreenRoute.Explore.route,
+                arguments = listOf(
+                    navArgument("genre") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("format") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("status") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("sort") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
+                val dec: (String) -> String? = { key ->
+                    backStackEntry.arguments?.getString(key)?.takeIf { it.isNotBlank() }?.let {
+                        runCatching { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }.getOrNull()
+                    }
+                }
+                com.aniflow.feature.home.AnimeExploreScreen(
+                    initialGenre = dec("genre"),
+                    initialFormat = dec("format"),
+                    initialStatus = dec("status"),
+                    initialSort = dec("sort"),
+                    onAnimeClick = { anilistId ->
+                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
+                    },
+                    onSearchNyaa = { q ->
+                        searchViewModel.runSavedQuery(q, "0_0", "0")
+                        navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
+                    }
+                )
+            }
+
+            composable(ScreenRoute.Calendar.route) {
+                com.aniflow.feature.home.AnimeCalendarScreen(
+                    onAnimeClick = { anilistId ->
+                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
+                    }
+                )
+            }
+
+            composable(ScreenRoute.MyAnime.route) {
+                com.aniflow.feature.home.MyAnimeScreen(
+                    onAnimeClick = { anilistId ->
+                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
+                    },
+                    onOpenProfileStats = {
+                        navController.navigate(ScreenRoute.ProfileStats.route) { launchSingleTop = true }
+                    },
+                    onOpenDownloads = {
+                        navController.navigate(ScreenRoute.Downloads.route) { launchSingleTop = true }
+                    }
+                )
+            }
+
+            composable(ScreenRoute.ProfileStats.route) {
+                com.aniflow.feature.settings.ProfileStatsScreen(
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = ScreenRoute.AnimeCatalogDetails.route,
+                arguments = listOf(navArgument("anilistId") { type = NavType.IntType })
+            ) { backStackEntry ->
+                val anilistId = backStackEntry.arguments?.getInt("anilistId") ?: 0
+                com.aniflow.feature.release.AnimeCatalogDetailScreen(
+                    anilistId = anilistId,
+                    onBack = { navController.popBackStack() },
+                    onAnimeClick = { nextId ->
+                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(nextId))
+                    },
+                    onGenreClick = { g ->
+                        navController.navigate(ScreenRoute.Explore.createRoute(genre = g))
+                    },
+                    onFindReleases = { q ->
+                        searchViewModel.runSavedQuery(q, "0_0", "0")
+                        navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
+                    },
+                    onPlayVideo = { id, title, epNum, cover ->
+                        navController.navigate(
+                            ScreenRoute.VideoPlayer.createRoute(
+                                mediaKey = "al_${id}_ep_$epNum",
+                                title = title,
+                                episodeNumber = epNum,
+                                anilistId = id,
+                                coverUrl = cover
+                            )
+                        )
+                    }
+                )
+            }
+
+            composable(
+                route = ScreenRoute.VideoPlayer.route,
+                arguments = listOf(
+                    navArgument("mediaKey") { type = NavType.StringType; nullable = true; defaultValue = "local_player" },
+                    navArgument("title") { type = NavType.StringType; nullable = true; defaultValue = "NyaaFlow Player" },
+                    navArgument("ep") { type = NavType.IntType; defaultValue = 1 },
+                    navArgument("anilistId") { type = NavType.IntType; defaultValue = -1 },
+                    navArgument("cover") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("src") { type = NavType.StringType; nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
+                val dec: (String) -> String? = { key ->
+                    backStackEntry.arguments?.getString(key)?.takeIf { it.isNotBlank() }?.let {
+                        runCatching { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }.getOrNull()
+                    }
+                }
+                val ep = backStackEntry.arguments?.getInt("ep") ?: 1
+                val alId = backStackEntry.arguments?.getInt("anilistId")?.takeIf { it > 0 }
+                val title = dec("title") ?: "NyaaFlow Player"
+                val cover = dec("cover")
+                com.aniflow.feature.library.Media3VideoPlayerScreen(
+                    mediaKey = dec("mediaKey") ?: "local_player",
+                    title = title,
+                    episodeNumber = ep,
+                    anilistId = alId,
+                    coverUrl = cover,
+                    initialSourceUri = dec("src"),
+                    onBack = { navController.popBackStack() },
+                    onNextEpisode = if (alId != null) {
+                        {
+                            val nextEp = ep + 1
+                            navController.navigate(
+                                ScreenRoute.VideoPlayer.createRoute(
+                                    mediaKey = "al_${alId}_ep_$nextEp",
+                                    title = title,
+                                    episodeNumber = nextEp,
+                                    anilistId = alId,
+                                    coverUrl = cover
+                                )
+                            ) { popUpTo(ScreenRoute.VideoPlayer.route) { inclusive = true } }
+                        }
+                    } else null
                 )
             }
 
@@ -283,7 +444,17 @@ fun AniFlowApp(
                     onNavigateToAbout = { navController.navigate(ScreenRoute.About.route) },
                     onNavigateToPortal = { navController.navigate(ScreenRoute.NyaaPortal.createRoute(null)) },
                     onNavigateToImport = { navController.navigate(ScreenRoute.ImportLink.route) },
-                    onNavigateToRelay = { navController.navigate(ScreenRoute.Downloads.route) }
+                    onNavigateToRelay = { navController.navigate(ScreenRoute.Downloads.route) },
+                    onNavigateToProfile = { navController.navigate(ScreenRoute.ProfileStats.route) },
+                    onNavigateToPlayer = {
+                        navController.navigate(
+                            ScreenRoute.VideoPlayer.createRoute(
+                                mediaKey = "local_player",
+                                title = "NyaaFlow Player"
+                            )
+                        )
+                    },
+                    onNavigateToSearch = { navController.navigate(ScreenRoute.Search.route) }
                 )
             }
 
@@ -553,16 +724,11 @@ fun AniFlowApp(
             }
 
             composable(ScreenRoute.Player.route) { backStackEntry ->
-                val mediaId = backStackEntry.arguments?.getString("mediaId") ?: ""
-                com.aniflow.feature.library.PlayerScreen(
-                    mediaId = com.aniflow.domain.identity.LibraryMediaId(mediaId),
-                    onBack = { navController.popBackStack() },
-                    onDownloadNextEpisode = { nextEp ->
-                        navController.navigate(ScreenRoute.Downloads.route)
-                    },
-                    onSearchReleases = { query ->
-                        navController.navigate(ScreenRoute.Search.route)
-                    }
+                val mediaId = backStackEntry.arguments?.getString("mediaId") ?: "local_media"
+                com.aniflow.feature.library.Media3VideoPlayerScreen(
+                    mediaKey = mediaId,
+                    title = "Media Player",
+                    onBack = { navController.popBackStack() }
                 )
             }
 

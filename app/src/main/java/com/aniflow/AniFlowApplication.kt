@@ -20,6 +20,8 @@ class AniFlowApplication : Application() {
         runCatching { nyaaProviderConfig.setMirror(prefs.current.nyaaMirrorUrl) }
         // Warm cached AniList/MAL posters into RAM (<5ms) so cards paint at 0ms synchronously
         runCatching { com.aniflow.core.ui.util.AnimeArtworkRepository.warmUpFromDisk(this) }
+        // Schedule periodic AniList airing alerts for followed shows (respects POST_NOTIFICATIONS & user toggle)
+        runCatching { com.aniflow.notifications.AiringEpisodeWorker.schedule(this) }
 
         // Bridge Android WebView CookieManager with OkHttp CookieJar for seamless Nyaa.si DDoS-Guard clearance
         runCatching {

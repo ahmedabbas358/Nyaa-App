@@ -106,6 +106,9 @@ fun MoreScreen(
     onNavigateToPortal: () -> Unit = {},
     onNavigateToImport: () -> Unit = {},
     onNavigateToRelay: () -> Unit = {},
+    onNavigateToProfile: () -> Unit = {},
+    onNavigateToPlayer: () -> Unit = {},
+    onNavigateToSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -113,6 +116,9 @@ fun MoreScreen(
     val brokerSettings by prefs.state.collectAsState()
     val collectionsStore = remember { UserCollectionsStore.getInstance(context) }
     val collectionsState by collectionsStore.state.collectAsState()
+    val libStore = remember { com.aniflow.core.ui.anime.UserAnimeLibraryStore.getInstance(context) }
+    val libState by libStore.state.collectAsState()
+    val libStats = remember(libState.entries, libState.watchEvents) { libState.statsSummary() }
     val colors = AniFlowTheme.colors
     val installedClientsCount = remember { TorrentClientBridge.getInstalledTorrentClients(context).size }
     val activeMirrorHost = remember(brokerSettings.nyaaMirrorUrl) {
@@ -159,6 +165,93 @@ fun MoreScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            // Profile & Stats Hero Banner
+            item {
+                Surface(
+                    color = colors.heroSurface,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onNavigateToProfile)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = libState.profile.displayName,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.heroOnSurface
+                            )
+                            Text(
+                                text = "${libStats.totalTracked} anime • ${libStats.totalEpisodesWatched} ep • ${libStats.currentStreakDays}d streak",
+                                fontSize = 11.5.sp,
+                                color = colors.heroOnSurface.copy(alpha = 0.80f)
+                            )
+                        }
+                        Surface(
+                            color = colors.heroOnSurface.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.profile_stats_title),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.heroOnSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Quick Tools Row (Video Player + Nyaa Search)
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.weight(1f).clickable(onClick = onNavigateToPlayer)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.detail_play_video),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primary
+                            )
+                        }
+                    }
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.weight(1f).clickable(onClick = onNavigateToSearch)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.nav_search),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
             // Live Broker Environment Status Strip
             item {
                 Surface(

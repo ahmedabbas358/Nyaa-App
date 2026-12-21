@@ -2,16 +2,16 @@ package com.aniflow.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.aniflow.core.ui.R
 import java.net.URLEncoder
@@ -23,6 +23,40 @@ import java.nio.charset.StandardCharsets
  */
 sealed class ScreenRoute(val route: String) {
     data object Home : ScreenRoute("home")
+    data object Explore : ScreenRoute("explore?genre={genre}&format={format}&status={status}&sort={sort}") {
+        fun createRoute(
+            genre: String? = null,
+            format: String? = null,
+            status: String? = null,
+            sort: String? = null
+        ): String {
+            val enc: (String?) -> String = { v ->
+                if (v.isNullOrBlank()) "" else URLEncoder.encode(v, StandardCharsets.UTF_8.name())
+            }
+            return "explore?genre=${enc(genre)}&format=${enc(format)}&status=${enc(status)}&sort=${enc(sort)}"
+        }
+    }
+    data object Calendar : ScreenRoute("calendar")
+    data object MyAnime : ScreenRoute("my_anime")
+    data object ProfileStats : ScreenRoute("profile_stats")
+    data object AnimeCatalogDetails : ScreenRoute("anime_catalog/{anilistId}") {
+        fun createRoute(anilistId: Int): String = "anime_catalog/$anilistId"
+    }
+    data object VideoPlayer : ScreenRoute("video_player?mediaKey={mediaKey}&title={title}&ep={ep}&anilistId={anilistId}&cover={cover}&src={src}") {
+        fun createRoute(
+            mediaKey: String,
+            title: String,
+            episodeNumber: Int = 1,
+            anilistId: Int? = null,
+            coverUrl: String? = null,
+            sourceUri: String? = null
+        ): String {
+            val enc: (String?) -> String = { v ->
+                if (v.isNullOrBlank()) "" else URLEncoder.encode(v, StandardCharsets.UTF_8.name())
+            }
+            return "video_player?mediaKey=${enc(mediaKey)}&title=${enc(title)}&ep=$episodeNumber&anilistId=${anilistId ?: -1}&cover=${enc(coverUrl)}&src=${enc(sourceUri)}"
+        }
+    }
     data object Search : ScreenRoute("search")
     data object NyaaPortal : ScreenRoute("nyaa_portal?url={url}") {
         fun createRoute(url: String? = null): String {
@@ -113,8 +147,8 @@ data class BottomNavDestination(
 
 val mainBottomNavDestinations = listOf(
     BottomNavDestination(ScreenRoute.Home, R.string.nav_home, "Home", Icons.Filled.Home, Icons.Outlined.Home),
-    BottomNavDestination(ScreenRoute.Search, R.string.nav_search, "Search", Icons.Filled.Search, Icons.Outlined.Search),
-    BottomNavDestination(ScreenRoute.NyaaPortal, R.string.nav_portal, "Portal", Icons.Filled.Public, Icons.Outlined.Public),
-    BottomNavDestination(ScreenRoute.Downloads, R.string.nav_downloads, "Relay", Icons.Filled.Download, Icons.Outlined.Download),
+    BottomNavDestination(ScreenRoute.Explore, R.string.nav_explore, "Explore", Icons.Filled.Explore, Icons.Outlined.Explore),
+    BottomNavDestination(ScreenRoute.Calendar, R.string.nav_calendar, "Calendar", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
+    BottomNavDestination(ScreenRoute.MyAnime, R.string.nav_my_anime, "My Anime", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
     BottomNavDestination(ScreenRoute.More, R.string.nav_more, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
 )

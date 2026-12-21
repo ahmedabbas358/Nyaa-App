@@ -111,6 +111,7 @@ fun AppShell(
 
     val isTopLevelRoute = mainBottomNavDestinations.any { dest ->
         currentRoute == dest.route.route ||
+            (dest.route == ScreenRoute.Explore && currentRoute?.startsWith("explore") == true) ||
             (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
     }
     val dockVisible = isTopLevelRoute && !isImeVisible && !forceHideBottomDock
@@ -127,10 +128,10 @@ fun AppShell(
     }
 
     val navigateTopLevel: (BottomNavDestination) -> Unit = { dest ->
-        val targetRoute = if (dest.route == ScreenRoute.NyaaPortal) {
-            ScreenRoute.NyaaPortal.createRoute(null)
-        } else {
-            dest.route.route
+        val targetRoute = when (dest.route) {
+            ScreenRoute.NyaaPortal -> ScreenRoute.NyaaPortal.createRoute(null)
+            ScreenRoute.Explore -> ScreenRoute.Explore.createRoute()
+            else -> dest.route.route
         }
         navController.navigate(targetRoute) {
             popUpTo(navController.graph.findStartDestination().id) {
