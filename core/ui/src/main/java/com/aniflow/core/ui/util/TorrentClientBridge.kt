@@ -416,7 +416,7 @@ object TorrentClientBridge {
             }
         }
         val joined = cleanLinks.joinToString("\n")
-        val ok = copyToClipboardSafe(
+        copyToClipboardSafe(
             context = context,
             text = joined,
             label = "NyaaFlow_Batch_${cleanLinks.size}",
@@ -426,7 +426,6 @@ object TorrentClientBridge {
                 "Copied ${cleanLinks.size} enriched links"
             }
         )
-        if (!ok) return
     }
 
     private fun saveRawTextExportFile(
@@ -1025,20 +1024,20 @@ object TorrentClientBridge {
         items: List<RelayDispatchItem>,
         compactMode: Boolean
     ): List<BatchPayloadItem> {
-        return items.mapNotNull { item ->
+        return items.mapIndexedNotNull { idx, item ->
             val mag = item.magnetUrl?.takeIf { it.isNotBlank() }
             val uri = when {
                 mag != null && compactMode -> MagnetBuilder.compactMagnet(mag, fallbackTitle = item.title, maxTrackers = 2)
                 mag != null -> MagnetBuilder.enrichMagnet(mag, item.title)
                 else -> item.torrentUrl?.takeIf { it.isNotBlank() }?.let { resolveAgainstActiveMirror(context, it) }
             }
-            if (uri.isNullOrBlank()) null else BatchPayloadItem(item.title, uri)
+            if (uri.isNullOrBlank()) null else BatchPayloadItem(item.title, uri, sourceIndex = idx)
         }
     }
 
     /**
      * Official 1DM / 1DM+ / 1DM Lite batch dispatcher with 5-tier guaranteed delivery:
-     * 1. `idm.internet.download.manager.Downloader` with `url_list` + `url_list.filename` (v157+)
+     * 1. `idm.internet.download.manager.Downloader` with `url_list` + optional `url_list.filename` (v157+)
      * 2. Same component with `url_list_delimited` + `url_list_delimited.delimiter` (v10210+/30210+)
      * 3. `ACTION_SEND` `text/plain` (only when under Binder safe byte budget!)
      * 4. Clean 1-URI-per-line `.txt` file via `EXTRA_STREAM` (zero Binder limit, 500+ links!)
@@ -1067,7 +1066,19 @@ object TorrentClientBridge {
             initialPayload
         }
         val urls = payloadItems.map { it.uri }
-        val names = payloadItems.map { sanitizeFileName(it.title, "anime_release").take(80) }
+        val hasHttpUrls = urls.any { !it.startsWith("magnet:", ignoreCase = true) }
+        val names = if (hasHttpUrls) {
+            payloadItems.map { item ->
+                val base = sanitizeFileName(item.title, "anime_release").take(76)
+                if (!item.uri.startsWith("magnet:", ignoreCase = true) && !base.endsWith(".torrent", ignoreCase = true)) {
+                    "$base.torrent"
+                } else {
+                    base
+                }
+            }
+        } else {
+            emptyList()
+        }
         val joined = urls.joinToString("\n")
         val utf8Bytes = joined.toByteArray(StandardCharsets.UTF_8).size
         val filenameOverhead = names.sumOf { it.toByteArray(StandardCharsets.UTF_8).size }
@@ -1085,12 +1096,14 @@ object TorrentClientBridge {
 
         val downloaderComponent = ComponentName(targetPackage, "idm.internet.download.manager.Downloader")
 
-        // Tier 1 & 2: Official 1DM Multi-File API (only when total Intent payload fits safely in Binder)
-        if (totalIntentBytes <= BatchDispatchPlanner.MAX_INTENT_TEXT_BYTES) {
+        // Tier 1 & 2: Official 1DM Multi-File API (headroom includes filenames so planned chunks stay in Tier 1!)
+        if (totalIntentBytes <= BatchDispatchPlanner.ONE_DM_MAX_URL_LIST_BYTES) {
             val urlListIntent = Intent(Intent.ACTION_VIEW, Uri.parse(urls.first())).apply {
                 component = downloaderComponent
                 putExtra("url_list", urls.toTypedArray())
-                putExtra("url_list.filename", names.toTypedArray())
+                if (hasHttpUrls) {
+                    putExtra("url_list.filename", names.toTypedArray())
+                }
                 putExtra("secure_uri", true)
                 putExtra("hide_browser_option", true)
             }
@@ -1104,7 +1117,9 @@ object TorrentClientBridge {
                 component = downloaderComponent
                 putExtra("url_list_delimited", joined)
                 putExtra("url_list_delimited.delimiter", "\n")
-                putExtra("url_list_delimited.filename", names.joinToString("\n"))
+                if (hasHttpUrls) {
+                    putExtra("url_list_delimited.filename", names.joinToString("\n"))
+                }
                 putExtra("secure_uri", true)
             }
             if (launchIntentSafely(context, delimitedIntent)) {

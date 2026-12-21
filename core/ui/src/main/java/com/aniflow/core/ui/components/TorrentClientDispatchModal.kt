@@ -248,9 +248,11 @@ fun TorrentClientDispatchModal(
         }
     }
 
-    // Auto-enable compact mode if payload is oversized to protect 1DM/Binder
-    LaunchedEffect(payloadMetrics.recommendsCompact) {
-        if (payloadMetrics.exceedsIntentSafeLimit && !compactOverride) {
+    var hasAutoCompacted by remember(items) { mutableStateOf(false) }
+    // Auto-enable compact mode once per batch if payload is oversized to protect 1DM/Binder
+    LaunchedEffect(relayItems, payloadMetrics.exceedsIntentSafeLimit) {
+        if (!hasAutoCompacted && payloadMetrics.exceedsIntentSafeLimit && !compactOverride) {
+            hasAutoCompacted = true
             compactOverride = true
         }
     }
@@ -310,13 +312,11 @@ fun TorrentClientDispatchModal(
         val chunk = safeChunks.getOrNull(chunkIdx)
         if (chunk != null) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            val chunkItems = effectiveItems.subList(
-                chunk.startOffset.coerceAtMost(effectiveItems.size),
-                chunk.endOffsetInclusive.coerceAtMost(effectiveItems.size)
-            )
-            val enrichedChunk = chunkItems.mapIndexed { localIdx, item ->
-                val globalIdx = chunk.startOffset + localIdx
-                val engineItem = transferState.items.firstOrNull { it.index == globalIdx }
+            val engineByIndex = transferState.items.associateBy { it.index }
+            val chunkSourceIndices = chunk.sourceIndices.filter { it in effectiveItems.indices }
+            val enrichedChunk = chunkSourceIndices.map { globalIdx ->
+                val item = effectiveItems[globalIdx]
+                val engineItem = engineByIndex[globalIdx]
                 item.copy(magnetUrl = item.magnetUrl?.takeIf { it.isNotBlank() } ?: engineItem?.synthesizedMagnet)
             }
             val chunkTitle = if (safeChunks.size > 1) {
@@ -345,7 +345,7 @@ fun TorrentClientDispatchModal(
 
             if (outcome is DispatchOutcome.SentDirect || outcome is DispatchOutcome.OpenedChooser) {
                 sentChunkIndices = sentChunkIndices + chunkIdx
-                transferEngine.markIndicesRelayed(chunk.startOffset until chunk.endOffsetInclusive)
+                transferEngine.markIndicesRelayed(chunkSourceIndices)
                 val totalSent = (sentChunkIndices + chunkIdx).size
                 if (totalSent >= safeChunks.size) {
                     onRelayed(selectedApp?.displayName ?: "External App", effectiveItems.size)
@@ -1310,6 +1310,7 @@ fun TorrentClientDispatchModal(
                                         checked = compactOverride,
                                         onCheckedChange = {
                                             compactOverride = it
+                                            sentChunkIndices = emptySet()
                                             prefs.setCompactMagnetsForBatch(it)
                                         },
                                         colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
@@ -1436,9 +1437,14 @@ fun TorrentClientDispatchModal(
                                         )
                                         isWorking = false
                                         progressRatio = 1f
-                                        if (outcome is DispatchOutcome.SentDirect || outcome is DispatchOutcome.OpenedChooser) {
+                                        val relayedCount = when (outcome) {
+                                            is DispatchOutcome.SentDirect -> outcome.count
+                                            is DispatchOutcome.OpenedChooser -> outcome.count
+                                            else -> 0
+                                        }
+                                        if (relayedCount > 0) {
                                             transferEngine.markAllRelayed()
-                                            onRelayed(selectedApp?.displayName ?: "External App", outcome.count)
+                                            onRelayed(selectedApp?.displayName ?: "External App", relayedCount)
                                         }
                                         statusBanner = when (outcome) {
                                             is DispatchOutcome.SentDirect ->
@@ -1843,15 +1849,15 @@ fun TorrentClientDispatchModal(
                             }
                         }
 
+                        val filterChips = listOf(
+                            QueueFilter.ALL to "${stringResource(R.string.relay_filter_all)} (${transferState.items.size})",
+                            QueueFilter.READY to "${stringResource(R.string.relay_filter_ready)} (${transferState.verifiedCount})",
+                            QueueFilter.SENT to "${stringResource(R.string.relay_filter_sent)} (${relayedIndices.size})",
+                            QueueFilter.FAILED to "${stringResource(R.string.relay_filter_failed)} (${transferState.failedCount})",
+                            QueueFilter.PENDING to stringResource(R.string.relay_filter_pending)
+                        )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val chips = listOf(
-                                QueueFilter.ALL to "${stringResource(R.string.relay_filter_all)} (${transferState.items.size})",
-                                QueueFilter.READY to "${stringResource(R.string.relay_filter_ready)} (${transferState.verifiedCount})",
-                                QueueFilter.SENT to "${stringResource(R.string.relay_filter_sent)} (${relayedIndices.size})",
-                                QueueFilter.FAILED to "${stringResource(R.string.relay_filter_failed)} (${transferState.failedCount})",
-                                QueueFilter.PENDING to stringResource(R.string.relay_filter_pending)
-                            )
-                            items(chips, key = { it.first.name }) { (filter, label) ->
+                            items(filterChips, key = { it.first.name }) { (filter, label) ->
                                 val active = queueFilter == filter
                                 Surface(
                                     color = if (active) colors.primarySubtle else colors.surfaceVariant,

@@ -7,7 +7,8 @@ import java.nio.charset.StandardCharsets
  */
 data class BatchPayloadItem(
     val title: String,
-    val uri: String
+    val uri: String,
+    val sourceIndex: Int = -1
 )
 
 /**
@@ -21,8 +22,13 @@ data class BatchChunk(
     val utf8Bytes: Int
 ) {
     val endOffsetInclusive: Int get() = startOffset + items.size
+    val endOffsetExclusive: Int get() = startOffset + items.size
     val displayNumber: Int get() = index + 1
     val rangeLabel: String get() = "${startOffset + 1}–$endOffsetInclusive"
+    val sourceIndices: List<Int>
+        get() = items.mapIndexed { offset, item ->
+            if (item.sourceIndex >= 0) item.sourceIndex else startOffset + offset
+        }
 }
 
 /**
@@ -45,6 +51,7 @@ object BatchDispatchPlanner {
 
     const val DEFAULT_1DM_CHUNK_ITEMS: Int = 25
     const val MAX_INTENT_TEXT_BYTES: Int = 28_000
+    const val ONE_DM_MAX_URL_LIST_BYTES: Int = 42_000
     const val MAX_CLIPBOARD_SAFE_BYTES: Int = 110_000
     const val MAX_MULTI_TORRENT_URIS: Int = 20
     const val AUTO_COMPACT_THRESHOLD_ITEMS: Int = 12

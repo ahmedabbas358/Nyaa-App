@@ -95,4 +95,20 @@ class BatchDispatchPlannerTest {
         assertTrue(metrics.exceedsIntentSafeLimit)
         assertTrue(metrics.recommendsTxtExport)
     }
+
+    @Test
+    fun planChunks_preservesSparseSourceIndicesAnd1dmBudgetHeadroom() {
+        val items = listOf(0, 1, 3, 5, 6, 8).map { origIdx ->
+            BatchPayloadItem(
+                title = "Ep ${origIdx + 1}",
+                uri = "magnet:?xt=urn:btih:${"%040x".format(origIdx + 1)}",
+                sourceIndex = origIdx
+            )
+        }
+        val chunks = BatchDispatchPlanner.planChunks(items, maxItemsPerChunk = 4)
+        assertEquals(2, chunks.size)
+        assertEquals(listOf(0, 1, 3, 5), chunks[0].sourceIndices)
+        assertEquals(listOf(6, 8), chunks[1].sourceIndices)
+        assertTrue(BatchDispatchPlanner.ONE_DM_MAX_URL_LIST_BYTES > BatchDispatchPlanner.MAX_INTENT_TEXT_BYTES)
+    }
 }
