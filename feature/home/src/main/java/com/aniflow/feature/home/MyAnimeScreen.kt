@@ -29,7 +29,9 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,19 +86,25 @@ fun MyAnimeScreen(
     onAnimeClick: (Int) -> Unit,
     onOpenProfileStats: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onSearchNyaa: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val colors = AniFlowTheme.colors
     val store = remember { UserAnimeLibraryStore.getInstance(context) }
     val libState by store.state.collectAsState()
+    val brokerSettings by remember { com.aniflow.core.ui.settings.AppBrokerPreferences.getInstance(context) }.state.collectAsState()
 
     var selectedKey by remember { mutableStateOf("all") }
     var selectedCustomListId by remember { mutableStateOf<String?>(null) }
     var showCreateListDialog by remember { mutableStateOf(false) }
+    var showMalSyncSheet by remember { mutableStateOf(false) }
     var newListName by remember { mutableStateOf("") }
 
     val stats = remember(libState.entries, libState.watchEvents) { libState.statsSummary() }
+    val malDirtyCount = remember(libState.entries) {
+        libState.entries.values.count { it.malDirty && (it.malId ?: 0) > 0 }
+    }
 
     val displayedEntries = remember(libState.entries, libState.customLists, selectedKey, selectedCustomListId) {
         val customList = selectedCustomListId?.let { id -> libState.customLists.firstOrNull { it.id == id } }
@@ -128,15 +136,23 @@ fun MyAnimeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.my_anime_title), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
                         Text(
-                            text = "${stats.totalTracked} anime • ${stats.totalEpisodesWatched} ep • ${stats.currentStreakDays}d streak",
+                            text = "${stats.totalTracked} anime • ${stats.totalEpisodesWatched} ep • ${stats.currentStreakDays}d streak" +
+                                if (malDirtyCount > 0) " • $malDirtyCount MAL pending" else if (brokerSettings.isMalOAuthConnected) " • MAL ✓" else "",
                             fontSize = 11.sp,
                             color = colors.textMuted
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(onClick = { showMalSyncSheet = true }) {
+                            Icon(
+                                Icons.Default.Sync,
+                                contentDescription = stringResource(R.string.mal_sync_title),
+                                tint = if (malDirtyCount > 0) colors.warning else if (brokerSettings.isMalOAuthConnected) colors.success else colors.primary
+                            )
+                        }
                         IconButton(onClick = onOpenDownloads) {
                             Icon(Icons.Default.Download, contentDescription = "Downloads", tint = colors.textSecondary)
                         }
@@ -234,11 +250,18 @@ fun MyAnimeScreen(
                             store.incrementEpisode(entry.anilistId)
                             Toast.makeText(context, "+1 EP: ${entry.title}", Toast.LENGTH_SHORT).show()
                         },
+                        onFindMissing = { onSearchNyaa(entry.title) },
                         onRemove = { store.removeEntry(entry.anilistId) }
                     )
                 }
             }
         }
+    }
+
+    if (showMalSyncSheet) {
+        com.aniflow.core.ui.components.MalSyncSheet(
+            onDismiss = { showMalSyncSheet = false }
+        )
     }
 
     if (showCreateListDialog) {
@@ -277,6 +300,7 @@ private fun MyAnimeRowCard(
     entry: TrackedAnimeEntry,
     onClick: () -> Unit,
     onIncrementEpisode: () -> Unit,
+    onFindMissing: () -> Unit,
     onRemove: () -> Unit
 ) {
     val colors = AniFlowTheme.colors
@@ -318,7 +342,7 @@ private fun MyAnimeRowCard(
                         Icon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFFFF5252), modifier = Modifier.size(13.dp))
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "${entry.status.displayLabel} • ${entry.watchedEpisodes}/${entry.totalEpisodes ?: "?"} ep",
                         fontSize = 10.5.sp,
@@ -331,6 +355,38 @@ private fun MyAnimeRowCard(
                         }
                     }
                 }
+                if ((entry.malId ?: 0) > 0 || entry.malDirty) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        entry.malId?.takeIf { it > 0 }?.let { mid ->
+                            Surface(
+                                color = colors.surfaceVariant,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "MAL #$mid",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        if (entry.malDirty) {
+                            Surface(
+                                color = colors.warning.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.mal_dirty_badge),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.warning,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 LinearProgressIndicator(
                     progress = { entry.progressFraction },
                     color = if (entry.status == AnimeListStatus.COMPLETED) colors.success else colors.primary,
@@ -338,7 +394,7 @@ private fun MyAnimeRowCard(
                     strokeCap = StrokeCap.Round,
                     modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     val totalEps = entry.totalEpisodes
                     val canIncrement = totalEps == null || entry.watchedEpisodes < totalEps
                     if (canIncrement) {
@@ -349,6 +405,31 @@ private fun MyAnimeRowCard(
                             modifier = Modifier.height(28.dp)
                         ) {
                             Text(stringResource(R.string.my_anime_plus_one), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                        }
+                    }
+                    val hasRemaining = entry.remainingEpisodes == null || entry.remainingEpisodes!! > 0
+                    if (hasRemaining) {
+                        Surface(
+                            color = colors.primarySubtle,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .height(28.dp)
+                                .clickable(onClick = onFindMissing)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp)
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(12.dp))
+                                Text(
+                                    text = stringResource(R.string.explore_find_nyaa),
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary
+                                )
+                            }
                         }
                     }
                     entry.remainingEpisodes?.takeIf { it > 0 }?.let { rem ->

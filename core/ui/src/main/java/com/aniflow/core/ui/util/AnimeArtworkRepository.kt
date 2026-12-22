@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
  */
 data class AnimeArtworkMetadata(
     val queryKey: String,
+    val anilistId: Int? = null,
     val malId: Int? = null,
     val title: String = "",
     val posterUrl: String? = null,
@@ -53,6 +54,7 @@ data class AnimeArtworkMetadata(
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("queryKey", queryKey)
+        anilistId?.let { put("anilistId", it) }
         malId?.let { put("malId", it) }
         put("title", title)
         posterUrl?.let { put("posterUrl", it) }
@@ -81,7 +83,8 @@ data class AnimeArtworkMetadata(
             val cardUrl = obj.optString("cardPosterUrl").takeIf { it.isNotBlank() } ?: fullUrl
             return AnimeArtworkMetadata(
                 queryKey = obj.optString("queryKey"),
-                malId = if (obj.has("malId")) obj.optInt("malId") else null,
+                anilistId = if (obj.has("anilistId")) obj.optInt("anilistId").takeIf { it > 0 } else null,
+                malId = if (obj.has("malId")) obj.optInt("malId").takeIf { it > 0 } else null,
                 title = obj.optString("title"),
                 posterUrl = fullUrl,
                 cardPosterUrl = cardUrl,
@@ -657,6 +660,7 @@ object AnimeArtworkRepository {
                 }
             }
         }
+        val resolvedAnilistId = media.optInt("id", 0).takeIf { it > 0 }
         val resolvedMalId = media.optInt("idMal", 0).takeIf { it > 0 }
         val malOrAnilistUrl = resolvedMalId?.let { "https://myanimelist.net/anime/$it" }
             ?: media.optString("siteUrl").takeIf { it.isNotBlank() }
@@ -671,6 +675,7 @@ object AnimeArtworkRepository {
         return FetchOutcome.Hit(
             AnimeArtworkMetadata(
                 queryKey = cacheKey,
+                anilistId = resolvedAnilistId,
                 malId = resolvedMalId,
                 title = title,
                 posterUrl = posterUrl,

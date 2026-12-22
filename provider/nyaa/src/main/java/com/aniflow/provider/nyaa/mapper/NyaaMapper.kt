@@ -156,11 +156,24 @@ class NyaaMapper(
                 NyaaCategory.AnimeEnglish -> ProviderCategory.Anime.EnglishTranslated
                 NyaaCategory.AnimeNonEnglish -> ProviderCategory.Anime.NonEnglishTranslated
                 NyaaCategory.AnimeRaw -> ProviderCategory.Anime.Raw
-                NyaaCategory.AudioAll, NyaaCategory.AudioLossless, NyaaCategory.AudioLossy -> ProviderCategory.NonAnime.Audio
-                NyaaCategory.LiteratureAll, NyaaCategory.LiteratureEnglish, NyaaCategory.LiteratureNonEnglish, NyaaCategory.LiteratureRaw -> ProviderCategory.NonAnime.Manga
-                NyaaCategory.LiveActionAll, NyaaCategory.LiveActionEnglish, NyaaCategory.LiveActionIdolPromo, NyaaCategory.LiveActionNonEnglish, NyaaCategory.LiveActionRaw -> ProviderCategory.NonAnime.LiveAction
-                NyaaCategory.PicturesAll, NyaaCategory.PicturesGraphics, NyaaCategory.PicturesPhotos -> ProviderCategory.NonAnime.Pictures
-                NyaaCategory.SoftwareAll, NyaaCategory.SoftwareApplications, NyaaCategory.SoftwareGames -> ProviderCategory.NonAnime.Software
+                NyaaCategory.AudioAll -> ProviderCategory.NonAnime.Audio
+                NyaaCategory.AudioLossless -> ProviderCategory.NonAnime.AudioLossless
+                NyaaCategory.AudioLossy -> ProviderCategory.NonAnime.AudioLossy
+                NyaaCategory.LiteratureAll -> ProviderCategory.NonAnime.Manga
+                NyaaCategory.LiteratureEnglish -> ProviderCategory.NonAnime.LiteratureEnglish
+                NyaaCategory.LiteratureNonEnglish -> ProviderCategory.NonAnime.LiteratureNonEnglish
+                NyaaCategory.LiteratureRaw -> ProviderCategory.NonAnime.LiteratureRaw
+                NyaaCategory.LiveActionAll -> ProviderCategory.NonAnime.LiveAction
+                NyaaCategory.LiveActionEnglish -> ProviderCategory.NonAnime.LiveActionEnglish
+                NyaaCategory.LiveActionIdolPromo -> ProviderCategory.NonAnime.LiveActionIdolPromo
+                NyaaCategory.LiveActionNonEnglish -> ProviderCategory.NonAnime.LiveActionNonEnglish
+                NyaaCategory.LiveActionRaw -> ProviderCategory.NonAnime.LiveActionRaw
+                NyaaCategory.PicturesAll -> ProviderCategory.NonAnime.Pictures
+                NyaaCategory.PicturesGraphics -> ProviderCategory.NonAnime.PicturesGraphics
+                NyaaCategory.PicturesPhotos -> ProviderCategory.NonAnime.PicturesPhotos
+                NyaaCategory.SoftwareAll -> ProviderCategory.NonAnime.Software
+                NyaaCategory.SoftwareApplications -> ProviderCategory.NonAnime.SoftwareApplications
+                NyaaCategory.SoftwareGames -> ProviderCategory.NonAnime.SoftwareGames
             }
         }
         if (name != null) {

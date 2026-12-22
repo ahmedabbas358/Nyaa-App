@@ -1,5 +1,6 @@
 package com.aniflow.navigation
 
+import android.widget.Toast
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,9 +22,25 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aniflow.IncomingAppIntent
+import com.aniflow.core.common.result.AniFlowResult
+import com.aniflow.core.ui.anime.MalIntegrationRepository
 import com.aniflow.core.ui.components.NyaaWebPortalScreen
+import com.aniflow.core.ui.media.LocalMediaResolver
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.TorrentClientBridge
+import com.aniflow.core.ui.util.UiFormatters
+import com.aniflow.domain.controlplane.models.ComparisonExpression
+import com.aniflow.domain.controlplane.models.ComparisonOperator
+import com.aniflow.domain.controlplane.models.SearchExpression
+import com.aniflow.domain.controlplane.models.SearchField
+import com.aniflow.domain.model.SearchRequest
+import com.aniflow.domain.model.aggregate.release.ReleaseSource
+import com.aniflow.domain.model.aggregate.release.ReleaseType
+import com.aniflow.domain.usecase.SearchReleasesCoordinatorUseCase
+import com.aniflow.domain.valueobject.SearchFilters
+import com.aniflow.domain.valueobject.SearchSorting
+import com.aniflow.domain.valueobject.SortDirection
+import com.aniflow.domain.valueobject.SortOption
 import com.aniflow.feature.collections.CollectionsScreen
 import com.aniflow.feature.downloads.DownloadDetailScreen
 import com.aniflow.feature.downloads.DownloadPlanScreen
@@ -38,6 +56,7 @@ import com.aniflow.feature.home.HomeViewModel
 import com.aniflow.feature.library.LibraryScreen
 import com.aniflow.feature.library.LibraryViewModel
 import com.aniflow.feature.release.AnimeSeasonScreen
+import com.aniflow.feature.release.InlineNyaaReleaseItem
 import com.aniflow.feature.release.ReleaseDetailScreen
 import com.aniflow.feature.release.ReleaseDetailViewModel
 import com.aniflow.feature.search.SearchScreen
@@ -58,6 +77,8 @@ import com.aniflow.feature.settings.NotificationsScreen
 import com.aniflow.feature.settings.HistoryScreen
 import com.aniflow.feature.settings.RuleHistoryScreen
 import com.aniflow.feature.search.SearchHistoryScreen
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
 
 @Composable
 fun AniFlowApp(
@@ -67,10 +88,13 @@ fun AniFlowApp(
     libraryViewModel: LibraryViewModel,
     settingsViewModel: SettingsViewModel,
     releaseDetailViewModelFactory: (String) -> ReleaseDetailViewModel,
+    searchReleasesCoordinatorUseCase: SearchReleasesCoordinatorUseCase? = null,
     pendingIncomingIntent: IncomingAppIntent? = null,
     onConsumeIncomingIntent: () -> Unit = {},
     navController: NavHostController = rememberNavController()
 ) {
+    val context = LocalContext.current
+    val navScope = rememberCoroutineScope()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
@@ -105,6 +129,15 @@ fun AniFlowApp(
                     launchSingleTop = true
                 }
                 onConsumeIncomingIntent()
+            }
+            is IncomingAppIntent.MalOAuthCallback -> {
+                onConsumeIncomingIntent()
+                val res = MalIntegrationRepository.completeOAuthCallback(context, pendingIncomingIntent.rawUri)
+                val msg = res.fold(
+                    onSuccess = { profile -> "MAL connected as ${profile.name}" },
+                    onFailure = { err -> "MAL login failed: ${err.message}" }
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
             null -> Unit
         }
@@ -253,6 +286,10 @@ fun AniFlowApp(
                     },
                     onOpenDownloads = {
                         navController.navigate(ScreenRoute.Downloads.route) { launchSingleTop = true }
+                    },
+                    onSearchNyaa = { query ->
+                        searchViewModel.runSavedQuery(query, "1_2", "0")
+                        navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
                     }
                 )
             }
@@ -278,9 +315,68 @@ fun AniFlowApp(
                         navController.navigate(ScreenRoute.Explore.createRoute(genre = g))
                     },
                     onFindReleases = { q ->
-                        searchViewModel.runSavedQuery(q, "0_0", "0")
+                        searchViewModel.runSavedQuery(q, "1_2", "0")
                         navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
                     },
+                    onFindReleasesWithCategory = { q, cat ->
+                        searchViewModel.runSavedQuery(q, cat, "0")
+                        navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
+                    },
+                    onOpenReleaseDetails = { releaseId ->
+                        navController.navigate(ScreenRoute.ReleaseDetails.createRoute(releaseId))
+                    },
+                    onOpenNyaaPortal = { url ->
+                        navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
+                    },
+                    onStageRelease = { relTitle, link ->
+                        downloadsViewModel.queueFromLink(link = link, title = relTitle)
+                    },
+                    onSearchNyaaReleases = if (searchReleasesCoordinatorUseCase != null) {
+                        { query, categoryCode, filterMode ->
+                            val req = SearchRequest(
+                                query = SearchExpression(
+                                    root = ComparisonExpression(
+                                        field = SearchField.Anime,
+                                        operator = ComparisonOperator.Contains,
+                                        value = query
+                                    )
+                                ),
+                                page = 1,
+                                sort = SearchSorting(SortOption.Seeders, SortDirection.Descending),
+                                filters = SearchFilters(
+                                    category = categoryCode,
+                                    trustedOnly = filterMode == "2",
+                                    excludeRemakes = filterMode == "1"
+                                )
+                            )
+                            val outcome = searchReleasesCoordinatorUseCase(req).firstOrNull { it !is AniFlowResult.Loading }
+                            if (outcome is AniFlowResult.Success) {
+                                outcome.data.items.map { rel ->
+                                    val torrentSrc = rel.source as? ReleaseSource.Torrent
+                                    val cleanNumericId = (rel.providerReleaseId ?: rel.id.value)
+                                        .removePrefix("rel-").removePrefix("rel_nyaa_").trim()
+                                    val torrentUrl = torrentSrc?.torrentUrl?.rawValue
+                                        ?: cleanNumericId.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                                            ?.let { TorrentClientBridge.buildTorrentUrlForId(context, it) }
+                                    val sizeBytes = rel.availability.size?.bytes ?: 0L
+                                    InlineNyaaReleaseItem(
+                                        id = rel.id.value,
+                                        title = rel.title,
+                                        sizeFormatted = if (sizeBytes > 0) UiFormatters.formatBytes(sizeBytes) else "—",
+                                        seeders = rel.availability.seeders ?: 0,
+                                        leechers = rel.availability.leechers ?: 0,
+                                        resolution = rel.technical.resolution?.displayName,
+                                        isTrusted = rel.isTrusted,
+                                        isBatch = rel.isBatch || rel.releaseType == ReleaseType.Batch,
+                                        magnetUrl = torrentSrc?.magnetUri?.rawValue,
+                                        torrentUrl = torrentUrl
+                                    )
+                                }
+                            } else {
+                                emptyList()
+                            }
+                        }
+                    } else null,
                     onPlayVideo = { id, title, epNum, cover ->
                         navController.navigate(
                             ScreenRoute.VideoPlayer.createRoute(
@@ -289,6 +385,19 @@ fun AniFlowApp(
                                 episodeNumber = epNum,
                                 anilistId = id,
                                 coverUrl = cover
+                            )
+                        )
+                    },
+                    onPlayVideoWithSource = { id, title, epNum, cover, srcUri, subUri ->
+                        navController.navigate(
+                            ScreenRoute.VideoPlayer.createRoute(
+                                mediaKey = "al_${id}_ep_$epNum",
+                                title = title,
+                                episodeNumber = epNum,
+                                anilistId = id,
+                                coverUrl = cover,
+                                sourceUri = srcUri,
+                                subtitleUri = subUri
                             )
                         )
                     }
@@ -303,7 +412,8 @@ fun AniFlowApp(
                     navArgument("ep") { type = NavType.IntType; defaultValue = 1 },
                     navArgument("anilistId") { type = NavType.IntType; defaultValue = -1 },
                     navArgument("cover") { type = NavType.StringType; nullable = true; defaultValue = null },
-                    navArgument("src") { type = NavType.StringType; nullable = true; defaultValue = null }
+                    navArgument("src") { type = NavType.StringType; nullable = true; defaultValue = null },
+                    navArgument("sub") { type = NavType.StringType; nullable = true; defaultValue = null }
                 )
             ) { backStackEntry ->
                 val dec: (String) -> String? = { key ->
@@ -322,19 +432,28 @@ fun AniFlowApp(
                     anilistId = alId,
                     coverUrl = cover,
                     initialSourceUri = dec("src"),
+                    initialSubtitleUri = dec("sub"),
                     onBack = { navController.popBackStack() },
                     onNextEpisode = if (alId != null) {
                         {
                             val nextEp = ep + 1
-                            navController.navigate(
-                                ScreenRoute.VideoPlayer.createRoute(
-                                    mediaKey = "al_${alId}_ep_$nextEp",
-                                    title = title,
-                                    episodeNumber = nextEp,
-                                    anilistId = alId,
-                                    coverUrl = cover
-                                )
-                            ) { popUpTo(ScreenRoute.VideoPlayer.route) { inclusive = true } }
+                            navScope.launch {
+                                val nextLocal = runCatching {
+                                    val files = LocalMediaResolver.scanAllVideos(context)
+                                    LocalMediaResolver.findNextEpisodeVideo(files, title, ep)
+                                }.getOrNull()
+                                navController.navigate(
+                                    ScreenRoute.VideoPlayer.createRoute(
+                                        mediaKey = "al_${alId}_ep_$nextEp",
+                                        title = title,
+                                        episodeNumber = nextEp,
+                                        anilistId = alId,
+                                        coverUrl = cover,
+                                        sourceUri = nextLocal?.uriString,
+                                        subtitleUri = nextLocal?.subtitleUriString
+                                    )
+                                ) { popUpTo(ScreenRoute.VideoPlayer.route) { inclusive = true } }
+                            }
                         }
                     } else null
                 )
@@ -409,6 +528,20 @@ fun AniFlowApp(
                     },
                     onOpenPortal = {
                         navController.navigate(ScreenRoute.NyaaPortal.createRoute(null))
+                    },
+                    onOpenSettings = {
+                        navController.navigate(ScreenRoute.Settings.route)
+                    },
+                    onPlayVideo = { uri, videoTitle, epNum, subUri ->
+                        navController.navigate(
+                            ScreenRoute.VideoPlayer.createRoute(
+                                mediaKey = "local_${uri.hashCode()}",
+                                title = videoTitle,
+                                episodeNumber = epNum,
+                                sourceUri = uri,
+                                subtitleUri = subUri
+                            )
+                        )
                     }
                 )
             }
@@ -473,6 +606,25 @@ fun AniFlowApp(
                     },
                     onOpenPortal = { url ->
                         navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
+                    },
+                    onOpenAnimeCatalog = { anilistId ->
+                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
+                    },
+                    onCategoryClick = { categoryCode ->
+                        searchViewModel.runSavedQuery("", categoryCode, "0")
+                        navController.navigate(ScreenRoute.Search.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onStreamTorrServe = { streamUrl, streamTitle, epNum ->
+                        navController.navigate(
+                            ScreenRoute.VideoPlayer.createRoute(
+                                mediaKey = "ts_${streamUrl.hashCode()}",
+                                title = streamTitle,
+                                episodeNumber = epNum,
+                                sourceUri = streamUrl
+                            )
+                        )
                     }
                 )
             }

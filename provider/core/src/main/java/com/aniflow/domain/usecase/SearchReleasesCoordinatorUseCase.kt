@@ -144,22 +144,8 @@ class SearchReleasesCoordinatorUseCase(
         }
     }
 
-    private fun mapCategory(rawCategory: String?): ProviderCategory {
-        return when (val code = rawCategory?.trim()) {
-            null, "", "0_0", "all" -> ProviderCategory.All
-            "1_0", "anime_all" -> ProviderCategory.Anime.AllAnime
-            "1_1", "anime_amv" -> ProviderCategory.Anime.MusicVideo
-            "1_2", "anime_en" -> ProviderCategory.Anime.EnglishTranslated
-            "1_3", "anime_non_en" -> ProviderCategory.Anime.NonEnglishTranslated
-            "1_4", "anime_raw" -> ProviderCategory.Anime.Raw
-            "2_0", "audio" -> ProviderCategory.NonAnime.Audio
-            "3_0", "literature_manga" -> ProviderCategory.NonAnime.Manga
-            "4_0", "live_action" -> ProviderCategory.NonAnime.LiveAction
-            "5_0", "pictures" -> ProviderCategory.NonAnime.Pictures
-            "6_0", "software" -> ProviderCategory.NonAnime.Software
-            else -> ProviderCategory.Custom(id = code, displayName = code)
-        }
-    }
+    private fun mapCategory(rawCategory: String?): ProviderCategory =
+        ProviderCategory.fromCode(rawCategory)
 
     private fun mapToDomainRelease(pr: ProviderRelease): Release {
         val parsed = releaseParser.parse(pr.title)

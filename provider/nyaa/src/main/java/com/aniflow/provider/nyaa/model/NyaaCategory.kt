@@ -57,10 +57,23 @@ enum class NyaaCategory(val code: String, val displayName: String) {
                 ProviderCategory.Anime.Raw -> AnimeRaw
                 ProviderCategory.Anime.MusicVideo -> AnimeMusicVideo
                 ProviderCategory.NonAnime.Manga -> LiteratureAll
+                ProviderCategory.NonAnime.LiteratureEnglish -> LiteratureEnglish
+                ProviderCategory.NonAnime.LiteratureNonEnglish -> LiteratureNonEnglish
+                ProviderCategory.NonAnime.LiteratureRaw -> LiteratureRaw
                 ProviderCategory.NonAnime.Audio -> AudioAll
+                ProviderCategory.NonAnime.AudioLossless -> AudioLossless
+                ProviderCategory.NonAnime.AudioLossy -> AudioLossy
                 ProviderCategory.NonAnime.LiveAction -> LiveActionAll
+                ProviderCategory.NonAnime.LiveActionEnglish -> LiveActionEnglish
+                ProviderCategory.NonAnime.LiveActionIdolPromo -> LiveActionIdolPromo
+                ProviderCategory.NonAnime.LiveActionNonEnglish -> LiveActionNonEnglish
+                ProviderCategory.NonAnime.LiveActionRaw -> LiveActionRaw
                 ProviderCategory.NonAnime.Pictures -> PicturesAll
+                ProviderCategory.NonAnime.PicturesGraphics -> PicturesGraphics
+                ProviderCategory.NonAnime.PicturesPhotos -> PicturesPhotos
                 ProviderCategory.NonAnime.Software -> SoftwareAll
+                ProviderCategory.NonAnime.SoftwareApplications -> SoftwareApplications
+                ProviderCategory.NonAnime.SoftwareGames -> SoftwareGames
                 is ProviderCategory.Custom -> fromCode(category.id)
             }
         }

@@ -92,13 +92,27 @@ import com.aniflow.core.ui.util.NyaaFlowImageLoader
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+data class InlineNyaaReleaseItem(
+    val id: String,
+    val title: String,
+    val sizeFormatted: String,
+    val seeders: Int,
+    val leechers: Int,
+    val resolution: String? = null,
+    val isTrusted: Boolean = false,
+    val isBatch: Boolean = false,
+    val magnetUrl: String? = null,
+    val torrentUrl: String? = null
+)
+
 /**
- * Full Anime Platform Details Screen (Section 6 & 8):
- * - Banner backdrop + poster + EN/Romaji/JP titles
+ * Full Anime Platform Details Screen (Section 6 & 8 + v6.1 Deep Nyaa/MAL/Watch Pipeline):
+ * - Banner backdrop + poster + EN/Romaji/JP titles + Live MAL Score/Rank/Link
  * - Expandable synopsis, stats/metadata grid, Genres & Tags
- * - Official Trailer, Share, Find Releases on Nyaa, Play Video (local/authorized stream)
+ * - Official Trailer, Share, Find Releases on Nyaa, Play Video (auto-detects local downloaded files!)
  * - Track Status Sheet, Favorite, Notify Bell, Personal Score 1-10, Rewatch +1, Notes, Custom Lists
- * - Episodes List with thumbnails & watched checkboxes
+ * - Episodes List with thumbnails, local "Downloaded" badges, per-episode Nyaa search & watched checkboxes
+ * - Embedded live Nyaa Torrents browser (Trusted/1080p/720p/Batch filters, Relay, Stage, TorrServe Stream)
  * - Characters carousel, Relations (sequels/prequels/movies), Similar Anime recommendations
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,13 +124,20 @@ fun AnimeCatalogDetailScreen(
     onGenreClick: (String) -> Unit,
     onFindReleases: (String) -> Unit,
     onPlayVideo: (anilistId: Int, title: String, episodeNumber: Int, coverUrl: String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onFindReleasesWithCategory: ((query: String, categoryCode: String) -> Unit)? = null,
+    onOpenReleaseDetails: (String) -> Unit = {},
+    onOpenNyaaPortal: (String) -> Unit = {},
+    onStageRelease: (title: String, link: String) -> Unit = { _, _ -> },
+    onSearchNyaaReleases: (suspend (query: String, categoryCode: String, filterMode: String) -> List<InlineNyaaReleaseItem>)? = null,
+    onPlayVideoWithSource: ((anilistId: Int, title: String, episodeNumber: Int, coverUrl: String?, sourceUri: String?, subtitleUri: String?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = AniFlowTheme.colors
     val store = remember { UserAnimeLibraryStore.getInstance(context) }
     val libState by store.state.collectAsState()
+    val brokerSettings by remember { com.aniflow.core.ui.settings.AppBrokerPreferences.getInstance(context) }.state.collectAsState()
 
     var detail by remember(anilistId) { mutableStateOf<AnimeFullDetail?>(null) }
     var isLoading by remember(anilistId) { mutableStateOf(true) }
@@ -126,6 +147,15 @@ fun AnimeCatalogDetailScreen(
     var showListDialog by remember { mutableStateOf(false) }
     var notesDraft by remember(anilistId) { mutableStateOf("") }
     var notesInitialized by remember(anilistId) { mutableStateOf(false) }
+
+    var malStats by remember(anilistId) { mutableStateOf<com.aniflow.core.ui.anime.MalLiveStats?>(null) }
+    var localVideosByEp by remember(anilistId) { mutableStateOf<Map<Int, com.aniflow.core.ui.media.LocalMediaFile>>(emptyMap()) }
+    var nyaaReleases by remember(anilistId) { mutableStateOf<List<InlineNyaaReleaseItem>>(emptyList()) }
+    var nyaaLoaded by remember(anilistId) { mutableStateOf(false) }
+    var nyaaLoading by remember(anilistId) { mutableStateOf(false) }
+    var nyaaFilterChip by remember(anilistId) { mutableStateOf("all") } // all, trusted, 1080p, 720p, batch
+    var relayTarget by remember { mutableStateOf<InlineNyaaReleaseItem?>(null) }
+    var torrServeTarget by remember { mutableStateOf<InlineNyaaReleaseItem?>(null) }
 
     val loadDetail: (Boolean) -> Unit = { force ->
         scope.launch {
@@ -139,6 +169,42 @@ fun AnimeCatalogDetailScreen(
     }
 
     LaunchedEffect(anilistId) { loadDetail(false) }
+
+    // Load live MAL stats + scan local downloaded video files once detail loads
+    LaunchedEffect(detail?.item?.anilistId, detail?.item?.malId) {
+        val item = detail?.item ?: return@LaunchedEffect
+        val mid = item.malId
+        if (mid != null && mid > 0) {
+            store.updateEntryMalId(item.anilistId, mid)
+            malStats = com.aniflow.core.ui.anime.MalIntegrationRepository.fetchMalLiveStats(mid)
+        }
+        val scanned = com.aniflow.core.ui.media.LocalMediaResolver.scanAllVideos(context)
+        localVideosByEp = com.aniflow.core.ui.media.LocalMediaResolver.findVideosForAnime(scanned, item)
+    }
+
+    val loadNyaaForAnime: (Boolean) -> Unit = { forceBatch ->
+        val item = detail?.item
+        val searcher = onSearchNyaaReleases
+        if (item != null && searcher != null) {
+            val plan = com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(
+                item = item,
+                preferBatch = forceBatch
+            )
+            scope.launch {
+                nyaaLoading = true
+                val filterMode = if (nyaaFilterChip == "trusted") "2" else "0"
+                val primary = runCatching { searcher(plan.primaryQuery, plan.categoryCode, filterMode) }.getOrDefault(emptyList())
+                val resolved = if (primary.isNotEmpty() || plan.alternativeQueries.isEmpty()) {
+                    primary
+                } else {
+                    runCatching { searcher(plan.alternativeQueries.first(), plan.categoryCode, filterMode) }.getOrDefault(emptyList())
+                }
+                nyaaReleases = resolved
+                nyaaLoaded = true
+                nyaaLoading = false
+            }
+        }
+    }
 
     val trackedEntry = libState.entries[anilistId]
     LaunchedEffect(trackedEntry?.notes) {
@@ -279,22 +345,51 @@ fun AnimeCatalogDetailScreen(
                 }
             }
 
-            // 2. Primary Action Buttons
+            // 2. Primary Action Buttons + Live MAL Strip
             item(key = "actions") {
+                val nextEp = (trackedEntry?.watchedEpisodes ?: 0) + 1
+                val localNext = localVideosByEp[nextEp] ?: localVideosByEp.entries.minByOrNull { it.key }?.value
+                val nyaaPlan = remember(item) {
+                    com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(item)
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
-                            onClick = { onPlayVideo(item.anilistId, item.displayTitle, (trackedEntry?.watchedEpisodes ?: 0) + 1, item.bannerUrl ?: item.coverUrl) },
+                            onClick = {
+                                val targetEp = localNext?.parsed?.episodeNumber ?: nextEp
+                                if (onPlayVideoWithSource != null && localNext != null) {
+                                    onPlayVideoWithSource(
+                                        item.anilistId,
+                                        item.displayTitle,
+                                        targetEp,
+                                        item.bannerUrl ?: item.coverUrl,
+                                        localNext.uriString,
+                                        localNext.subtitleUriString
+                                    )
+                                } else {
+                                    onPlayVideo(item.anilistId, item.displayTitle, targetEp, item.bannerUrl ?: item.coverUrl)
+                                }
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f).height(44.dp)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.detail_play_video), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                text = if (localNext != null) "Play EP ${localNext.parsed.episodeNumber ?: nextEp}" else stringResource(R.string.detail_play_video),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         }
                         OutlinedButton(
-                            onClick = { onFindReleases(item.titleRomaji.ifBlank { item.displayTitle }) },
+                            onClick = {
+                                if (onFindReleasesWithCategory != null) {
+                                    onFindReleasesWithCategory(nyaaPlan.primaryQuery, nyaaPlan.categoryCode)
+                                } else {
+                                    onFindReleases(nyaaPlan.primaryQuery)
+                                }
+                            },
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, colors.primary),
                             modifier = Modifier.weight(1f).height(44.dp)
@@ -304,6 +399,46 @@ fun AnimeCatalogDetailScreen(
                             Text(stringResource(R.string.detail_find_releases), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                         }
                     }
+
+                    // Live MyAnimeList Badge Strip
+                    val malId = item.malId
+                    if (malId != null && malId > 0) {
+                        val ms = malStats
+                        Surface(
+                            color = colors.surfaceVariant.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    ExternalLinkDispatcher.openExternalUrl(
+                                        context,
+                                        ms?.malUrl ?: com.aniflow.core.common.anime.UnifiedCategoryBridge.buildMalAnimeUrl(malId),
+                                        "MyAnimeList"
+                                    )
+                                }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(color = Color(0xFF2E51A2), shape = RoundedCornerShape(6.dp)) {
+                                        Text("MAL", fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    }
+                                    val statsLabel = listOfNotNull(
+                                        ms?.score?.let { stringResource(R.string.mal_score_label, String.format(Locale.US, "%.2f", it)) },
+                                        ms?.rank?.let { stringResource(R.string.mal_rank_label, it) },
+                                        "#$malId"
+                                    ).joinToString(" • ")
+                                    Text(statsLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                }
+                                Text(stringResource(R.string.mal_open_page) + " ↗", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                            }
+                        }
+                    }
+
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedButton(
                             onClick = { showStatusSheet = true },
@@ -475,33 +610,76 @@ fun AnimeCatalogDetailScreen(
                 }
             }
 
-            // 7. Interactive Episodes List
+            // 7. Interactive Episodes List (Local Downloaded badge + Per-Episode Nyaa Search)
             if (episodeNumbers.isNotEmpty()) {
                 item(key = "episodes_header") {
-                    Text(
-                        text = "${stringResource(R.string.detail_episodes)} (${trackedEntry?.watchedEpisodes ?: 0}/${episodeNumbers.size})",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = "${stringResource(R.string.detail_episodes)} (${trackedEntry?.watchedEpisodes ?: 0}/${episodeNumbers.size})",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.textPrimary
+                        )
+                        val missingPlan = remember(item, trackedEntry?.watchedEpisodes) {
+                            com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(item, preferBatch = true)
+                        }
+                        if ((trackedEntry?.watchedEpisodes ?: 0) < episodeNumbers.size) {
+                            TextButton(
+                                onClick = {
+                                    if (onFindReleasesWithCategory != null) {
+                                        onFindReleasesWithCategory(missingPlan.primaryQuery, missingPlan.categoryCode)
+                                    } else {
+                                        onFindReleases(missingPlan.primaryQuery)
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text(stringResource(R.string.detail_missing_eps_nyaa), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                            }
+                        }
+                    }
                 }
                 items(episodeNumbers, key = { "ep_$it" }) { epNum ->
                     val meta = epMetaByNum[epNum]
                     val watched = trackedEntry?.watchedEpisodeNumbers?.contains(epNum) == true
+                    val localFile = localVideosByEp[epNum]
                     Surface(
                         color = colors.surface,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, if (watched) colors.success.copy(alpha = 0.5f) else colors.border),
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                localFile != null -> colors.primary.copy(alpha = 0.6f)
+                                watched -> colors.success.copy(alpha = 0.5f)
+                                else -> colors.border
+                            }
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .clickable { onPlayVideo(item.anilistId, item.displayTitle, epNum, meta?.thumbnailUrl ?: item.coverUrl) }
+                            .clickable {
+                                if (onPlayVideoWithSource != null && localFile != null) {
+                                    onPlayVideoWithSource(
+                                        item.anilistId,
+                                        item.displayTitle,
+                                        epNum,
+                                        meta?.thumbnailUrl ?: item.coverUrl,
+                                        localFile.uriString,
+                                        localFile.subtitleUriString
+                                    )
+                                } else {
+                                    onPlayVideo(item.anilistId, item.displayTitle, epNum, meta?.thumbnailUrl ?: item.coverUrl)
+                                }
+                            }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             if (!meta?.thumbnailUrl.isNullOrBlank()) {
                                 AsyncImage(
@@ -512,20 +690,206 @@ fun AnimeCatalogDetailScreen(
                                     modifier = Modifier.width(68.dp).height(42.dp).clip(RoundedCornerShape(8.dp))
                                 )
                             } else {
-                                Surface(color = colors.primarySubtle, shape = RoundedCornerShape(8.dp)) {
-                                    Text("$epNum", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary, modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp))
+                                Surface(color = if (localFile != null) colors.primary else colors.primarySubtle, shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        "$epNum",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (localFile != null) colors.onPrimary else colors.primary,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
+                                    )
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(meta?.title ?: "Episode $epNum", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                meta?.siteName?.let { Text(it, fontSize = 9.5.sp, color = colors.textMuted) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (localFile != null) {
+                                        Surface(color = colors.success.copy(alpha = 0.16f), shape = RoundedCornerShape(4.dp)) {
+                                            Text(
+                                                stringResource(R.string.local_downloaded_badge),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.success,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    meta?.siteName?.let { Text(it, fontSize = 9.5.sp, color = colors.textMuted) }
+                                }
                             }
-                            IconButton(onClick = { store.toggleEpisodeWatched(item, epNum) }) {
+                            IconButton(
+                                onClick = {
+                                    val epPlan = com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(item, episodeNumber = epNum)
+                                    if (onFindReleasesWithCategory != null) {
+                                        onFindReleasesWithCategory(epPlan.primaryQuery, epPlan.categoryCode)
+                                    } else {
+                                        onFindReleases(epPlan.primaryQuery)
+                                    }
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = stringResource(R.string.detail_search_ep_nyaa, epNum),
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            IconButton(onClick = { store.toggleEpisodeWatched(item, epNum) }, modifier = Modifier.size(34.dp)) {
                                 Icon(
                                     imageVector = if (watched) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                     contentDescription = "Watched",
                                     tint = if (watched) colors.success else colors.textMuted
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 7b. Embedded Live Nyaa Torrents Section
+            if (onSearchNyaaReleases != null) {
+                item(key = "embedded_nyaa_section") {
+                    val basePlan = remember(item) {
+                        com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(item)
+                    }
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.detail_nyaa_torrents), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                                TextButton(
+                                    onClick = {
+                                        val portalUrl = com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaPortalUrl(
+                                            baseMirror = brokerSettings.nyaaMirrorUrl,
+                                            query = basePlan.primaryQuery,
+                                            categoryCode = basePlan.categoryCode
+                                        )
+                                        onOpenNyaaPortal(portalUrl)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                ) {
+                                    Text("Nyaa ↗", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                }
+                            }
+
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(
+                                    listOf("all" to "All", "trusted" to "Trusted", "1080p" to "1080p", "720p" to "720p", "batch" to "Batch"),
+                                    key = { it.first }
+                                ) { (chipKey, chipLabel) ->
+                                    val active = nyaaFilterChip == chipKey
+                                    FilterChip(
+                                        selected = active,
+                                        onClick = {
+                                            nyaaFilterChip = chipKey
+                                            if (chipKey == "trusted" || chipKey == "batch") {
+                                                loadNyaaForAnime(chipKey == "batch")
+                                            }
+                                        },
+                                        label = { Text(chipLabel, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) },
+                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                }
+                            }
+
+                            val filteredReleases = remember(nyaaReleases, nyaaFilterChip) {
+                                nyaaReleases.filter { rel ->
+                                    when (nyaaFilterChip) {
+                                        "trusted" -> rel.isTrusted
+                                        "1080p" -> rel.resolution?.contains("1080") == true || rel.title.contains("1080p", true)
+                                        "720p" -> rel.resolution?.contains("720") == true || rel.title.contains("720p", true)
+                                        "batch" -> rel.isBatch || rel.title.contains("batch", true) || rel.title.contains("complete", true)
+                                        else -> true
+                                    }
+                                }.take(12)
+                            }
+
+                            when {
+                                nyaaLoading -> {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+                                        CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                                !nyaaLoaded -> {
+                                    Button(
+                                        onClick = { loadNyaaForAnime(false) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primarySubtle, contentColor = colors.primary),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(stringResource(R.string.detail_load_torrents), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                }
+                                filteredReleases.isEmpty() -> {
+                                    Text("No releases matched this filter.", fontSize = 12.sp, color = colors.textMuted)
+                                    TextButton(onClick = { loadNyaaForAnime(false) }) {
+                                        Text("Retry", color = colors.primary, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                else -> {
+                                    filteredReleases.forEach { rel ->
+                                        Surface(
+                                            color = colors.surfaceVariant.copy(alpha = 0.55f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, if (rel.isTrusted) colors.success.copy(alpha = 0.45f) else colors.border),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onOpenReleaseDetails(rel.id) }
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
+                                                Text(rel.title, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    if (rel.isTrusted) Text("✓ Trusted", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = colors.success)
+                                                    Text("▲ ${rel.seeders}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success)
+                                                    Text("▼ ${rel.leechers}", fontSize = 10.sp, color = colors.textMuted)
+                                                    Text(rel.sizeFormatted, fontSize = 10.sp, color = colors.textSecondary)
+                                                    if (rel.isBatch) Text("BATCH", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary)
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                    OutlinedButton(
+                                                        onClick = { relayTarget = rel },
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                        shape = RoundedCornerShape(50),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) { Text("Relay", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            val link = rel.magnetUrl ?: rel.torrentUrl.orEmpty()
+                                                            if (link.isNotBlank()) {
+                                                                onStageRelease(rel.title, link)
+                                                                Toast.makeText(context, "Staged in Relay Queue", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                        shape = RoundedCornerShape(50),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) { Text("+ Queue", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                                    if (brokerSettings.torrServeUrl.isNotBlank() && (!rel.magnetUrl.isNullOrBlank() || !rel.torrentUrl.isNullOrBlank())) {
+                                                        Button(
+                                                            onClick = { torrServeTarget = rel },
+                                                            colors = ButtonDefaults.buttonColors(containerColor = colors.success.copy(alpha = 0.16f), contentColor = colors.success),
+                                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                                            shape = RoundedCornerShape(50),
+                                                            modifier = Modifier.height(28.dp)
+                                                        ) { Text("Stream", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -647,6 +1011,49 @@ fun AnimeCatalogDetailScreen(
             },
             confirmButton = { TextButton(onClick = { showListDialog = false }) { Text("Done") } }
         )
+    }
+
+    relayTarget?.let { rel ->
+        val uri = rel.magnetUrl ?: rel.torrentUrl
+        if (!uri.isNullOrBlank()) {
+            com.aniflow.core.ui.components.TorrentClientDispatchModal(
+                batchTitle = rel.title,
+                items = listOf(rel.title to uri),
+                torrentFallbackItems = rel.torrentUrl?.let { listOf(rel.title to it) } ?: emptyList(),
+                onDismiss = { relayTarget = null }
+            )
+        } else {
+            relayTarget = null
+        }
+    }
+
+    torrServeTarget?.let { rel ->
+        val uri = rel.magnetUrl ?: rel.torrentUrl
+        if (!uri.isNullOrBlank() && brokerSettings.torrServeUrl.isNotBlank()) {
+            com.aniflow.core.ui.components.TorrServeFilePickerSheet(
+                torrServeBaseUrl = brokerSettings.torrServeUrl,
+                magnetOrTorrentLink = uri,
+                releaseTitle = rel.title,
+                posterUrl = detail?.item?.coverUrl,
+                onPlayStream = { streamUrl, streamTitle, ep ->
+                    if (onPlayVideoWithSource != null) {
+                        onPlayVideoWithSource(
+                            anilistId,
+                            streamTitle,
+                            ep,
+                            detail?.item?.coverUrl,
+                            streamUrl,
+                            null
+                        )
+                    } else {
+                        onPlayVideo(anilistId, streamTitle, ep, detail?.item?.coverUrl)
+                    }
+                },
+                onDismiss = { torrServeTarget = null }
+            )
+        } else {
+            torrServeTarget = null
+        }
     }
 }
 

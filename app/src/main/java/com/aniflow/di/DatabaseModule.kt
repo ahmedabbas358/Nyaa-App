@@ -3,6 +3,7 @@ package com.aniflow.di
 import android.content.Context
 import com.aniflow.core.database.AniFlowDatabase
 import com.aniflow.core.database.dao.AnimeDao
+import com.aniflow.core.database.dao.AnimeExternalIdDao
 import com.aniflow.core.database.dao.CollectionDao
 import com.aniflow.core.database.dao.DownloadFileDao
 import com.aniflow.core.database.dao.DownloadHistoryDao
@@ -11,8 +12,11 @@ import com.aniflow.core.database.dao.DownloadPlanItemDao
 import com.aniflow.core.database.dao.DownloadSegmentDao
 import com.aniflow.core.database.dao.DownloadTaskDao
 import com.aniflow.core.database.dao.EpisodeDao
+import com.aniflow.core.database.dao.EpisodeMappingDao
 import com.aniflow.core.database.dao.FavoriteDao
 import com.aniflow.core.database.dao.LibraryDao
+import com.aniflow.core.database.dao.MalSyncDao
+import com.aniflow.core.database.dao.MediaTrackDao
 import com.aniflow.core.database.dao.ParserMetadataDao
 import com.aniflow.core.database.dao.PreferenceDao
 import com.aniflow.core.database.dao.ProfileDao
@@ -22,9 +26,11 @@ import com.aniflow.core.database.dao.ProviderRequestDao
 import com.aniflow.core.database.dao.ReleaseDao
 import com.aniflow.core.database.dao.ReleaseEpisodeDao
 import com.aniflow.core.database.dao.ReleaseGroupDao
+import com.aniflow.core.database.dao.ReleaseMatchDao
 import com.aniflow.core.database.dao.RuleDao
 import com.aniflow.core.database.dao.SavedSearchDao
 import com.aniflow.core.database.dao.SeasonDao
+import com.aniflow.core.database.dao.SyncEventDao
 import com.aniflow.core.database.dao.UploaderDao
 import dagger.Module
 import dagger.Provides
@@ -113,4 +119,22 @@ object DatabaseModule {
 
     @Provides
     fun provideProviderRequestDao(db: AniFlowDatabase): ProviderRequestDao = db.providerRequestDao()
+
+    @Provides
+    fun provideAnimeExternalIdDao(db: AniFlowDatabase): AnimeExternalIdDao = db.animeExternalIdDao()
+
+    @Provides
+    fun provideEpisodeMappingDao(db: AniFlowDatabase): EpisodeMappingDao = db.episodeMappingDao()
+
+    @Provides
+    fun provideMalSyncDao(db: AniFlowDatabase): MalSyncDao = db.malSyncDao()
+
+    @Provides
+    fun provideReleaseMatchDao(db: AniFlowDatabase): ReleaseMatchDao = db.releaseMatchDao()
+
+    @Provides
+    fun provideMediaTrackDao(db: AniFlowDatabase): MediaTrackDao = db.mediaTrackDao()
+
+    @Provides
+    fun provideSyncEventDao(db: AniFlowDatabase): SyncEventDao = db.syncEventDao()
 }

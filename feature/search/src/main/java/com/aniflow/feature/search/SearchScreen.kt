@@ -180,19 +180,13 @@ fun SearchScreen(
     var showMultiRelayModal by remember { mutableStateOf(false) }
     var directRelayRelease by remember { mutableStateOf<SearchResultItem.ReleaseResult?>(null) }
 
-    val nyaaCategories = remember {
-        listOf(
-            "0_0" to "All",
-            "1_2" to "Anime Eng",
-            "1_0" to "All Anime",
-            "1_4" to "Raw",
-            "1_3" to "Non-Eng",
-            "2_0" to "Audio",
-            "3_0" to "Literature",
-            "4_0" to "Live Action",
-            "5_0" to "Pictures",
-            "6_0" to "Software"
-        )
+    val isArabicLocale = remember { java.util.Locale.getDefault().language == "ar" }
+    val parentNyaaCategories = remember { com.aniflow.core.common.anime.UnifiedCategoryBridge.PARENT_NYAA_CATEGORIES }
+    val activeParentCode = remember(uiState.nyaaCategoryCode) {
+        com.aniflow.core.common.anime.UnifiedCategoryBridge.parentCodeOf(uiState.nyaaCategoryCode)
+    }
+    val activeSubcategories = remember(activeParentCode) {
+        com.aniflow.core.common.anime.UnifiedCategoryBridge.subcategoriesOf(activeParentCode)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -338,17 +332,48 @@ fun SearchScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                // 1. Nyaa Category White-Pill Bar
+                // 1. Nyaa Parent Category Pill Bar (All 7 root groups)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(nyaaCategories) { (code, label) ->
+                    items(parentNyaaCategories, key = { it.code }) { spec ->
+                        val isSelected = activeParentCode == spec.code
                         BentoPillChip(
-                            label = label,
-                            selected = uiState.nyaaCategoryCode == code,
-                            onClick = { viewModel.onEvent(SearchUiEvent.SetNyaaCategory(code)) }
+                            label = if (isArabicLocale) spec.shortLabelAr else spec.shortLabelEn,
+                            selected = isSelected,
+                            onClick = { viewModel.onEvent(SearchUiEvent.SetNyaaCategory(spec.code)) }
                         )
+                    }
+                }
+
+                // 1b. Contextual Subcategory Pills (All 17 official Nyaa subcategories!)
+                AnimatedVisibility(visible = activeSubcategories.isNotEmpty()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(activeSubcategories, key = { "sub_${it.code}" }) { sub ->
+                            val isSubSelected = uiState.nyaaCategoryCode == sub.code
+                            FilterChip(
+                                selected = isSubSelected,
+                                onClick = { viewModel.onEvent(SearchUiEvent.SetNyaaCategory(sub.code)) },
+                                label = {
+                                    Text(
+                                        text = if (isArabicLocale) sub.shortLabelAr else sub.shortLabelEn,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = if (isSubSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.primarySubtle,
+                                    selectedLabelColor = colors.primary,
+                                    containerColor = colors.surfaceVariant.copy(alpha = 0.55f),
+                                    labelColor = colors.textSecondary
+                                ),
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
                     }
                 }
 
@@ -474,15 +499,21 @@ fun SearchScreen(
                         )
                     }
 
-                    // Sort chips
+                    // Sort chips (all Nyaa sort fields supported by NyaaUrlBuilder)
                     items(
                         listOf(
                             SortOption.PublishedDate to "Date",
                             SortOption.Seeders to "Seeders",
+                            SortOption.Leechers to "__LEECHERS__",
                             SortOption.Downloads to "Completed",
                             SortOption.Size to "Size"
                         )
-                    ) { (option, label) ->
+                    ) { (option, rawLabel) ->
+                        val label = if (rawLabel == "__LEECHERS__") {
+                            stringResource(com.aniflow.core.ui.R.string.search_sort_leechers)
+                        } else {
+                            rawLabel
+                        }
                         val isSel = uiState.sortOption == option
                         FilterChip(
                             selected = isSel,

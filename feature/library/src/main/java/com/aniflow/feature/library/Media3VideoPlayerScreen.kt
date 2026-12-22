@@ -75,6 +75,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -132,6 +133,7 @@ fun Media3VideoPlayerScreen(
     anilistId: Int? = null,
     coverUrl: String? = null,
     initialSourceUri: String? = null,
+    initialSubtitleUri: String? = null,
     onBack: () -> Unit,
     onNextEpisode: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -139,6 +141,8 @@ fun Media3VideoPlayerScreen(
     val context = LocalContext.current
     val colors = AniFlowTheme.colors
     val store = remember { UserAnimeLibraryStore.getInstance(context) }
+    val prefs = remember { com.aniflow.core.ui.settings.AppBrokerPreferences.getInstance(context) }
+    val brokerSettings by prefs.state.collectAsState()
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val activity = remember(context) { context.findActivity() }
 
@@ -146,7 +150,11 @@ fun Media3VideoPlayerScreen(
     var activeUri by remember(initialSourceUri, mediaKey) {
         mutableStateOf(initialSourceUri?.takeIf { it.isNotBlank() } ?: savedProgress?.sourceUri)
     }
-    var subtitleUri by remember { mutableStateOf<Uri?>(null) }
+    var subtitleUri by remember(initialSubtitleUri, mediaKey) {
+        mutableStateOf(initialSubtitleUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) })
+    }
+    var autoMarkedWatched by remember(mediaKey) { mutableStateOf(false) }
+    var showConfirmWatchedDialog by remember(mediaKey) { mutableStateOf(false) }
 
     var showStreamUrlDialog by remember { mutableStateOf(false) }
     var streamUrlInput by remember { mutableStateOf("") }
@@ -271,7 +279,8 @@ fun Media3VideoPlayerScreen(
         }
     }
 
-    // Poll position & auto-save every 8s
+    // Poll position, auto-save every 8s, and auto-mark episode watched (triggers MAL auto-sync!) at 85%
+    val markedToastTemplate = stringResource(R.string.player_marked_watched, episodeNumber)
     LaunchedEffect(exoPlayer, activeUri) {
         var tick = 0
         while (true) {
@@ -279,6 +288,31 @@ fun Media3VideoPlayerScreen(
             durationMs = exoPlayer.duration.coerceAtLeast(0L)
             tick++
             val src = activeUri
+            if (
+                !autoMarkedWatched &&
+                brokerSettings.autoMarkWatchedOnComplete &&
+                anilistId != null &&
+                anilistId > 0 &&
+                durationMs > 30_000L &&
+                positionMs.toFloat() / durationMs.toFloat() >= 0.85f
+            ) {
+                autoMarkedWatched = true
+                com.aniflow.core.common.platform.PlatformEventBus.shared.emit(
+                    com.aniflow.core.common.platform.PlatformEvent.EpisodeCompleted(
+                        anilistId = anilistId,
+                        malId = store.getEntry(anilistId)?.malId,
+                        title = title,
+                        episodeNumber = episodeNumber,
+                        completedPercent = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                    )
+                )
+                if (brokerSettings.confirmBeforeMalSync) {
+                    showConfirmWatchedDialog = true
+                } else {
+                    store.markEpisodeWatchedById(anilistId, title, episodeNumber, coverUrl)
+                    Toast.makeText(context, markedToastTemplate, Toast.LENGTH_SHORT).show()
+                }
+            }
             if (!src.isNullOrBlank() && tick % 16 == 0 && positionMs > 5_000L) {
                 store.savePlaybackProgress(
                     EpisodePlaybackProgress(
@@ -363,7 +397,32 @@ fun Media3VideoPlayerScreen(
                         )
                     }
                 },
-                update = { view -> view.resizeMode = resizeMode },
+                update = { view ->
+                    view.resizeMode = resizeMode
+                    view.subtitleView?.apply {
+                        setFixedTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, brokerSettings.subtitleFontSizeSp)
+                        val bgColor = if (brokerSettings.subtitleShowBackground) {
+                            android.graphics.Color.argb(170, 0, 0, 0)
+                        } else {
+                            android.graphics.Color.TRANSPARENT
+                        }
+                        val edgeType = if (brokerSettings.subtitleShowBackground) {
+                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE
+                        } else {
+                            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE
+                        }
+                        setStyle(
+                            androidx.media3.ui.CaptionStyleCompat(
+                                brokerSettings.subtitleColorHex.toInt(),
+                                bgColor,
+                                android.graphics.Color.TRANSPARENT,
+                                edgeType,
+                                android.graphics.Color.BLACK,
+                                null
+                            )
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -693,8 +752,68 @@ fun Media3VideoPlayerScreen(
                 OutlinedButton(onClick = { showTracksSheet = false; subtitlePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.player_load_subtitle))
                 }
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.player_subtitle_style), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text(
+                    stringResource(R.string.player_subtitle_size, brokerSettings.subtitleFontSizeSp.toInt()),
+                    fontSize = 11.sp,
+                    color = colors.textSecondary
+                )
+                Slider(
+                    value = brokerSettings.subtitleFontSizeSp,
+                    onValueChange = { sz ->
+                        prefs.setSubtitleStyle(sz, brokerSettings.subtitleShowBackground, brokerSettings.subtitleColorHex)
+                    },
+                    valueRange = 12f..30f
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    listOf(0xFFFFFFFFL to "White", 0xFFFFEB3BL to "Yellow", 0xFF80DEEAL to "Cyan").forEach { (argb, name) ->
+                        val active = brokerSettings.subtitleColorHex == argb
+                        Surface(
+                            color = if (active) colors.primarySubtle else colors.surface,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (active) colors.primary else colors.border),
+                            modifier = Modifier.clickable {
+                                prefs.setSubtitleStyle(brokerSettings.subtitleFontSizeSp, brokerSettings.subtitleShowBackground, argb)
+                            }
+                        ) {
+                            Text(name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(stringResource(R.string.player_subtitle_bg), fontSize = 10.5.sp, color = colors.textSecondary)
+                    androidx.compose.material3.Switch(
+                        checked = brokerSettings.subtitleShowBackground,
+                        onCheckedChange = { bg ->
+                            prefs.setSubtitleStyle(brokerSettings.subtitleFontSizeSp, bg, brokerSettings.subtitleColorHex)
+                        }
+                    )
+                }
             }
         }
+    }
+
+    if (showConfirmWatchedDialog && anilistId != null && anilistId > 0) {
+        AlertDialog(
+            onDismissRequest = { showConfirmWatchedDialog = false },
+            containerColor = colors.surface,
+            title = { Text(stringResource(R.string.player_confirm_mark_title), color = colors.textPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.player_confirm_mark_body, episodeNumber), color = colors.textSecondary) },
+            confirmButton = {
+                Button(onClick = {
+                    showConfirmWatchedDialog = false
+                    store.markEpisodeWatchedById(anilistId, title, episodeNumber, coverUrl)
+                    Toast.makeText(context, markedToastTemplate, Toast.LENGTH_SHORT).show()
+                }) {
+                    Text(stringResource(R.string.player_confirm_mark_yes))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmWatchedDialog = false }) {
+                    Text(stringResource(R.string.player_confirm_mark_no))
+                }
+            }
+        )
     }
 }
 

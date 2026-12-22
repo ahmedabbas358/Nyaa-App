@@ -36,6 +36,7 @@ import javax.inject.Inject
 sealed interface IncomingAppIntent {
     data class OpenNyaaPortal(val url: String) : IncomingAppIntent
     data class OpenImportLink(val rawText: String) : IncomingAppIntent
+    data class MalOAuthCallback(val rawUri: String) : IncomingAppIntent
 }
 
 @AndroidEntryPoint
@@ -108,6 +109,7 @@ class MainActivity : ComponentActivity() {
 
         val brokerPrefs = AppBrokerPreferences.getInstance(this)
         nyaaProviderConfig.setMirror(brokerPrefs.current.nyaaMirrorUrl)
+        com.aniflow.core.ui.anime.MalIntegrationRepository.installAutoSyncHook(this)
 
         // Sync Nyaa mirror preference to active network config whenever changed
         lifecycleScope.launch {
@@ -149,6 +151,7 @@ class MainActivity : ComponentActivity() {
                     downloadsViewModel = downloadsViewModel,
                     libraryViewModel = libraryViewModel,
                     settingsViewModel = settingsViewModel,
+                    searchReleasesCoordinatorUseCase = searchReleasesCoordinatorUseCase,
                     pendingIncomingIntent = pendingIntent,
                     onConsumeIncomingIntent = { incomingIntentFlow.value = null },
                     releaseDetailViewModelFactory = { releaseId ->
@@ -183,7 +186,9 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_VIEW -> {
                 val uri = intent.data?.toString()?.trim().orEmpty()
                 if (uri.isBlank()) return
-                if (uri.startsWith("magnet:?", ignoreCase = true) || uri.endsWith(".torrent", ignoreCase = true)) {
+                if (uri.startsWith("nyaaflow://mal-auth", ignoreCase = true)) {
+                    incomingIntentFlow.value = IncomingAppIntent.MalOAuthCallback(uri)
+                } else if (uri.startsWith("magnet:?", ignoreCase = true) || uri.endsWith(".torrent", ignoreCase = true)) {
                     incomingIntentFlow.value = IncomingAppIntent.OpenImportLink(uri)
                 } else if (uri.contains("nyaa.", ignoreCase = true)) {
                     incomingIntentFlow.value = IncomingAppIntent.OpenNyaaPortal(uri)

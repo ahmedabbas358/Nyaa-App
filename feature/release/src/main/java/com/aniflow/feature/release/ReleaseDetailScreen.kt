@@ -240,6 +240,9 @@ fun ReleaseDetailScreen(
     onBack: () -> Unit,
     onUploaderClick: (String) -> Unit = {},
     onOpenPortal: (String) -> Unit = {},
+    onOpenAnimeCatalog: (Int) -> Unit = {},
+    onCategoryClick: (String) -> Unit = {},
+    onStreamTorrServe: (streamUrl: String, title: String, episodeNumber: Int) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -250,14 +253,18 @@ fun ReleaseDetailScreen(
     val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
     val collectionsStore = remember { UserCollectionsStore.getInstance(context) }
     val collectionsState by collectionsStore.state.collectAsState()
+    val animeLibraryStore = remember { com.aniflow.core.ui.anime.UserAnimeLibraryStore.getInstance(context) }
+    val animeLibState by animeLibraryStore.state.collectAsState()
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val scope = rememberCoroutineScope()
     val isPersistedFavorite = release != null && collectionsState.favoriteReleases.any { it.releaseId == release.id.value }
 
     var showClientDispatchModal by remember { mutableStateOf(false) }
+    var showTorrServeSheet by remember { mutableStateOf(false) }
     var isInspectingTorrent by remember { mutableStateOf(false) }
     var inspectError by remember { mutableStateOf<String?>(null) }
     var malMetadata by remember(release?.id?.value) { mutableStateOf<AnimeArtworkMetadata?>(null) }
+    var isResolvingAnimePage by remember { mutableStateOf(false) }
 
     val cleanNumericId = remember(release, snapshot) {
         val raw = release?.providerReleaseId
@@ -437,7 +444,14 @@ fun ReleaseDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     release.categoryName?.let { cat ->
-                                        QualityBadge(text = cat, color = colors.primary)
+                                        Box(
+                                            modifier = Modifier.clickable {
+                                                val code = release.categoryCode?.takeIf { it.isNotBlank() } ?: "0_0"
+                                                onCategoryClick(code)
+                                            }
+                                        ) {
+                                            QualityBadge(text = cat, color = colors.primary)
+                                        }
                                     }
                                     release.technical.resolution?.let { QualityBadge(text = it.displayName, color = colors.success) }
                                 }
@@ -495,16 +509,16 @@ fun ReleaseDetailScreen(
                             }
                         }
 
-                        // Optional MAL Metadata Strip when resolved
+                        // Enriched MyAnimeList / AniList Match Card with In-App Deep Linking & Tracking
                         malMetadata?.let { mal ->
-                            if (!mal.synopsis.isNullOrBlank() || mal.score != null || mal.genres.isNotEmpty()) {
+                            if (!mal.synopsis.isNullOrBlank() || mal.score != null || mal.genres.isNotEmpty() || mal.malId != null || mal.anilistId != null) {
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = colors.surface),
                                     border = BorderStroke(1.dp, colors.border),
                                     shape = RoundedCornerShape(20.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
@@ -512,14 +526,14 @@ fun ReleaseDetailScreen(
                                         ) {
                                             Text(
                                                 text = mal.title.ifBlank { "MyAnimeList Match" },
-                                                fontSize = 13.sp,
+                                                fontSize = 13.5.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = colors.textPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f)
                                             )
-                                            val malUrl = mal.malUrl
+                                            val malUrl = mal.malUrl ?: mal.malId?.let { "https://myanimelist.net/anime/$it" }
                                             if (!malUrl.isNullOrBlank()) {
                                                 Text(
                                                     text = "MAL ↗",
@@ -536,6 +550,7 @@ fun ReleaseDetailScreen(
                                             mal.score?.let { "★ %.1f".format(it) },
                                             mal.episodes?.let { "$it eps" },
                                             mal.year?.toString(),
+                                            mal.malId?.let { "MAL #$it" },
                                             mal.status
                                         ).joinToString(" • ")
                                         if (facts.isNotBlank()) {
@@ -551,6 +566,73 @@ fun ReleaseDetailScreen(
                                                 maxLines = 3,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            if (mal.anilistId != null || mal.malId != null) {
+                                                Button(
+                                                    enabled = !isResolvingAnimePage,
+                                                    onClick = {
+                                                        val directId = mal.anilistId
+                                                        if (directId != null && directId > 0) {
+                                                            onOpenAnimeCatalog(directId)
+                                                        } else if (mal.malId != null) {
+                                                            isResolvingAnimePage = true
+                                                            scope.launch {
+                                                                val resolved = com.aniflow.core.ui.anime.AnimeCatalogRepository.findAnilistIdByMalId(mal.malId!!)
+                                                                isResolvingAnimePage = false
+                                                                if (resolved != null) onOpenAnimeCatalog(resolved)
+                                                                else Toast.makeText(context, "Could not resolve AniList page", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                                    shape = RoundedCornerShape(50),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                    modifier = Modifier.weight(1f).height(34.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (isResolvingAnimePage) "Opening…" else androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.release_open_anime_page),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            val targetId = mal.anilistId ?: mal.malId?.let {
+                                                                com.aniflow.core.ui.anime.AnimeCatalogRepository.findAnilistIdByMalId(it)
+                                                            } ?: (com.aniflow.core.ui.anime.UserAnimeLibraryStore.SYNTHETIC_MAL_KEY_OFFSET + (mal.malId ?: 0))
+                                                            if (targetId > 0) {
+                                                                animeLibraryStore.setStatus(
+                                                                    com.aniflow.core.common.anime.AnimeCatalogItem(
+                                                                        anilistId = targetId,
+                                                                        malId = mal.malId,
+                                                                        titleEnglish = mal.title,
+                                                                        titleRomaji = mal.title,
+                                                                        coverUrl = mal.posterUrl,
+                                                                        episodes = mal.episodes,
+                                                                        averageScore = mal.score?.let { (it * 10).toInt() },
+                                                                        genres = mal.genres
+                                                                    ),
+                                                                    com.aniflow.core.common.anime.AnimeListStatus.WATCHING
+                                                                )
+                                                                Toast.makeText(context, "Tracked as Watching", Toast.LENGTH_SHORT).show()
+                                                            }
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(50),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                    modifier = Modifier.weight(0.9f).height(34.dp)
+                                                ) {
+                                                    Text(
+                                                        text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.release_track_watching),
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -691,6 +773,24 @@ fun ReleaseDetailScreen(
                                 Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Portal", fontSize = 12.sp)
+                            }
+                        }
+
+                        if (brokerSettings.torrServeUrl.isNotBlank() && (!magnetUri.isNullOrBlank() || !torrentUrl.isNullOrBlank())) {
+                            Button(
+                                onClick = { showTorrServeSheet = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.success.copy(alpha = 0.16f), contentColor = colors.success),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, tint = colors.success, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.torrserve_stream_btn),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.success
+                                )
                             }
                         }
 
@@ -837,7 +937,17 @@ fun ReleaseDetailScreen(
                                         color = colors.textMuted
                                     )
                                 } else {
+                                    val trackedForRelease = remember(animeLibState.entries, malMetadata) {
+                                        val m = malMetadata ?: return@remember null
+                                        m.anilistId?.let { animeLibState.entries[it] }
+                                            ?: m.malId?.let { mid -> animeLibState.entries.values.firstOrNull { it.malId == mid } }
+                                    }
                                     fileItems.take(60).forEach { file ->
+                                        val parsedEp = remember(file.path) {
+                                            com.aniflow.core.common.torrent.TorrentFileEpisodeMatcher.parseFilename(file.path).episodeNumber
+                                        }
+                                        val isWatched = parsedEp != null && trackedForRelease?.watchedEpisodeNumbers?.contains(parsedEp) == true
+                                        val isUnwatchedTracked = parsedEp != null && trackedForRelease != null && !isWatched
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -846,14 +956,40 @@ fun ReleaseDetailScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = file.path,
-                                                fontSize = 11.sp,
-                                                color = colors.textPrimary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    text = file.path,
+                                                    fontSize = 11.sp,
+                                                    color = colors.textPrimary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (parsedEp != null) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            text = "EP ${parsedEp.toString().padStart(2, '0')}",
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = colors.primary
+                                                        )
+                                                        if (isWatched) {
+                                                            Text(
+                                                                text = "✓",
+                                                                fontSize = 9.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = colors.success
+                                                            )
+                                                        } else if (isUnwatchedTracked) {
+                                                            Text(
+                                                                text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.release_new_ep_badge),
+                                                                fontSize = 8.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = colors.warning
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             val sizeLabel = file.sizeDisplay
                                                 ?: file.sizeBytes?.takeIf { it > 0 }?.let { UiFormatters.formatBytes(it) }
                                             if (!sizeLabel.isNullOrBlank()) {
@@ -933,6 +1069,20 @@ fun ReleaseDetailScreen(
                 items = listOf(release.title to uri),
                 torrentFallbackItems = torrentUrl?.let { listOf(release.title to it) } ?: emptyList(),
                 onDismiss = { showClientDispatchModal = false }
+            )
+        }
+    }
+
+    if (showTorrServeSheet && release != null) {
+        val uri = magnetUri ?: torrentUrl
+        if (!uri.isNullOrBlank() && brokerSettings.torrServeUrl.isNotBlank()) {
+            com.aniflow.core.ui.components.TorrServeFilePickerSheet(
+                torrServeBaseUrl = brokerSettings.torrServeUrl,
+                magnetOrTorrentLink = uri,
+                releaseTitle = release.title,
+                posterUrl = malMetadata?.posterUrl,
+                onPlayStream = onStreamTorrServe,
+                onDismiss = { showTorrServeSheet = false }
             )
         }
     }

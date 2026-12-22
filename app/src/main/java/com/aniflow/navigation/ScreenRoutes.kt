@@ -42,19 +42,20 @@ sealed class ScreenRoute(val route: String) {
     data object AnimeCatalogDetails : ScreenRoute("anime_catalog/{anilistId}") {
         fun createRoute(anilistId: Int): String = "anime_catalog/$anilistId"
     }
-    data object VideoPlayer : ScreenRoute("video_player?mediaKey={mediaKey}&title={title}&ep={ep}&anilistId={anilistId}&cover={cover}&src={src}") {
+    data object VideoPlayer : ScreenRoute("video_player?mediaKey={mediaKey}&title={title}&ep={ep}&anilistId={anilistId}&cover={cover}&src={src}&sub={sub}") {
         fun createRoute(
             mediaKey: String,
             title: String,
             episodeNumber: Int = 1,
             anilistId: Int? = null,
             coverUrl: String? = null,
-            sourceUri: String? = null
+            sourceUri: String? = null,
+            subtitleUri: String? = null
         ): String {
             val enc: (String?) -> String = { v ->
                 if (v.isNullOrBlank()) "" else URLEncoder.encode(v, StandardCharsets.UTF_8.name())
             }
-            return "video_player?mediaKey=${enc(mediaKey)}&title=${enc(title)}&ep=$episodeNumber&anilistId=${anilistId ?: -1}&cover=${enc(coverUrl)}&src=${enc(sourceUri)}"
+            return "video_player?mediaKey=${enc(mediaKey)}&title=${enc(title)}&ep=$episodeNumber&anilistId=${anilistId ?: -1}&cover=${enc(coverUrl)}&src=${enc(sourceUri)}&sub=${enc(subtitleUri)}"
         }
     }
     data object Search : ScreenRoute("search")

@@ -1,6 +1,7 @@
 package com.aniflow.core.ui.settings
 
 import android.content.Context
+import com.aniflow.core.ui.security.SecureCredentialVault
 import com.aniflow.core.ui.theme.ThemeAccent
 import com.aniflow.core.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,8 @@ enum class FeedDisplayMode(val label: String) {
 
 /**
  * Snapshot of persisted broker, mirror, appearance, feed style, updater, and server settings.
+ * Sensitive credentials (MAL tokens, qBittorrent password, Aria2 secret) are encrypted at rest
+ * via Android Keystore AES-256-GCM (`SecureCredentialVault`).
  */
 data class BrokerSettingsSnapshot(
     val themeMode: ThemeMode = ThemeMode.Dark,
@@ -37,8 +40,35 @@ data class BrokerSettingsSnapshot(
     val qbittorrentPassword: String = "",
     val batchChunkSize: Int = 25,
     val compactMagnetsForBatch: Boolean = true,
-    val autoNextDelayMs: Long = 650L
-)
+    val autoNextDelayMs: Long = 650L,
+    val malClientId: String = "",
+    val malUsername: String = "",
+    val malAccessToken: String = "",
+    val malRefreshToken: String = "",
+    val malTokenExpiresAtMs: Long = 0L,
+    val malAutoSync: Boolean = true,
+    val malConflictPolicy: String = "latest_wins",
+    val malLastSyncedAtMs: Long = 0L,
+    val malPendingVerifier: String = "",
+    val malPendingState: String = "",
+    val torrServeUrl: String = "",
+    val remoteMediaBaseUrl: String = "",
+    val qbitSequentialByDefault: Boolean = true,
+    val autoMarkWatchedOnComplete: Boolean = true,
+    val confirmBeforeMalSync: Boolean = true,
+    val minReleaseMatchConfidence: String = "HIGH_CONFIDENCE",
+    val nyaaProviderEnabled: Boolean = true,
+    val nyaaHideRemakes: Boolean = false,
+    val nyaaTrustedOnly: Boolean = false,
+    val preferredAudioLanguage: String = "ja",
+    val preferredSubtitleLanguage: String = "ar",
+    val subtitleFontSizeSp: Float = 18f,
+    val subtitleShowBackground: Boolean = true,
+    val subtitleColorHex: Long = 0xFFFFFFFFL,
+    val autoNextEpisode: Boolean = true
+) {
+    val isMalOAuthConnected: Boolean get() = malAccessToken.isNotBlank()
+}
 
 /**
  * Thread-safe SharedPreferences-backed store shared across DI, UI screens, and WebView portal.
@@ -46,11 +76,25 @@ data class BrokerSettingsSnapshot(
 class AppBrokerPreferences private constructor(context: Context) {
 
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val vault = SecureCredentialVault.getInstance(context.applicationContext)
     private val _state = MutableStateFlow(loadSnapshot())
     val state: StateFlow<BrokerSettingsSnapshot> = _state.asStateFlow()
 
     val current: BrokerSettingsSnapshot
         get() = _state.value
+
+    val isVaultKeystoreBacked: Boolean
+        get() = vault.isKeystoreBacked()
+
+    private fun readAndMigrateSecret(vaultKey: String, legacyPlainPrefKey: String): String {
+        val legacy = prefs.getString(legacyPlainPrefKey, "").orEmpty()
+        val resolved = vault.migrateFromPlaintextIfPresent(vaultKey, legacy)
+        if (legacy.isNotBlank() && resolved.isNotBlank()) {
+            // Wipe legacy plaintext secret once encrypted into Android Keystore
+            prefs.edit().remove(legacyPlainPrefKey).apply()
+        }
+        return resolved.ifBlank { legacy }
+    }
 
     private fun loadSnapshot(): BrokerSettingsSnapshot {
         val themeStr = prefs.getString(KEY_THEME_MODE, ThemeMode.Dark.name) ?: ThemeMode.Dark.name
@@ -75,13 +119,38 @@ class AppBrokerPreferences private constructor(context: Context) {
             wifiOnlySync = prefs.getBoolean(KEY_WIFI_ONLY, true),
             webPortalDarkCss = prefs.getBoolean(KEY_WEB_DARK_CSS, true),
             aria2RpcUrl = prefs.getString(KEY_ARIA2_URL, "") ?: "",
-            aria2RpcSecret = prefs.getString(KEY_ARIA2_SECRET, "") ?: "",
+            aria2RpcSecret = readAndMigrateSecret(KEY_ARIA2_SECRET, KEY_ARIA2_SECRET),
             qbittorrentUrl = prefs.getString(KEY_QBIT_URL, "") ?: "",
             qbittorrentUsername = prefs.getString(KEY_QBIT_USER, "") ?: "",
-            qbittorrentPassword = prefs.getString(KEY_QBIT_PASS, "") ?: "",
+            qbittorrentPassword = readAndMigrateSecret(KEY_QBIT_PASS, KEY_QBIT_PASS),
             batchChunkSize = prefs.getInt(KEY_BATCH_CHUNK_SIZE, 25).let { if (it <= 0) 0 else it.coerceIn(5, 100) },
             compactMagnetsForBatch = prefs.getBoolean(KEY_COMPACT_MAGNETS_BATCH, true),
-            autoNextDelayMs = prefs.getLong(KEY_AUTO_NEXT_DELAY_MS, 650L).coerceIn(300L, 2500L)
+            autoNextDelayMs = prefs.getLong(KEY_AUTO_NEXT_DELAY_MS, 650L).coerceIn(300L, 2500L),
+            malClientId = prefs.getString(KEY_MAL_CLIENT_ID, "") ?: "",
+            malUsername = prefs.getString(KEY_MAL_USERNAME, "") ?: "",
+            malAccessToken = readAndMigrateSecret(KEY_MAL_ACCESS_TOKEN, KEY_MAL_ACCESS_TOKEN),
+            malRefreshToken = readAndMigrateSecret(KEY_MAL_REFRESH_TOKEN, KEY_MAL_REFRESH_TOKEN),
+            malTokenExpiresAtMs = prefs.getLong(KEY_MAL_TOKEN_EXPIRES, 0L),
+            malAutoSync = prefs.getBoolean(KEY_MAL_AUTO_SYNC, true),
+            malConflictPolicy = prefs.getString(KEY_MAL_CONFLICT_POLICY, "latest_wins") ?: "latest_wins",
+            malLastSyncedAtMs = prefs.getLong(KEY_MAL_LAST_SYNCED, 0L),
+            malPendingVerifier = prefs.getString(KEY_MAL_PENDING_VERIFIER, "") ?: "",
+            malPendingState = prefs.getString(KEY_MAL_PENDING_STATE, "") ?: "",
+            torrServeUrl = prefs.getString(KEY_TORRSERVE_URL, "") ?: "",
+            remoteMediaBaseUrl = prefs.getString(KEY_REMOTE_MEDIA_BASE_URL, "") ?: "",
+            qbitSequentialByDefault = prefs.getBoolean(KEY_QBIT_SEQUENTIAL_DEFAULT, true),
+            autoMarkWatchedOnComplete = prefs.getBoolean(KEY_AUTO_MARK_WATCHED, true),
+            confirmBeforeMalSync = prefs.getBoolean(KEY_CONFIRM_BEFORE_MAL_SYNC, true),
+            minReleaseMatchConfidence = prefs.getString(KEY_MIN_MATCH_CONFIDENCE, "HIGH_CONFIDENCE") ?: "HIGH_CONFIDENCE",
+            nyaaProviderEnabled = prefs.getBoolean(KEY_NYAA_PROVIDER_ENABLED, true),
+            nyaaHideRemakes = prefs.getBoolean(KEY_NYAA_HIDE_REMAKES, false),
+            nyaaTrustedOnly = prefs.getBoolean(KEY_NYAA_TRUSTED_ONLY, false),
+            preferredAudioLanguage = prefs.getString(KEY_PREFERRED_AUDIO_LANG, "ja") ?: "ja",
+            preferredSubtitleLanguage = prefs.getString(KEY_PREFERRED_SUB_LANG, "ar") ?: "ar",
+            subtitleFontSizeSp = prefs.getFloat(KEY_SUB_FONT_SIZE_SP, 18f).coerceIn(12f, 32f),
+            subtitleShowBackground = prefs.getBoolean(KEY_SUB_SHOW_BG, true),
+            subtitleColorHex = prefs.getLong(KEY_SUB_COLOR_HEX, 0xFFFFFFFFL),
+            autoNextEpisode = prefs.getBoolean(KEY_AUTO_NEXT_EPISODE, true)
         )
     }
 
@@ -178,8 +247,9 @@ class AppBrokerPreferences private constructor(context: Context) {
         val cleanSecret = secret.trim()
         prefs.edit()
             .putString(KEY_ARIA2_URL, cleanUrl)
-            .putString(KEY_ARIA2_SECRET, cleanSecret)
+            .remove(KEY_ARIA2_SECRET)
             .apply()
+        vault.putSecret(KEY_ARIA2_SECRET, cleanSecret)
         _state.value = _state.value.copy(aria2RpcUrl = cleanUrl, aria2RpcSecret = cleanSecret)
     }
 
@@ -188,13 +258,187 @@ class AppBrokerPreferences private constructor(context: Context) {
         prefs.edit()
             .putString(KEY_QBIT_URL, cleanUrl)
             .putString(KEY_QBIT_USER, username.trim())
-            .putString(KEY_QBIT_PASS, password)
+            .remove(KEY_QBIT_PASS)
             .apply()
+        vault.putSecret(KEY_QBIT_PASS, password)
         _state.value = _state.value.copy(
             qbittorrentUrl = cleanUrl,
             qbittorrentUsername = username.trim(),
             qbittorrentPassword = password
         )
+    }
+
+    fun setMalClientConfig(clientId: String, username: String, autoSync: Boolean, conflictPolicy: String) {
+        val cid = clientId.trim()
+        val user = username.trim()
+        val policy = conflictPolicy.trim().ifBlank { "latest_wins" }
+        prefs.edit()
+            .putString(KEY_MAL_CLIENT_ID, cid)
+            .putString(KEY_MAL_USERNAME, user)
+            .putBoolean(KEY_MAL_AUTO_SYNC, autoSync)
+            .putString(KEY_MAL_CONFLICT_POLICY, policy)
+            .apply()
+        _state.value = _state.value.copy(
+            malClientId = cid,
+            malUsername = user,
+            malAutoSync = autoSync,
+            malConflictPolicy = policy
+        )
+    }
+
+    fun setMalUsername(username: String) {
+        val clean = username.trim()
+        prefs.edit().putString(KEY_MAL_USERNAME, clean).apply()
+        _state.value = _state.value.copy(malUsername = clean)
+    }
+
+    fun setMalAutoSync(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MAL_AUTO_SYNC, enabled).apply()
+        _state.value = _state.value.copy(malAutoSync = enabled)
+    }
+
+    fun setMalConflictPolicy(policy: String) {
+        val clean = policy.trim().ifBlank { "latest_wins" }
+        prefs.edit().putString(KEY_MAL_CONFLICT_POLICY, clean).apply()
+        _state.value = _state.value.copy(malConflictPolicy = clean)
+    }
+
+    fun setMalPendingPkce(verifier: String, state: String) {
+        prefs.edit()
+            .putString(KEY_MAL_PENDING_VERIFIER, verifier)
+            .putString(KEY_MAL_PENDING_STATE, state)
+            .apply()
+        _state.value = _state.value.copy(malPendingVerifier = verifier, malPendingState = state)
+    }
+
+    fun setMalAuthToken(accessToken: String, refreshToken: String, expiresAtMs: Long, username: String? = null) {
+        vault.putSecret(KEY_MAL_ACCESS_TOKEN, accessToken)
+        vault.putSecret(KEY_MAL_REFRESH_TOKEN, refreshToken)
+        val editor = prefs.edit()
+            .remove(KEY_MAL_ACCESS_TOKEN)
+            .remove(KEY_MAL_REFRESH_TOKEN)
+            .putLong(KEY_MAL_TOKEN_EXPIRES, expiresAtMs)
+            .putString(KEY_MAL_PENDING_VERIFIER, "")
+            .putString(KEY_MAL_PENDING_STATE, "")
+        if (!username.isNullOrBlank()) {
+            editor.putString(KEY_MAL_USERNAME, username.trim())
+        }
+        editor.apply()
+        _state.value = _state.value.copy(
+            malAccessToken = accessToken,
+            malRefreshToken = refreshToken,
+            malTokenExpiresAtMs = expiresAtMs,
+            malPendingVerifier = "",
+            malPendingState = "",
+            malUsername = username?.trim()?.takeIf { it.isNotBlank() } ?: _state.value.malUsername
+        )
+    }
+
+    fun setMalLastSyncedAtMs(ts: Long) {
+        prefs.edit().putLong(KEY_MAL_LAST_SYNCED, ts).apply()
+        _state.value = _state.value.copy(malLastSyncedAtMs = ts)
+    }
+
+    fun disconnectMalOAuth() {
+        vault.putSecret(KEY_MAL_ACCESS_TOKEN, "")
+        vault.putSecret(KEY_MAL_REFRESH_TOKEN, "")
+        prefs.edit()
+            .remove(KEY_MAL_ACCESS_TOKEN)
+            .remove(KEY_MAL_REFRESH_TOKEN)
+            .putLong(KEY_MAL_TOKEN_EXPIRES, 0L)
+            .putString(KEY_MAL_PENDING_VERIFIER, "")
+            .putString(KEY_MAL_PENDING_STATE, "")
+            .apply()
+        _state.value = _state.value.copy(
+            malAccessToken = "",
+            malRefreshToken = "",
+            malTokenExpiresAtMs = 0L,
+            malPendingVerifier = "",
+            malPendingState = ""
+        )
+    }
+
+    fun setTorrServeUrl(url: String) {
+        val clean = url.trim().trimEnd('/')
+        prefs.edit().putString(KEY_TORRSERVE_URL, clean).apply()
+        _state.value = _state.value.copy(torrServeUrl = clean)
+    }
+
+    fun setRemoteMediaBaseUrl(url: String) {
+        val clean = url.trim().trimEnd('/')
+        prefs.edit().putString(KEY_REMOTE_MEDIA_BASE_URL, clean).apply()
+        _state.value = _state.value.copy(remoteMediaBaseUrl = clean)
+    }
+
+    fun setQbitSequentialByDefault(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_QBIT_SEQUENTIAL_DEFAULT, enabled).apply()
+        _state.value = _state.value.copy(qbitSequentialByDefault = enabled)
+    }
+
+    fun setAutoMarkWatchedOnComplete(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_MARK_WATCHED, enabled).apply()
+        _state.value = _state.value.copy(autoMarkWatchedOnComplete = enabled)
+    }
+
+    fun setConfirmBeforeMalSync(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONFIRM_BEFORE_MAL_SYNC, enabled).apply()
+        _state.value = _state.value.copy(confirmBeforeMalSync = enabled)
+    }
+
+    fun setMinReleaseMatchConfidence(level: String) {
+        prefs.edit().putString(KEY_MIN_MATCH_CONFIDENCE, level).apply()
+        _state.value = _state.value.copy(minReleaseMatchConfidence = level)
+    }
+
+    fun setNyaaProviderEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NYAA_PROVIDER_ENABLED, enabled).apply()
+        _state.value = _state.value.copy(nyaaProviderEnabled = enabled)
+    }
+
+    fun setNyaaHideRemakes(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NYAA_HIDE_REMAKES, enabled).apply()
+        _state.value = _state.value.copy(nyaaHideRemakes = enabled)
+    }
+
+    fun setNyaaTrustedOnly(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NYAA_TRUSTED_ONLY, enabled).apply()
+        _state.value = _state.value.copy(nyaaTrustedOnly = enabled)
+    }
+
+    fun setPreferredAudioLanguage(lang: String) {
+        prefs.edit().putString(KEY_PREFERRED_AUDIO_LANG, lang).apply()
+        _state.value = _state.value.copy(preferredAudioLanguage = lang)
+    }
+
+    fun setPreferredSubtitleLanguage(lang: String) {
+        prefs.edit().putString(KEY_PREFERRED_SUB_LANG, lang).apply()
+        _state.value = _state.value.copy(preferredSubtitleLanguage = lang)
+    }
+
+    fun setSubtitleStyle(fontSizeSp: Float, showBackground: Boolean, colorHex: Long) {
+        val clamped = fontSizeSp.coerceIn(12f, 32f)
+        prefs.edit()
+            .putFloat(KEY_SUB_FONT_SIZE_SP, clamped)
+            .putBoolean(KEY_SUB_SHOW_BG, showBackground)
+            .putLong(KEY_SUB_COLOR_HEX, colorHex)
+            .apply()
+        _state.value = _state.value.copy(
+            subtitleFontSizeSp = clamped,
+            subtitleShowBackground = showBackground,
+            subtitleColorHex = colorHex
+        )
+    }
+
+    fun setAutoNextEpisode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_NEXT_EPISODE, enabled).apply()
+        _state.value = _state.value.copy(autoNextEpisode = enabled)
+    }
+
+    fun wipeAllCredentials() {
+        vault.clearAll()
+        disconnectMalOAuth()
+        setAria2Config("", "")
+        setQbittorrentConfig("", "", "")
     }
 
     private fun normalizeMirror(raw: String): String {
@@ -226,6 +470,31 @@ class AppBrokerPreferences private constructor(context: Context) {
         private const val KEY_BATCH_CHUNK_SIZE = "batch_chunk_size"
         private const val KEY_COMPACT_MAGNETS_BATCH = "compact_magnets_batch"
         private const val KEY_AUTO_NEXT_DELAY_MS = "auto_next_delay_ms"
+        private const val KEY_MAL_CLIENT_ID = "mal_client_id"
+        private const val KEY_MAL_USERNAME = "mal_username"
+        private const val KEY_MAL_ACCESS_TOKEN = "mal_access_token"
+        private const val KEY_MAL_REFRESH_TOKEN = "mal_refresh_token"
+        private const val KEY_MAL_TOKEN_EXPIRES = "mal_token_expires_ms"
+        private const val KEY_MAL_AUTO_SYNC = "mal_auto_sync"
+        private const val KEY_MAL_CONFLICT_POLICY = "mal_conflict_policy"
+        private const val KEY_MAL_LAST_SYNCED = "mal_last_synced_ms"
+        private const val KEY_MAL_PENDING_VERIFIER = "mal_pending_verifier"
+        private const val KEY_MAL_PENDING_STATE = "mal_pending_state"
+        private const val KEY_TORRSERVE_URL = "torrserve_url"
+        private const val KEY_REMOTE_MEDIA_BASE_URL = "remote_media_base_url"
+        private const val KEY_QBIT_SEQUENTIAL_DEFAULT = "qbit_sequential_default"
+        private const val KEY_AUTO_MARK_WATCHED = "auto_mark_watched_complete"
+        private const val KEY_CONFIRM_BEFORE_MAL_SYNC = "confirm_before_mal_sync"
+        private const val KEY_MIN_MATCH_CONFIDENCE = "min_release_match_confidence"
+        private const val KEY_NYAA_PROVIDER_ENABLED = "nyaa_provider_enabled"
+        private const val KEY_NYAA_HIDE_REMAKES = "nyaa_hide_remakes"
+        private const val KEY_NYAA_TRUSTED_ONLY = "nyaa_trusted_only"
+        private const val KEY_PREFERRED_AUDIO_LANG = "preferred_audio_lang"
+        private const val KEY_PREFERRED_SUB_LANG = "preferred_sub_lang"
+        private const val KEY_SUB_FONT_SIZE_SP = "subtitle_font_size_sp"
+        private const val KEY_SUB_SHOW_BG = "subtitle_show_bg"
+        private const val KEY_SUB_COLOR_HEX = "subtitle_color_hex"
+        private const val KEY_AUTO_NEXT_EPISODE = "auto_next_episode"
 
         @Volatile
         private var instance: AppBrokerPreferences? = null

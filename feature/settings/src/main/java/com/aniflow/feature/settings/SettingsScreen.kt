@@ -37,10 +37,12 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.SettingsBrightness
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewAgenda
@@ -54,6 +56,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
@@ -77,14 +80,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.aniflow.core.ui.R
+import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AniConfirmationDialog
 import com.aniflow.core.ui.components.AniSectionHeader
 import com.aniflow.core.ui.components.AniSettingRow
+import com.aniflow.core.ui.components.MalSyncSheet
 import com.aniflow.core.ui.components.UpdateAvailableDialog
 import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.settings.FeedDisplayMode
@@ -216,7 +223,13 @@ fun SettingsScreen(
     var qbitUrl by remember(brokerState.qbittorrentUrl) { mutableStateOf(brokerState.qbittorrentUrl) }
     var qbitUser by remember(brokerState.qbittorrentUsername) { mutableStateOf(brokerState.qbittorrentUsername) }
     var qbitPass by remember(brokerState.qbittorrentPassword) { mutableStateOf(brokerState.qbittorrentPassword) }
+    var torrServeUrl by remember(brokerState.torrServeUrl) { mutableStateOf(brokerState.torrServeUrl) }
+    var remoteMediaBaseUrl by remember(brokerState.remoteMediaBaseUrl) { mutableStateOf(brokerState.remoteMediaBaseUrl) }
     var serverVerifyResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var torrServeVerifyResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showMalSyncSheet by remember { mutableStateOf(false) }
+    val animeLibStore = remember { UserAnimeLibraryStore.getInstance(context) }
+    val animeLibState by animeLibStore.state.collectAsState()
     var showResetDialog by remember { mutableStateOf(false) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf<String?>(null) }
@@ -838,6 +851,55 @@ fun SettingsScreen(
                                 )
                             }
 
+                            Spacer(Modifier.height(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.primary)
+                                Spacer(Modifier.padding(horizontal = 4.dp))
+                                Text(stringResource(R.string.torrserve_settings_label), fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                            }
+                            OutlinedTextField(
+                                value = torrServeUrl,
+                                onValueChange = { torrServeUrl = it },
+                                label = { Text(stringResource(R.string.torrserve_settings_hint)) },
+                                singleLine = true,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = remoteMediaBaseUrl,
+                                onValueChange = { remoteMediaBaseUrl = it },
+                                label = { Text(stringResource(R.string.remote_media_url_label)) },
+                                placeholder = { Text(stringResource(R.string.remote_media_url_hint)) },
+                                singleLine = true,
+                                colors = fieldColors,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            AniSettingRow(
+                                title = stringResource(R.string.qbit_sequential_default),
+                                description = stringResource(R.string.qbit_sequential_default_desc),
+                                icon = Icons.Default.Dns,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.qbitSequentialByDefault,
+                                        onCheckedChange = { prefs.setQbitSequentialByDefault(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                            AniSettingRow(
+                                title = stringResource(R.string.player_auto_mark_watched),
+                                description = stringResource(R.string.player_auto_mark_watched_desc),
+                                icon = Icons.Default.PlayArrow,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.autoMarkWatchedOnComplete,
+                                        onCheckedChange = { prefs.setAutoMarkWatchedOnComplete(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -846,7 +908,9 @@ fun SettingsScreen(
                                     onClick = {
                                         prefs.setAria2Config(aria2Url, aria2Secret)
                                         prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
-                                        Toast.makeText(context, "Saved Aria2 & qBittorrent settings", Toast.LENGTH_SHORT).show()
+                                        prefs.setTorrServeUrl(torrServeUrl)
+                                        prefs.setRemoteMediaBaseUrl(remoteMediaBaseUrl)
+                                        Toast.makeText(context, "Saved server & streaming settings", Toast.LENGTH_SHORT).show()
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                     shape = AppShapes.pill,
@@ -859,6 +923,8 @@ fun SettingsScreen(
                                     onClick = {
                                         prefs.setAria2Config(aria2Url, aria2Secret)
                                         prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
+                                        prefs.setTorrServeUrl(torrServeUrl)
+                                        prefs.setRemoteMediaBaseUrl(remoteMediaBaseUrl)
                                         scope.launch {
                                             val snapshot = prefs.current
                                             val results = mutableListOf<Pair<Boolean, String>>()
@@ -868,8 +934,13 @@ fun SettingsScreen(
                                             if (snapshot.qbittorrentUrl.isNotBlank()) {
                                                 results.add(RemoteServerRelay.testQbittorrentConnection(snapshot))
                                             }
+                                            if (snapshot.torrServeUrl.isNotBlank()) {
+                                                val ts = RemoteServerRelay.testTorrServeConnection(snapshot.torrServeUrl)
+                                                torrServeVerifyResult = ts
+                                                results.add(ts)
+                                            }
                                             val summary = if (results.isEmpty()) {
-                                                false to "Enter Aria2 or qBittorrent URL first"
+                                                false to "Enter Aria2, qBittorrent, or TorrServe URL first"
                                             } else {
                                                 val allOk = results.all { it.first }
                                                 allOk to results.joinToString(" • ") { it.second }
@@ -893,6 +964,207 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (ok) colors.success else colors.error
                                 )
+                            }
+                            torrServeVerifyResult?.let { (ok, msg) ->
+                                if (serverVerifyResult?.second?.contains(msg) != true) {
+                                    Text(
+                                        text = "TorrServe: $msg",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (ok) colors.success else colors.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4.5 MyAnimeList Integration
+            item {
+                val dirtyCount = remember(animeLibState.entries) {
+                    animeLibState.entries.values.count { it.malDirty && (it.malId ?: 0) > 0 }
+                }
+                Column {
+                    AniSectionHeader(
+                        title = stringResource(R.string.mal_settings_title),
+                        subtitle = stringResource(R.string.mal_settings_subtitle)
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            AniSettingRow(
+                                title = stringResource(R.string.mal_sync_title),
+                                description = if (brokerState.isMalOAuthConnected) {
+                                    stringResource(R.string.mal_connected_as, brokerState.malUsername.ifBlank { "MAL" }) +
+                                        if (dirtyCount > 0) " • $dirtyCount pending" else ""
+                                } else {
+                                    stringResource(R.string.mal_not_connected)
+                                },
+                                icon = Icons.Default.Sync,
+                                onClick = { showMalSyncSheet = true }
+                            )
+                            AniSettingRow(
+                                title = stringResource(R.string.mal_auto_sync),
+                                description = stringResource(R.string.mal_auto_sync_desc),
+                                icon = Icons.Default.AutoMode,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.malAutoSync,
+                                        onCheckedChange = { prefs.setMalAutoSync(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                            OutlinedButton(
+                                onClick = { showMalSyncSheet = true },
+                                shape = AppShapes.pill,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Sync, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.mal_sync_title), fontWeight = FontWeight.Bold, color = colors.primary)
+                            }
+                            AniSettingRow(
+                                title = stringResource(R.string.mal_confirm_before_sync),
+                                description = stringResource(R.string.mal_confirm_before_sync_desc),
+                                icon = Icons.Default.AutoMode,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.confirmBeforeMalSync,
+                                        onCheckedChange = { prefs.setConfirmBeforeMalSync(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4.6 Release Matching & Player Defaults
+            item {
+                Column {
+                    AniSectionHeader(
+                        title = stringResource(R.string.settings_match_policy_title),
+                        subtitle = "Confidence threshold, remake filtering & audio/subtitle preferences"
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(stringResource(R.string.settings_min_confidence), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("EXACT_MATCH" to "Exact", "HIGH_CONFIDENCE" to "High", "POSSIBLE_MATCH" to "Possible").forEach { (key, label) ->
+                                    val active = brokerState.minReleaseMatchConfidence == key
+                                    Surface(
+                                        color = if (active) colors.primary else colors.surfaceVariant,
+                                        shape = AppShapes.pill,
+                                        modifier = Modifier.clickable { prefs.setMinReleaseMatchConfidence(key) }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (active) colors.onPrimary else colors.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            AniSettingRow(
+                                title = stringResource(R.string.settings_hide_remakes),
+                                description = "Filter out Nyaa releases flagged as remake",
+                                icon = Icons.Default.Tune,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.nyaaHideRemakes,
+                                        onCheckedChange = { prefs.setNyaaHideRemakes(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                            Text(stringResource(R.string.settings_preferred_audio), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("ja" to "Japanese", "en" to "English", "ar" to "Arabic").forEach { (code, label) ->
+                                    val active = brokerState.preferredAudioLanguage == code
+                                    Surface(
+                                        color = if (active) colors.primary else colors.surfaceVariant,
+                                        shape = AppShapes.pill,
+                                        modifier = Modifier.clickable { prefs.setPreferredAudioLanguage(code) }
+                                    ) {
+                                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (active) colors.onPrimary else colors.textSecondary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                }
+                            }
+                            Text(stringResource(R.string.settings_preferred_sub), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("ar" to "Arabic", "en" to "English", "ja" to "Japanese").forEach { (code, label) ->
+                                    val active = brokerState.preferredSubtitleLanguage == code
+                                    Surface(
+                                        color = if (active) colors.primary else colors.surfaceVariant,
+                                        shape = AppShapes.pill,
+                                        modifier = Modifier.clickable { prefs.setPreferredSubtitleLanguage(code) }
+                                    ) {
+                                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (active) colors.onPrimary else colors.textSecondary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4.7 Security & Legal Compliance
+            item {
+                Column {
+                    AniSectionHeader(
+                        title = stringResource(R.string.settings_security_legal_title),
+                        subtitle = stringResource(R.string.settings_security_legal_subtitle)
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_vault_keystore_ok),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.success
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_legal_notice),
+                                fontSize = 11.sp,
+                                color = colors.textMuted
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    prefs.wipeAllCredentials()
+                                    Toast.makeText(context, "Cleared encrypted tokens & server passwords", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = AppShapes.pill,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(stringResource(R.string.settings_wipe_credentials), fontWeight = FontWeight.Bold, color = colors.error)
                             }
                         }
                     }
@@ -945,6 +1217,10 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showMalSyncSheet) {
+        MalSyncSheet(onDismiss = { showMalSyncSheet = false })
     }
 
     pendingReleaseDialog?.let { rel ->

@@ -283,7 +283,7 @@ fun AnimeExploreScreen(
                             shape = RoundedCornerShape(50)
                         )
                     }
-                    items(listOf(AnimeFormat.TV, AnimeFormat.MOVIE, AnimeFormat.OVA, AnimeFormat.ONA, AnimeFormat.SPECIAL), key = { it.name }) { fmt ->
+                    items(listOf(AnimeFormat.TV, AnimeFormat.MOVIE, AnimeFormat.OVA, AnimeFormat.ONA, AnimeFormat.SPECIAL, AnimeFormat.MUSIC), key = { it.name }) { fmt ->
                         val active = filter.format == fmt
                         FilterChip(
                             selected = active,
@@ -296,7 +296,8 @@ fun AnimeExploreScreen(
                             shape = RoundedCornerShape(50)
                         )
                     }
-                    if (queryInput.isNotBlank()) {
+                    val bridgeQuery = queryInput.trim().ifBlank { filter.genre.orEmpty() }
+                    if (bridgeQuery.isNotBlank()) {
                         item(key = "nyaa_bridge") {
                             Surface(
                                 color = colors.primarySubtle,
@@ -304,10 +305,10 @@ fun AnimeExploreScreen(
                                 border = BorderStroke(1.dp, colors.primary),
                                 modifier = Modifier
                                     .padding(top = 6.dp)
-                                    .clickable { onSearchNyaa(queryInput.trim()) }
+                                    .clickable { onSearchNyaa(bridgeQuery) }
                             ) {
                                 Text(
-                                    text = "Nyaa: \"${queryInput.trim().take(16)}\"",
+                                    text = "Nyaa: \"${bridgeQuery.take(16)}\"",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = colors.primary,

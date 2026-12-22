@@ -126,7 +126,7 @@ jobs:
             "commitSha": "${{ github.sha }}",
             "buildDate": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
             "appId": "com.aniflow.app",
-            "dbVersion": 1,
+            "dbVersion": 2,
             "parserVersion": 2
           }
           EOF

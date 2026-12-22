@@ -39,7 +39,9 @@ data class TrackedAnimeEntry(
     val startedAtMs: Long? = null,
     val completedAtMs: Long? = null,
     val notes: String = "",
-    val updatedAtMs: Long = System.currentTimeMillis()
+    val updatedAtMs: Long = System.currentTimeMillis(),
+    val malDirty: Boolean = false,
+    val malLastSyncedAtMs: Long? = null
 ) {
     val remainingEpisodes: Int?
         get() = totalEpisodes?.let { (it - watchedEpisodes).coerceAtLeast(0) }
@@ -95,7 +97,24 @@ data class TrackedAnimeEntry(
         completedAtMs?.let { put("completedAtMs", it) }
         put("notes", notes)
         put("updatedAtMs", updatedAtMs)
+        put("malDirty", malDirty)
+        malLastSyncedAtMs?.let { put("malLastSyncedAtMs", it) }
     }
+
+    fun toMalSnapshot(): com.aniflow.core.common.anime.MalLocalEntrySnapshot =
+        com.aniflow.core.common.anime.MalLocalEntrySnapshot(
+            anilistId = anilistId,
+            malId = malId,
+            title = title,
+            totalEpisodes = totalEpisodes,
+            status = status,
+            watchedEpisodes = watchedEpisodes,
+            personalScore = personalScore,
+            rewatchCount = rewatchCount,
+            notes = notes,
+            updatedAtMs = updatedAtMs,
+            malDirty = malDirty
+        )
 
     companion object {
         fun fromCatalog(item: AnimeCatalogItem, status: AnimeListStatus = AnimeListStatus.PLAN_TO_WATCH): TrackedAnimeEntry =
@@ -150,7 +169,9 @@ data class TrackedAnimeEntry(
                 startedAtMs = obj.optLong("startedAtMs", 0L).takeIf { it > 0L },
                 completedAtMs = obj.optLong("completedAtMs", 0L).takeIf { it > 0L },
                 notes = obj.optString("notes", ""),
-                updatedAtMs = obj.optLong("updatedAtMs", 0L)
+                updatedAtMs = obj.optLong("updatedAtMs", 0L),
+                malDirty = obj.optBoolean("malDirty", false),
+                malLastSyncedAtMs = obj.optLong("malLastSyncedAtMs", 0L).takeIf { it > 0L }
             )
         }
     }
@@ -354,6 +375,9 @@ class UserAnimeLibraryStore private constructor(context: Context) {
     private val _state = MutableStateFlow(load())
     val state: StateFlow<UserAnimeLibrarySnapshot> = _state.asStateFlow()
 
+    @Volatile
+    var onEntryMutatedListener: ((TrackedAnimeEntry) -> Unit)? = null
+
     private fun load(): UserAnimeLibrarySnapshot {
         val entries = linkedMapOf<Int, TrackedAnimeEntry>()
         runCatching {
@@ -444,6 +468,7 @@ class UserAnimeLibraryStore private constructor(context: Context) {
         val existing = current.entries[item.anilistId] ?: TrackedAnimeEntry.fromCatalog(item, status)
         val now = System.currentTimeMillis()
         val updated = existing.copy(
+            malId = item.malId ?: existing.malId,
             title = item.displayTitle,
             nativeTitle = item.titleNative ?: existing.nativeTitle,
             coverUrl = item.coverUrl ?: existing.coverUrl,
@@ -459,9 +484,11 @@ class UserAnimeLibraryStore private constructor(context: Context) {
             } else existing.watchedEpisodes,
             startedAtMs = existing.startedAtMs ?: if (status == AnimeListStatus.WATCHING) now else null,
             completedAtMs = if (status == AnimeListStatus.COMPLETED) now else existing.completedAtMs,
-            updatedAtMs = now
+            updatedAtMs = now,
+            malDirty = true
         )
         persist(current.copy(entries = current.entries + (item.anilistId to updated)))
+        onEntryMutatedListener?.invoke(updated)
     }
 
     fun updateEntryStatus(anilistId: Int, status: AnimeListStatus) {
@@ -475,9 +502,11 @@ class UserAnimeLibraryStore private constructor(context: Context) {
             } else existing.watchedEpisodes,
             startedAtMs = existing.startedAtMs ?: if (status == AnimeListStatus.WATCHING) now else null,
             completedAtMs = if (status == AnimeListStatus.COMPLETED) now else existing.completedAtMs,
-            updatedAtMs = now
+            updatedAtMs = now,
+            malDirty = true
         )
         persist(current.copy(entries = current.entries + (anilistId to updated)))
+        onEntryMutatedListener?.invoke(updated)
     }
 
     fun removeEntry(anilistId: Int) {
@@ -528,7 +557,8 @@ class UserAnimeLibraryStore private constructor(context: Context) {
             },
             startedAtMs = existing.startedAtMs ?: now,
             completedAtMs = if (completed) now else existing.completedAtMs,
-            updatedAtMs = now
+            updatedAtMs = now,
+            malDirty = true
         )
         val newEvent = WatchActivityRecord(
             anilistId = anilistId,
@@ -543,6 +573,7 @@ class UserAnimeLibraryStore private constructor(context: Context) {
                 watchEvents = listOf(newEvent) + current.watchEvents
             )
         )
+        onEntryMutatedListener?.invoke(updated)
     }
 
     fun toggleEpisodeWatched(item: AnimeCatalogItem, episodeNumber: Int) {
@@ -558,12 +589,14 @@ class UserAnimeLibraryStore private constructor(context: Context) {
         val now = System.currentTimeMillis()
         val completed = existing.totalEpisodes != null && nextCount >= existing.totalEpisodes
         val updated = existing.copy(
+            malId = item.malId ?: existing.malId,
             watchedEpisodeNumbers = nextSet,
             watchedEpisodes = nextCount,
             status = if (completed) AnimeListStatus.COMPLETED else if (existing.status == AnimeListStatus.PLAN_TO_WATCH && nextCount > 0) AnimeListStatus.WATCHING else existing.status,
             startedAtMs = existing.startedAtMs ?: now,
             completedAtMs = if (completed) now else existing.completedAtMs,
-            updatedAtMs = now
+            updatedAtMs = now,
+            malDirty = true
         )
         val nextEvents = if (!already) {
             listOf(WatchActivityRecord(item.anilistId, item.displayTitle, episodeNumber, existing.episodeDurationMinutes, now)) + current.watchEvents
@@ -574,23 +607,82 @@ class UserAnimeLibraryStore private constructor(context: Context) {
                 watchEvents = nextEvents
             )
         )
+        onEntryMutatedListener?.invoke(updated)
+    }
+
+    /**
+     * Called automatically by Media3VideoPlayerScreen when playback reaches >=85% completion.
+     * Creates/updates tracked entry, logs watch event, and fires MAL auto-sync callback.
+     */
+    fun markEpisodeWatchedById(anilistId: Int, title: String, episodeNumber: Int, coverUrl: String? = null) {
+        if (anilistId <= 0 || episodeNumber <= 0) return
+        val current = _state.value
+        val existing = current.entries[anilistId] ?: TrackedAnimeEntry(
+            anilistId = anilistId,
+            title = title,
+            coverUrl = coverUrl,
+            status = AnimeListStatus.WATCHING
+        )
+        if (episodeNumber in existing.watchedEpisodeNumbers && existing.watchedEpisodes >= episodeNumber) return
+        val now = System.currentTimeMillis()
+        val nextSet = existing.watchedEpisodeNumbers + episodeNumber
+        val nextCount = maxOf(existing.watchedEpisodes, episodeNumber, nextSet.size).let { c ->
+            existing.totalEpisodes?.let { c.coerceAtMost(it) } ?: c
+        }
+        val completed = existing.totalEpisodes != null && nextCount >= existing.totalEpisodes
+        val updated = existing.copy(
+            watchedEpisodeNumbers = nextSet,
+            watchedEpisodes = nextCount,
+            status = when {
+                completed && existing.status != AnimeListStatus.REWATCHING -> AnimeListStatus.COMPLETED
+                existing.status == AnimeListStatus.PLAN_TO_WATCH -> AnimeListStatus.WATCHING
+                else -> existing.status
+            },
+            startedAtMs = existing.startedAtMs ?: now,
+            completedAtMs = if (completed) now else existing.completedAtMs,
+            updatedAtMs = now,
+            malDirty = true
+        )
+        val newEvent = WatchActivityRecord(
+            anilistId = anilistId,
+            animeTitle = existing.title,
+            episodeNumber = episodeNumber,
+            durationMinutes = existing.episodeDurationMinutes,
+            timestampMs = now
+        )
+        persist(
+            current.copy(
+                entries = current.entries + (anilistId to updated),
+                watchEvents = listOf(newEvent) + current.watchEvents
+            )
+        )
+        onEntryMutatedListener?.invoke(updated)
     }
 
     fun setPersonalScore(item: AnimeCatalogItem, score1to10: Int?) {
         val current = _state.value
         val existing = current.entries[item.anilistId] ?: TrackedAnimeEntry.fromCatalog(item)
         val updated = existing.copy(
+            malId = item.malId ?: existing.malId,
             personalScore = score1to10?.coerceIn(1, 10),
-            updatedAtMs = System.currentTimeMillis()
+            updatedAtMs = System.currentTimeMillis(),
+            malDirty = true
         )
         persist(current.copy(entries = current.entries + (item.anilistId to updated)))
+        onEntryMutatedListener?.invoke(updated)
     }
 
     fun setNotes(item: AnimeCatalogItem, notes: String) {
         val current = _state.value
         val existing = current.entries[item.anilistId] ?: TrackedAnimeEntry.fromCatalog(item)
-        val updated = existing.copy(notes = notes, updatedAtMs = System.currentTimeMillis())
+        val updated = existing.copy(
+            malId = item.malId ?: existing.malId,
+            notes = notes,
+            updatedAtMs = System.currentTimeMillis(),
+            malDirty = true
+        )
         persist(current.copy(entries = current.entries + (item.anilistId to updated)))
+        onEntryMutatedListener?.invoke(updated)
     }
 
     fun incrementRewatch(anilistId: Int) {
@@ -599,10 +691,79 @@ class UserAnimeLibraryStore private constructor(context: Context) {
         val updated = existing.copy(
             rewatchCount = existing.rewatchCount + 1,
             status = AnimeListStatus.REWATCHING,
-            updatedAtMs = System.currentTimeMillis()
+            updatedAtMs = System.currentTimeMillis(),
+            malDirty = true
         )
         persist(current.copy(entries = current.entries + (anilistId to updated)))
+        onEntryMutatedListener?.invoke(updated)
     }
+
+    /**
+     * Merges a pulled MyAnimeList entry cleanly into local storage without losing favorites/custom lists.
+     * Uses resolved [anilistId] when available, otherwise falls back to a stable synthetic negative-collision-free ID `(1_000_000_000 + malId)`.
+     */
+    fun applyMalRemoteEntry(
+        remote: com.aniflow.core.common.anime.MalListEntry,
+        resolvedAnilistId: Int? = null
+    ) {
+        val current = _state.value
+        val existingByMal = current.entries.values.firstOrNull { it.malId == remote.malId }
+        val targetKey = existingByMal?.anilistId
+            ?: resolvedAnilistId?.takeIf { it > 0 }
+            ?: (SYNTHETIC_MAL_KEY_OFFSET + remote.malId)
+        val now = System.currentTimeMillis()
+        val watchedSet = if (remote.watchedEpisodes > 0) {
+            ((existingByMal?.watchedEpisodeNumbers ?: emptySet()) + (1..remote.watchedEpisodes.coerceAtMost(500)).toSet())
+        } else {
+            existingByMal?.watchedEpisodeNumbers ?: emptySet()
+        }
+        val merged = (existingByMal ?: TrackedAnimeEntry(
+            anilistId = targetKey,
+            malId = remote.malId,
+            title = remote.englishTitle?.takeIf { it.isNotBlank() } ?: remote.title
+        )).copy(
+            malId = remote.malId,
+            title = existingByMal?.title?.takeIf { it.isNotBlank() }
+                ?: remote.englishTitle?.takeIf { it.isNotBlank() }
+                ?: remote.title,
+            coverUrl = existingByMal?.coverUrl ?: remote.coverUrl,
+            format = existingByMal?.format ?: com.aniflow.core.common.anime.UnifiedCategoryBridge.formatFromMalMediaType(remote.mediaType),
+            totalEpisodes = remote.totalEpisodes ?: existingByMal?.totalEpisodes,
+            averageScore = remote.averageScore ?: existingByMal?.averageScore,
+            genres = existingByMal?.genres?.ifEmpty { remote.genres } ?: remote.genres,
+            studios = existingByMal?.studios?.ifEmpty { remote.studios } ?: remote.studios,
+            status = remote.localStatus,
+            watchedEpisodes = remote.watchedEpisodes,
+            watchedEpisodeNumbers = watchedSet,
+            personalScore = remote.personalScore ?: existingByMal?.personalScore,
+            rewatchCount = maxOf(remote.rewatchCount, existingByMal?.rewatchCount ?: 0),
+            notes = remote.comments.ifBlank { existingByMal?.notes.orEmpty() },
+            updatedAtMs = maxOf(remote.updatedAtMs, now),
+            malDirty = false,
+            malLastSyncedAtMs = now
+        )
+        persist(current.copy(entries = current.entries + (targetKey to merged)))
+    }
+
+    fun markMalSynced(anilistIds: Collection<Int>, syncedAtMs: Long = System.currentTimeMillis()) {
+        if (anilistIds.isEmpty()) return
+        val current = _state.value
+        val idSet = anilistIds.toSet()
+        val updatedEntries = current.entries.mapValues { (id, entry) ->
+            if (id in idSet) entry.copy(malDirty = false, malLastSyncedAtMs = syncedAtMs) else entry
+        }
+        persist(current.copy(entries = updatedEntries))
+    }
+
+    fun updateEntryMalId(anilistId: Int, malId: Int) {
+        if (malId <= 0) return
+        val current = _state.value
+        val existing = current.entries[anilistId] ?: return
+        if (existing.malId == malId) return
+        persist(current.copy(entries = current.entries + (anilistId to existing.copy(malId = malId))))
+    }
+
+    fun isSyntheticMalEntry(anilistId: Int): Boolean = anilistId >= SYNTHETIC_MAL_KEY_OFFSET
 
     fun createCustomList(name: String, description: String = ""): CustomAnimeList? {
         val clean = name.trim()
@@ -746,6 +907,7 @@ class UserAnimeLibraryStore private constructor(context: Context) {
     }
 
     companion object {
+        const val SYNTHETIC_MAL_KEY_OFFSET = 1_000_000_000
         private const val PREFS_NAME = "nyaaflow_anime_library_v1"
         private const val KEY_ENTRIES = "entries"
         private const val KEY_CUSTOM_LISTS = "custom_lists"

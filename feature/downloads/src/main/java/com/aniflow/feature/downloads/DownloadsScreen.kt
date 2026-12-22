@@ -99,6 +99,8 @@ fun DownloadsScreen(
     onOpenHistory: () -> Unit = {},
     onNavigateToImport: () -> Unit = {},
     onOpenPortal: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onPlayVideo: (uri: String, title: String, episodeNumber: Int, subtitleUri: String?) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel?.uiState?.collectAsState() ?: remember { mutableStateOf(DownloadsUiState()) }
@@ -106,6 +108,7 @@ fun DownloadsScreen(
     val brokerSettings by remember { AppBrokerPreferences.getInstance(context) }.state.collectAsState()
     val colors = AniFlowTheme.colors
 
+    var activeHubTab by remember { mutableStateOf(0) } // 0 = Relay Queue, 1 = Live Torrents, 2 = Local Files
     var isSearchVisible by remember { mutableStateOf(false) }
     var topMenuExpanded by remember { mutableStateOf(false) }
     var selectedTaskForDetail by remember { mutableStateOf<DownloadTaskUiModel?>(null) }
@@ -199,19 +202,21 @@ fun DownloadsScreen(
                             title = stringResource(R.string.relay_hub_title),
                             subtitle = "${stagedTasks.size} staged • ${relayedTasks.size} relayed",
                             actions = {
-                                IconButton(onClick = { isSearchVisible = true }) {
-                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.textPrimary, modifier = Modifier.size(21.dp))
-                                }
-                                if (displayedTasks.isNotEmpty()) {
-                                    IconButton(onClick = {
-                                        if (selectedBulkTasks.size == displayedTasks.size) {
-                                            selectedBulkTasks.clear()
-                                        } else {
-                                            selectedBulkTasks.clear()
-                                            selectedBulkTasks.addAll(displayedTasks.map { it.id })
+                                if (activeHubTab == 0) {
+                                    IconButton(onClick = { isSearchVisible = true }) {
+                                        Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.textPrimary, modifier = Modifier.size(21.dp))
+                                    }
+                                    if (displayedTasks.isNotEmpty()) {
+                                        IconButton(onClick = {
+                                            if (selectedBulkTasks.size == displayedTasks.size) {
+                                                selectedBulkTasks.clear()
+                                            } else {
+                                                selectedBulkTasks.clear()
+                                                selectedBulkTasks.addAll(displayedTasks.map { it.id })
+                                            }
+                                        }) {
+                                            Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = colors.primary, modifier = Modifier.size(21.dp))
                                         }
-                                    }) {
-                                        Icon(Icons.Default.SelectAll, contentDescription = "Select All", tint = colors.primary, modifier = Modifier.size(21.dp))
                                     }
                                 }
                                 Box {
@@ -266,18 +271,61 @@ fun DownloadsScreen(
                 },
                 containerColor = colors.background
             ) { padding ->
-                LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = AppSpacing.md,
-                        end = AppSpacing.md,
-                        top = AppSpacing.xs,
-                        bottom = bottomDockPadding + 20.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
                 ) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = AppSpacing.md, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val tabs = listOf(
+                            0 to R.string.downloads_tab_relay_queue,
+                            1 to R.string.downloads_tab_live_torrents,
+                            2 to R.string.downloads_tab_local_files
+                        )
+                        items(tabs, key = { it.first }) { (tabIndex, labelRes) ->
+                            val labelText = if (tabIndex == 0 && stagedTasks.isNotEmpty()) {
+                                "${stringResource(labelRes)} (${stagedTasks.size})"
+                            } else {
+                                stringResource(labelRes)
+                            }
+                            BentoPillChip(
+                                label = labelText,
+                                selected = activeHubTab == tabIndex,
+                                onClick = {
+                                    activeHubTab = tabIndex
+                                    if (tabIndex != 0) isSearchVisible = false
+                                }
+                            )
+                        }
+                    }
+
+                    when (activeHubTab) {
+                        1 -> LiveTorrentsPanel(
+                            brokerSettings = brokerSettings,
+                            onOpenSettings = onOpenSettings,
+                            onPlayStreamUrl = onPlayVideo,
+                            modifier = Modifier.weight(1f)
+                        )
+                        2 -> LocalFilesPanel(
+                            onPlayLocalVideo = onPlayVideo,
+                            modifier = Modifier.weight(1f)
+                        )
+                        else -> LazyColumn(
+                            contentPadding = PaddingValues(
+                                start = AppSpacing.md,
+                                end = AppSpacing.md,
+                                top = AppSpacing.xs,
+                                bottom = bottomDockPadding + 20.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
                     // 1. Acid-Lime Hero Relay Card
                     item(key = "relay_hero") {
                         BentoHeroCard(
@@ -501,6 +549,8 @@ fun DownloadsScreen(
                             )
                         }
                     }
+                    }
+                }
                 }
             }
 
