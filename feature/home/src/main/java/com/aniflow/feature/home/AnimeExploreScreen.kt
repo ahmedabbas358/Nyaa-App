@@ -30,8 +30,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Star
@@ -84,6 +86,7 @@ import com.aniflow.core.common.anime.AnimeRecommendationEngine
 import com.aniflow.core.common.anime.AnimeSeason
 import com.aniflow.core.common.anime.AnimeSortOption
 import com.aniflow.core.ui.R
+import com.aniflow.core.ui.anime.AniListRequestGuard
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AniEmptyState
@@ -142,6 +145,7 @@ fun AnimeExploreScreen(
     var hasNextPage by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
     var isLoadingMore by remember { mutableStateOf(false) }
+    var isFromCacheOrBackup by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val loadPage: (Int, Boolean) -> Unit = { targetPage, reset ->
@@ -152,12 +156,13 @@ fun AnimeExploreScreen(
             } else {
                 isLoadingMore = true
             }
-            val res = AnimeCatalogRepository.exploreCatalog(filter, page = targetPage, perPage = 24)
+            val res = AnimeCatalogRepository.exploreCatalog(filter, page = targetPage, perPage = 24, context = context)
             if (res.isSuccess) {
                 val p = res.getOrNull()!!
                 items = if (reset) p.items else (items + p.items).distinctBy { it.anilistId }
                 page = p.currentPage
                 hasNextPage = p.hasNextPage
+                isFromCacheOrBackup = if (reset) p.isFromCache else (isFromCacheOrBackup || p.isFromCache)
             } else if (reset) {
                 errorMessage = res.exceptionOrNull()?.message ?: "Failed to load catalog"
             }
@@ -345,6 +350,50 @@ fun AnimeExploreScreen(
         modifier = modifier
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            if (isFromCacheOrBackup && items.isNotEmpty()) {
+                Surface(
+                    color = colors.warning.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.CloudOff, contentDescription = null, tint = colors.warning, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = stringResource(
+                                    if (AniListRequestGuard.isAniListInCooldown() || AniListRequestGuard.lastAniListErrorCode == 429) {
+                                        R.string.platform_ratelimit_banner
+                                    } else {
+                                        R.string.platform_offline_banner
+                                    }
+                                ),
+                                fontSize = 11.sp,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Refresh",
+                            tint = colors.primary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { loadPage(1, true) }
+                        )
+                    }
+                }
+            }
             if (errorMessage != null && items.isEmpty()) {
                 PlatformErrorBanner(message = errorMessage!!, onRetry = { loadPage(1, true) }, modifier = Modifier.padding(top = 12.dp))
             }

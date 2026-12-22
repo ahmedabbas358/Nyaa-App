@@ -637,13 +637,18 @@ object MalIntegrationRepository {
      * Fetches official MyAnimeList rank, score, members, and content rating via Jikan v4.
      */
     suspend fun fetchMalLiveStats(malId: Int): MalLiveStats? = withContext(Dispatchers.IO) {
-        if (malId <= 0) return@withContext null
+        if (malId <= 0 || AniListRequestGuard.isJikanInCooldown()) return@withContext null
         runCatching {
+            AniListRequestGuard.paceJikanRequest()
             val req = Request.Builder()
                 .url("$JIKAN_BASE/anime/$malId")
                 .header("User-Agent", USER_AGENT)
                 .build()
             client.newCall(req).execute().use { res ->
+                if (res.code == 429) {
+                    AniListRequestGuard.recordJikanRateLimit(res.header("Retry-After"))
+                    return@withContext null
+                }
                 if (!res.isSuccessful) return@withContext null
                 val d = JSONObject(res.body?.string().orEmpty()).optJSONObject("data") ?: return@withContext null
                 MalLiveStats(
@@ -664,10 +669,12 @@ object MalIntegrationRepository {
      */
     suspend fun resolveAnilistIdsBatch(malIds: List<Int>): Map<Int, Int> = withContext(Dispatchers.IO) {
         val unique = malIds.filter { it > 0 }.distinct()
-        if (unique.isEmpty()) return@withContext emptyMap()
+        if (unique.isEmpty() || AniListRequestGuard.isAniListInCooldown()) return@withContext emptyMap()
         val map = mutableMapOf<Int, Int>()
-        unique.chunked(50).forEach { chunk ->
+        for (chunk in unique.chunked(50)) {
+            if (AniListRequestGuard.isAniListInCooldown()) break
             runCatching {
+                AniListRequestGuard.awaitAniListSlot()
                 val query = """
                     query (${"$"}ids: [Int]) {
                       Page(page: 1, perPage: 50) {
@@ -684,6 +691,7 @@ object MalIntegrationRepository {
                     .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
                 client.newCall(req).execute().use { res ->
+                    AniListRequestGuard.recordAniListResponse(res.code, res.header("Retry-After"))
                     if (res.isSuccessful) {
                         val arr = JSONObject(res.body?.string().orEmpty())
                             .optJSONObject("data")
@@ -700,7 +708,6 @@ object MalIntegrationRepository {
                     }
                 }
             }
-            if (unique.size > 50) delay(350L)
         }
         map
     }

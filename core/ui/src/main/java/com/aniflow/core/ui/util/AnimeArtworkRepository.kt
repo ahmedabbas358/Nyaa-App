@@ -144,9 +144,6 @@ object AnimeArtworkRepository {
     private val memoryCache = ConcurrentHashMap<String, CacheEntry>()
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<AnimeArtworkMetadata?>>()
     private val semaphore = Semaphore(4)
-    private val jikanMutex = Mutex()
-    @Volatile
-    private var lastJikanRequestAtMs = 0L
 
     /**
      * Loads all valid cached posters from SharedPreferences into RAM in one fast pass (<5ms)
@@ -402,7 +399,7 @@ object AnimeArtworkRepository {
                     } else FetchOutcome.TransientError
                 }
                 val alById = fetchAniListSingle(cacheKey, malId = null, anilistId = anilistId, searchQuery = null)
-                if (alById is FetchOutcome.Hit) alById else FetchOutcome.DefinitiveEmpty
+                alById
             }
         }
 
@@ -520,15 +517,19 @@ object AnimeArtworkRepository {
                 put("variables", vars)
             }
 
+            if (com.aniflow.core.ui.anime.AniListRequestGuard.isAniListInCooldown()) {
+                return List(requests.size) { FetchOutcome.TransientError }
+            }
             val req = Request.Builder()
                 .url("https://graphql.anilist.co")
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .header("User-Agent", "NyaaFlow/3.1.0 (Android)")
+                .header("User-Agent", "NyaaFlow/6.2.1 (Android)")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
 
             client.newCall(req).execute().use { resp ->
+                com.aniflow.core.ui.anime.AniListRequestGuard.recordAniListResponse(resp.code, resp.header("Retry-After"))
                 if (resp.code == 429 || (resp.code >= 500)) {
                     return List(requests.size) { FetchOutcome.TransientError }
                 }
@@ -563,6 +564,9 @@ object AnimeArtworkRepository {
         anilistId: Int?,
         searchQuery: String?
     ): FetchOutcome {
+        if (com.aniflow.core.ui.anime.AniListRequestGuard.isAniListInCooldown()) {
+            return FetchOutcome.TransientError
+        }
         return try {
             val usePageSearch = malId == null && anilistId == null && !searchQuery.isNullOrBlank()
             val gql = if (usePageSearch) {
@@ -607,11 +611,12 @@ object AnimeArtworkRepository {
                 .url("https://graphql.anilist.co")
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .header("User-Agent", "NyaaFlow/3.1.0 (Android)")
+                .header("User-Agent", "NyaaFlow/6.2.1 (Android)")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
 
             client.newCall(req).execute().use { resp ->
+                com.aniflow.core.ui.anime.AniListRequestGuard.recordAniListResponse(resp.code, resp.header("Retry-After"))
                 if (resp.code == 429 || resp.code >= 500) return FetchOutcome.TransientError
                 val body = resp.body?.string() ?: return if (resp.code == 404) FetchOutcome.DefinitiveEmpty else FetchOutcome.TransientError
                 val data = runCatching { JSONObject(body).optJSONObject("data") }.getOrNull()
@@ -692,24 +697,25 @@ object AnimeArtworkRepository {
     }
 
     private suspend fun paceJikanRequest() {
-        jikanMutex.withLock {
-            val elapsed = System.currentTimeMillis() - lastJikanRequestAtMs
-            if (elapsed < 420L) {
-                delay(420L - elapsed)
-            }
-            lastJikanRequestAtMs = System.currentTimeMillis()
-        }
+        com.aniflow.core.ui.anime.AniListRequestGuard.paceJikanRequest()
     }
 
     private suspend fun fetchJikanById(cacheKey: String, malId: Int): FetchOutcome {
+        if (com.aniflow.core.ui.anime.AniListRequestGuard.isJikanInCooldown()) {
+            return FetchOutcome.TransientError
+        }
         paceJikanRequest()
         return try {
             val req = Request.Builder()
                 .url("https://api.jikan.moe/v4/anime/$malId")
-                .header("User-Agent", "NyaaFlow/3.0.0 (Android)")
+                .header("User-Agent", "NyaaFlow/6.2.1 (Android)")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (resp.code == 404) return FetchOutcome.DefinitiveEmpty
+                if (resp.code == 429) {
+                    com.aniflow.core.ui.anime.AniListRequestGuard.recordJikanRateLimit(resp.header("Retry-After"))
+                    return FetchOutcome.TransientError
+                }
                 if (!resp.isSuccessful) return FetchOutcome.TransientError
                 val body = resp.body?.string() ?: return FetchOutcome.TransientError
                 val dataObj = JSONObject(body).optJSONObject("data") ?: return FetchOutcome.DefinitiveEmpty
@@ -721,15 +727,22 @@ object AnimeArtworkRepository {
     }
 
     private suspend fun fetchJikanByQuery(cacheKey: String, query: String): FetchOutcome {
+        if (com.aniflow.core.ui.anime.AniListRequestGuard.isJikanInCooldown()) {
+            return FetchOutcome.TransientError
+        }
         paceJikanRequest()
         return try {
             val encoded = URLEncoder.encode(query, "UTF-8")
             val req = Request.Builder()
                 .url("https://api.jikan.moe/v4/anime?q=$encoded&limit=1&sfw=false")
-                .header("User-Agent", "NyaaFlow/3.0.0 (Android)")
+                .header("User-Agent", "NyaaFlow/6.2.1 (Android)")
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (resp.code == 404) return FetchOutcome.DefinitiveEmpty
+                if (resp.code == 429) {
+                    com.aniflow.core.ui.anime.AniListRequestGuard.recordJikanRateLimit(resp.header("Retry-After"))
+                    return FetchOutcome.TransientError
+                }
                 if (!resp.isSuccessful) return FetchOutcome.TransientError
                 val body = resp.body?.string() ?: return FetchOutcome.TransientError
                 val dataArr = JSONObject(body).optJSONArray("data") ?: return FetchOutcome.DefinitiveEmpty

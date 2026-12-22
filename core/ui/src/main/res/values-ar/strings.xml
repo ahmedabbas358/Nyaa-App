@@ -583,7 +583,8 @@
     <string name="platform_hidden_gems">جواهر مخفية</string>
     <string name="platform_because_you_watched">لأنك شاهدت %1$s</string>
     <string name="platform_browse_genres">تصفح التصنيفات</string>
-    <string name="platform_offline_banner">يتم عرض البيانات المحفوظة (دون اتصال)</string>
+    <string name="platform_offline_banner">يتم عرض البيانات المحفوظة مؤقتًا</string>
+    <string name="platform_ratelimit_banner">ضغط مؤقت على AniList (429) • يتم عرض الكتالوج الاحتياطي</string>
     <string name="platform_random_anime">أنمي عشوائي</string>
     <string name="explore_title">مكتبة الأنمي</string>
     <string name="explore_search_hint">ابحث عن أنمي (EN / Romaji / JP)…</string>

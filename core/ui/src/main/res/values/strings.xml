@@ -583,7 +583,8 @@
     <string name="platform_hidden_gems">Hidden Gems</string>
     <string name="platform_because_you_watched">Because You Watched %1$s</string>
     <string name="platform_browse_genres">Browse Genres</string>
-    <string name="platform_offline_banner">Showing cached catalog (offline)</string>
+    <string name="platform_offline_banner">Showing cached catalog</string>
+    <string name="platform_ratelimit_banner">AniList busy (429) • Using backup catalog</string>
     <string name="platform_random_anime">Random Pick</string>
     <string name="explore_title">Anime Library</string>
     <string name="explore_search_hint">Search anime (EN / Romaji / JP)…</string>

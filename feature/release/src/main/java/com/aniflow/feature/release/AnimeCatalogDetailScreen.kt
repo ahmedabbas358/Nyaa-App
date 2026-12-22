@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -81,6 +83,7 @@ import coil.request.ImageRequest
 import com.aniflow.core.common.anime.AnimeFullDetail
 import com.aniflow.core.common.anime.AnimeListStatus
 import com.aniflow.core.ui.R
+import com.aniflow.core.ui.anime.AniListRequestGuard
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AnimeHorizontalSection
@@ -161,7 +164,7 @@ fun AnimeCatalogDetailScreen(
         scope.launch {
             isLoading = detail == null
             errorMessage = null
-            val res = AnimeCatalogRepository.fetchAnimeDetail(anilistId, forceRefresh = force)
+            val res = AnimeCatalogRepository.fetchAnimeDetail(anilistId, forceRefresh = force, context = context)
             if (res.isSuccess) detail = res.getOrNull()
             else errorMessage = res.exceptionOrNull()?.message ?: "Failed to load anime"
             isLoading = false
@@ -171,12 +174,16 @@ fun AnimeCatalogDetailScreen(
     LaunchedEffect(anilistId) { loadDetail(false) }
 
     // Load live MAL stats + scan local downloaded video files once detail loads
-    LaunchedEffect(detail?.item?.anilistId, detail?.item?.malId) {
-        val item = detail?.item ?: return@LaunchedEffect
+    LaunchedEffect(detail?.item?.anilistId, detail?.item?.malId, detail?.isFromCache) {
+        val loaded = detail ?: return@LaunchedEffect
+        val item = loaded.item
         val mid = item.malId
         if (mid != null && mid > 0) {
             store.updateEntryMalId(item.anilistId, mid)
-            malStats = com.aniflow.core.ui.anime.MalIntegrationRepository.fetchMalLiveStats(mid)
+            // Avoid redundant Jikan request when detail itself came from Jikan fallback or cache
+            if (anilistId > 0 && !loaded.isFromCache) {
+                malStats = com.aniflow.core.ui.anime.MalIntegrationRepository.fetchMalLiveStats(mid)
+            }
         }
         val scanned = com.aniflow.core.ui.media.LocalMediaResolver.scanAllVideos(context)
         localVideosByEp = com.aniflow.core.ui.media.LocalMediaResolver.findVideosForAnime(scanned, item)
@@ -283,10 +290,15 @@ fun AnimeCatalogDetailScreen(
                         }
                         IconButton(
                             onClick = {
+                                val shareUrl = if (item.anilistId > 0) {
+                                    "https://anilist.co/anime/${item.anilistId}"
+                                } else {
+                                    "https://myanimelist.net/anime/${item.malId ?: -item.anilistId}"
+                                }
                                 ExternalLinkDispatcher.shareTextSafely(
                                     context,
                                     item.displayTitle,
-                                    "${item.displayTitle}\nhttps://anilist.co/anime/${item.anilistId}"
+                                    "${item.displayTitle}\n$shareUrl"
                                 )
                             },
                             modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.50f))
@@ -340,6 +352,53 @@ fun AnimeCatalogDetailScreen(
                                     color = colors.success
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            if (d.isFromCache) {
+                item(key = "detail_cache_banner") {
+                    Surface(
+                        color = colors.warning.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CloudOff, contentDescription = null, tint = colors.warning, modifier = Modifier.size(15.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (AniListRequestGuard.isAniListInCooldown() || AniListRequestGuard.lastAniListErrorCode == 429) {
+                                            R.string.platform_ratelimit_banner
+                                        } else {
+                                            R.string.platform_offline_banner
+                                        }
+                                    ),
+                                    fontSize = 11.sp,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "Refresh",
+                                tint = colors.primary,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .clickable { loadDetail(true) }
+                            )
                         }
                     }
                 }

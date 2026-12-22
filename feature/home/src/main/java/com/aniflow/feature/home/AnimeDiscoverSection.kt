@@ -47,6 +47,7 @@ import com.aniflow.core.common.anime.AnimeHomeFeed
 import com.aniflow.core.common.anime.AnimeListStatus
 import com.aniflow.core.common.anime.AnimeRecommendationEngine
 import com.aniflow.core.ui.R
+import com.aniflow.core.ui.anime.AniListRequestGuard
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
 import com.aniflow.core.ui.anime.EpisodePlaybackProgress
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
@@ -181,7 +182,17 @@ fun AnimeDiscoverContent(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Default.CloudOff, contentDescription = null, tint = colors.warning, modifier = Modifier.size(15.dp))
-                            Text(stringResource(R.string.platform_offline_banner), fontSize = 11.sp, color = colors.textPrimary)
+                            Text(
+                                text = stringResource(
+                                    if (AniListRequestGuard.isAniListInCooldown() || AniListRequestGuard.lastAniListErrorCode == 429) {
+                                        R.string.platform_ratelimit_banner
+                                    } else {
+                                        R.string.platform_offline_banner
+                                    }
+                                ),
+                                fontSize = 11.sp,
+                                color = colors.textPrimary
+                            )
                         }
                         Icon(
                             Icons.Default.Refresh,

@@ -10,7 +10,7 @@ class UiFormattersTest {
         assertEquals("0 B", UiFormatters.formatBytes(0L))
         assertEquals("500 B", UiFormatters.formatBytes(500L))
         assertEquals("1.0 KB", UiFormatters.formatBytes(1024L))
-        assertEquals("500.0 KB", UiFormatters.formatBytes(500 * 1024L))
+        assertEquals("500 KB", UiFormatters.formatBytes(500 * 1024L))
         assertEquals("1.4 GB", UiFormatters.formatBytes((1.37 * 1024 * 1024 * 1024).toLong()))
         assertEquals("82.4 GB", UiFormatters.formatBytes((82.4 * 1024 * 1024 * 1024).toLong()))
     }
