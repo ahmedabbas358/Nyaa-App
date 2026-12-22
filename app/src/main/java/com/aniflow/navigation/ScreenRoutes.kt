@@ -2,16 +2,16 @@ package com.aniflow.navigation
 
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.aniflow.core.ui.R
 import java.net.URLEncoder
@@ -149,7 +149,7 @@ data class BottomNavDestination(
 val mainBottomNavDestinations = listOf(
     BottomNavDestination(ScreenRoute.Home, R.string.nav_home, "Home", Icons.Filled.Home, Icons.Outlined.Home),
     BottomNavDestination(ScreenRoute.Explore, R.string.nav_explore, "Explore", Icons.Filled.Explore, Icons.Outlined.Explore),
-    BottomNavDestination(ScreenRoute.Calendar, R.string.nav_calendar, "Calendar", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    BottomNavDestination(ScreenRoute.MyAnime, R.string.nav_my_anime, "My Anime", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
+    BottomNavDestination(ScreenRoute.NyaaPortal, R.string.nav_portal, "Nyaa", Icons.Filled.Public, Icons.Outlined.Public),
+    BottomNavDestination(ScreenRoute.Downloads, R.string.nav_downloads, "Relay", Icons.Filled.Download, Icons.Outlined.Download),
     BottomNavDestination(ScreenRoute.More, R.string.nav_more, "More", Icons.Filled.GridView, Icons.Outlined.GridView)
 )

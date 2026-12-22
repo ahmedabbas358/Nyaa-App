@@ -731,4 +731,17 @@
     <string name="settings_hide_remakes">إخفاء إصدارات Remake</string>
     <string name="settings_preferred_audio">لغة الصوت المفضلة</string>
     <string name="settings_preferred_sub">لغة الترجمة المفضلة</string>
+    <string name="detail_download_missing">تحميل الناقصة</string>
+    <string name="detail_ep_download_btn">تحميل</string>
+    <string name="detail_ep_picker_title">الحلقة %1$d — Nyaa</string>
+    <string name="detail_ep_searching_nyaa">جارٍ البحث في Nyaa عن الحلقة %1$d…</string>
+    <string name="detail_ep_no_releases">لم يُعثر على إصدارات مطابقة في Nyaa لهذا البحث.</string>
+    <string name="detail_best_match">أفضل تطابق</string>
+    <string name="detail_open_full_search">بحث كامل</string>
+    <string name="detail_missing_sheet_title">تحميل الحلقات الناقصة (%1$d)</string>
+    <string name="detail_recommended_batch">أفضل حزمة موسم كاملة</string>
+    <string name="detail_matched_episodes">الحلقات المطابقة (%1$d/%2$d)</string>
+    <string name="detail_tap_to_search_ep">اضغط للبحث في Nyaa عن هذه الحلقة</string>
+    <string name="detail_relay_selected">إرسال المحدد (%1$d)</string>
+    <string name="detail_nyaa_ready_badge">Nyaa ✓</string>
 </resources>

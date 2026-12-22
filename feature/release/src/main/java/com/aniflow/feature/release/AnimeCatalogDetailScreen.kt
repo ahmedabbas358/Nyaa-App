@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -105,7 +106,10 @@ data class InlineNyaaReleaseItem(
     val isTrusted: Boolean = false,
     val isBatch: Boolean = false,
     val magnetUrl: String? = null,
-    val torrentUrl: String? = null
+    val torrentUrl: String? = null,
+    val infoHash: String? = null,
+    val sizeBytes: Long? = null,
+    val isRemake: Boolean = false
 )
 
 /**
@@ -158,7 +162,14 @@ fun AnimeCatalogDetailScreen(
     var nyaaLoading by remember(anilistId) { mutableStateOf(false) }
     var nyaaFilterChip by remember(anilistId) { mutableStateOf("all") } // all, trusted, 1080p, 720p, batch
     var relayTarget by remember { mutableStateOf<InlineNyaaReleaseItem?>(null) }
+    var batchRelayTarget by remember { mutableStateOf<Pair<String, List<InlineNyaaReleaseItem>>?>(null) }
     var torrServeTarget by remember { mutableStateOf<InlineNyaaReleaseItem?>(null) }
+    var episodePickerTarget by remember(anilistId) { mutableStateOf<Int?>(null) }
+    var episodeReleasesCache by remember(anilistId) { mutableStateOf<Map<Int, List<InlineNyaaReleaseItem>>>(emptyMap()) }
+    var episodePickerLoading by remember { mutableStateOf(false) }
+    var episodePickerError by remember { mutableStateOf<String?>(null) }
+    var showMissingBatchSheet by remember(anilistId) { mutableStateOf(false) }
+    var missingBatchLoading by remember { mutableStateOf(false) }
 
     val loadDetail: (Boolean) -> Unit = { force ->
         scope.launch {
@@ -199,16 +210,77 @@ fun AnimeCatalogDetailScreen(
             )
             scope.launch {
                 nyaaLoading = true
-                val filterMode = if (nyaaFilterChip == "trusted") "2" else "0"
+                val filterMode = if (nyaaFilterChip == "trusted" || brokerSettings.nyaaTrustedOnly) "2" else "0"
                 val primary = runCatching { searcher(plan.primaryQuery, plan.categoryCode, filterMode) }.getOrDefault(emptyList())
                 val resolved = if (primary.isNotEmpty() || plan.alternativeQueries.isEmpty()) {
                     primary
                 } else {
                     runCatching { searcher(plan.alternativeQueries.first(), plan.categoryCode, filterMode) }.getOrDefault(emptyList())
                 }
-                nyaaReleases = resolved
+                nyaaReleases = (resolved + nyaaReleases).distinctBy { it.infoHash?.lowercase(Locale.ROOT) ?: it.id }
                 nyaaLoaded = true
                 nyaaLoading = false
+            }
+        }
+    }
+
+    val loadNyaaForEpisode: (Int, Boolean) -> Unit = { epNum, force ->
+        val item = detail?.item
+        val searcher = onSearchNyaaReleases
+        episodePickerTarget = epNum
+        episodePickerError = null
+        val cached = episodeReleasesCache[epNum]
+        if (item != null && searcher != null && (force || cached == null)) {
+            val epPlan = com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(
+                item = item,
+                episodeNumber = epNum
+            )
+            scope.launch {
+                episodePickerLoading = true
+                val merged = mutableListOf<InlineNyaaReleaseItem>()
+                val epFilter = if (brokerSettings.nyaaTrustedOnly) "2" else "0"
+                val primary = runCatching { searcher(epPlan.primaryQuery, epPlan.categoryCode, epFilter) }.getOrElse {
+                    episodePickerError = it.message
+                    emptyList()
+                }
+                merged += primary
+                // Try alternative title query if primary returned few results
+                if (merged.size < 3) {
+                    epPlan.alternativeQueries.take(2).forEach { altQ ->
+                        if (merged.size < 5) {
+                            merged += runCatching { searcher(altQ, epPlan.categoryCode, epFilter) }.getOrDefault(emptyList())
+                        }
+                    }
+                }
+                // Include already-loaded series/batch releases so batch packs covering this episode appear too
+                merged += nyaaReleases
+                val deduped = merged.distinctBy { it.infoHash?.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT) ?: it.id }
+                episodeReleasesCache = episodeReleasesCache + (epNum to deduped)
+                if (deduped.isNotEmpty() && nyaaReleases.isEmpty()) {
+                    nyaaReleases = deduped
+                    nyaaLoaded = true
+                }
+                episodePickerLoading = false
+            }
+        }
+    }
+
+    val openMissingBatch: () -> Unit = {
+        val item = detail?.item
+        val searcher = onSearchNyaaReleases
+        showMissingBatchSheet = true
+        if (item != null && searcher != null && nyaaReleases.isEmpty()) {
+            scope.launch {
+                missingBatchLoading = true
+                val normalPlan = com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(item, preferBatch = false)
+                val batchPlan = com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(item, preferBatch = true)
+                val filterMode = if (brokerSettings.nyaaTrustedOnly) "2" else "0"
+                val normalRes = runCatching { searcher(normalPlan.primaryQuery, normalPlan.categoryCode, filterMode) }.getOrDefault(emptyList())
+                val batchRes = runCatching { searcher(batchPlan.primaryQuery, batchPlan.categoryCode, filterMode) }.getOrDefault(emptyList())
+                val combined = (batchRes + normalRes).distinctBy { it.infoHash?.takeIf(String::isNotBlank)?.lowercase(Locale.ROOT) ?: it.id }
+                nyaaReleases = combined
+                nyaaLoaded = true
+                missingBatchLoading = false
             }
         }
     }
@@ -669,8 +741,10 @@ fun AnimeCatalogDetailScreen(
                 }
             }
 
-            // 7. Interactive Episodes List (Local Downloaded badge + Per-Episode Nyaa Search)
+            // 7. Interactive Episodes List (Local Downloaded badge + Direct Nyaa Download + Search)
             if (episodeNumbers.isNotEmpty()) {
+                val watchedSet = trackedEntry?.watchedEpisodeNumbers ?: emptySet()
+                val missingEpisodes = episodeNumbers.filter { it !in watchedSet }
                 item(key = "episodes_header") {
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -686,18 +760,44 @@ fun AnimeCatalogDetailScreen(
                         val missingPlan = remember(item, trackedEntry?.watchedEpisodes) {
                             com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(item, preferBatch = true)
                         }
-                        if ((trackedEntry?.watchedEpisodes ?: 0) < episodeNumbers.size) {
-                            TextButton(
-                                onClick = {
-                                    if (onFindReleasesWithCategory != null) {
-                                        onFindReleasesWithCategory(missingPlan.primaryQuery, missingPlan.categoryCode)
-                                    } else {
-                                        onFindReleases(missingPlan.primaryQuery)
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                        if (missingEpisodes.isNotEmpty()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(stringResource(R.string.detail_missing_eps_nyaa), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                if (onSearchNyaaReleases != null) {
+                                    Surface(
+                                        color = colors.primary,
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.clickable { openMissingBatch() }
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Icon(Icons.Default.Download, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(13.dp))
+                                            Text(
+                                                text = stringResource(R.string.detail_download_missing),
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.onPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                                TextButton(
+                                    onClick = {
+                                        if (onFindReleasesWithCategory != null) {
+                                            onFindReleasesWithCategory(missingPlan.primaryQuery, missingPlan.categoryCode)
+                                        } else {
+                                            onFindReleases(missingPlan.primaryQuery)
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                ) {
+                                    Text(stringResource(R.string.detail_missing_eps_nyaa), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                }
                             }
                         }
                     }
@@ -706,6 +806,7 @@ fun AnimeCatalogDetailScreen(
                     val meta = epMetaByNum[epNum]
                     val watched = trackedEntry?.watchedEpisodeNumbers?.contains(epNum) == true
                     val localFile = localVideosByEp[epNum]
+                    val hasCachedMatch = episodeReleasesCache[epNum]?.isNotEmpty() == true
                     Surface(
                         color = colors.surface,
                         shape = RoundedCornerShape(12.dp),
@@ -737,8 +838,8 @@ fun AnimeCatalogDetailScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                         ) {
                             if (!meta?.thumbnailUrl.isNullOrBlank()) {
                                 AsyncImage(
@@ -772,8 +873,32 @@ fun AnimeCatalogDetailScreen(
                                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
                                         }
+                                    } else if (hasCachedMatch) {
+                                        Surface(color = colors.primarySubtle, shape = RoundedCornerShape(4.dp)) {
+                                            Text(
+                                                stringResource(R.string.detail_nyaa_ready_badge),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.primary,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
                                     }
                                     meta?.siteName?.let { Text(it, fontSize = 9.5.sp, color = colors.textMuted) }
+                                }
+                            }
+                            // Direct in-place Nyaa Download button
+                            if (onSearchNyaaReleases != null) {
+                                IconButton(
+                                    onClick = { loadNyaaForEpisode(epNum, false) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Download,
+                                        contentDescription = stringResource(R.string.detail_ep_download_btn),
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                             IconButton(
@@ -785,16 +910,16 @@ fun AnimeCatalogDetailScreen(
                                         onFindReleases(epPlan.primaryQuery)
                                     }
                                 },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(30.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Search,
                                     contentDescription = stringResource(R.string.detail_search_ep_nyaa, epNum),
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(17.dp)
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
-                            IconButton(onClick = { store.toggleEpisodeWatched(item, epNum) }, modifier = Modifier.size(34.dp)) {
+                            IconButton(onClick = { store.toggleEpisodeWatched(item, epNum) }, modifier = Modifier.size(32.dp)) {
                                 Icon(
                                     imageVector = if (watched) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                     contentDescription = "Watched",
@@ -917,12 +1042,13 @@ fun AnimeCatalogDetailScreen(
                                                     if (rel.isBatch) Text("BATCH", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary)
                                                 }
                                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                                    OutlinedButton(
+                                                    Button(
                                                         onClick = { relayTarget = rel },
+                                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                                         shape = RoundedCornerShape(50),
                                                         modifier = Modifier.height(28.dp)
-                                                    ) { Text("Relay", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                                    ) { Text(stringResource(R.string.detail_ep_download_btn), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                                     OutlinedButton(
                                                         onClick = {
                                                             val link = rel.magnetUrl ?: rel.torrentUrl.orEmpty()
@@ -935,6 +1061,18 @@ fun AnimeCatalogDetailScreen(
                                                         shape = RoundedCornerShape(50),
                                                         modifier = Modifier.height(28.dp)
                                                     ) { Text("+ Queue", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                                    if (!rel.torrentUrl.isNullOrBlank()) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                com.aniflow.core.ui.util.TorrentClientBridge.downloadTorrentFileDirectly(
+                                                                    context, rel.torrentUrl, rel.title
+                                                                )
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            shape = RoundedCornerShape(50),
+                                                            modifier = Modifier.height(28.dp)
+                                                        ) { Text(".torrent", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                                    }
                                                     if (brokerSettings.torrServeUrl.isNotBlank() && (!rel.magnetUrl.isNullOrBlank() || !rel.torrentUrl.isNullOrBlank())) {
                                                         Button(
                                                             onClick = { torrServeTarget = rel },
@@ -1113,6 +1251,152 @@ fun AnimeCatalogDetailScreen(
         } else {
             torrServeTarget = null
         }
+    }
+
+    batchRelayTarget?.let { (batchTitle, list) ->
+        val pairs = list.mapNotNull { rel ->
+            val uri = rel.magnetUrl ?: rel.torrentUrl
+            if (!uri.isNullOrBlank()) rel.title to uri else null
+        }
+        val torrentPairs = list.mapNotNull { rel ->
+            val url = rel.torrentUrl
+            if (!url.isNullOrBlank()) rel.title to url else null
+        }
+        if (pairs.isNotEmpty()) {
+            com.aniflow.core.ui.components.TorrentClientDispatchModal(
+                batchTitle = batchTitle,
+                items = pairs,
+                torrentFallbackItems = torrentPairs,
+                onDismiss = { batchRelayTarget = null }
+            )
+        } else {
+            batchRelayTarget = null
+        }
+    }
+
+    val currentDetailForSheets = detail
+    episodePickerTarget?.let { epNum ->
+        if (currentDetailForSheets != null) {
+            val animeItem = currentDetailForSheets.item
+            val epPlan = remember(animeItem, epNum) {
+                com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(animeItem, episodeNumber = epNum)
+            }
+            val portalUrl = remember(brokerSettings.nyaaMirrorUrl, epPlan) {
+                com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaPortalUrl(
+                    baseMirror = brokerSettings.nyaaMirrorUrl,
+                    query = epPlan.primaryQuery,
+                    categoryCode = epPlan.categoryCode
+                )
+            }
+            EpisodeNyaaPickerSheet(
+                anime = animeItem,
+                episodeNumber = epNum,
+                releases = episodeReleasesCache[epNum] ?: emptyList(),
+                isLoading = episodePickerLoading,
+                errorText = episodePickerError,
+                hideRemakes = brokerSettings.nyaaHideRemakes,
+                showTorrServeStream = brokerSettings.torrServeUrl.isNotBlank(),
+                portalUrl = portalUrl,
+                onRetry = { loadNyaaForEpisode(epNum, true) },
+                onOpenFullSearch = {
+                    episodePickerTarget = null
+                    if (onFindReleasesWithCategory != null) {
+                        onFindReleasesWithCategory(epPlan.primaryQuery, epPlan.categoryCode)
+                    } else {
+                        onFindReleases(epPlan.primaryQuery)
+                    }
+                },
+                onOpenNyaaPortal = { url ->
+                    episodePickerTarget = null
+                    onOpenNyaaPortal(url)
+                },
+                onOpenReleaseDetails = { releaseId ->
+                    episodePickerTarget = null
+                    onOpenReleaseDetails(releaseId)
+                },
+                onRelayRelease = { rel ->
+                    episodePickerTarget = null
+                    relayTarget = rel
+                },
+                onStageRelease = { rel ->
+                    val link = rel.magnetUrl ?: rel.torrentUrl.orEmpty()
+                    if (link.isNotBlank()) onStageRelease(rel.title, link)
+                },
+                onStreamRelease = { rel ->
+                    episodePickerTarget = null
+                    torrServeTarget = rel
+                },
+                onDismiss = { episodePickerTarget = null }
+            )
+        } else {
+            episodePickerTarget = null
+        }
+    }
+
+    if (showMissingBatchSheet && currentDetailForSheets != null) {
+        val animeItem = currentDetailForSheets.item
+        val allEpNums = remember(currentDetailForSheets.streamingEpisodes, animeItem.episodes) {
+            val epCount = animeItem.episodes
+            when {
+                currentDetailForSheets.streamingEpisodes.isNotEmpty() -> currentDetailForSheets.streamingEpisodes.map { it.number }
+                epCount != null && epCount > 0 -> (1..epCount.coerceAtMost(150)).toList()
+                else -> emptyList()
+            }
+        }
+        val missingEps = remember(allEpNums, trackedEntry?.watchedEpisodeNumbers) {
+            val watchedSet = trackedEntry?.watchedEpisodeNumbers ?: emptySet()
+            allEpNums.filter { it !in watchedSet }
+        }
+        val batchPlan = remember(animeItem) {
+            com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(animeItem, preferBatch = true)
+        }
+        val portalUrl = remember(brokerSettings.nyaaMirrorUrl, batchPlan) {
+            com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaPortalUrl(
+                baseMirror = brokerSettings.nyaaMirrorUrl,
+                query = batchPlan.primaryQuery,
+                categoryCode = batchPlan.categoryCode
+            )
+        }
+        MissingEpisodesBatchSheet(
+            anime = animeItem,
+            missingEpisodes = missingEps,
+            pool = nyaaReleases,
+            isLoading = missingBatchLoading,
+            hideRemakes = brokerSettings.nyaaHideRemakes,
+            trustedOnly = brokerSettings.nyaaTrustedOnly,
+            portalUrl = portalUrl,
+            onOpenNyaaPortal = { url ->
+                showMissingBatchSheet = false
+                onOpenNyaaPortal(url)
+            },
+            onOpenFullSearch = {
+                showMissingBatchSheet = false
+                if (onFindReleasesWithCategory != null) {
+                    onFindReleasesWithCategory(batchPlan.primaryQuery, batchPlan.categoryCode)
+                } else {
+                    onFindReleases(batchPlan.primaryQuery)
+                }
+            },
+            onRelaySingle = { rel ->
+                showMissingBatchSheet = false
+                relayTarget = rel
+            },
+            onRelayBatch = { title, items ->
+                showMissingBatchSheet = false
+                batchRelayTarget = title to items
+            },
+            onStageMultiple = { items ->
+                items.forEach { rel ->
+                    val link = rel.magnetUrl ?: rel.torrentUrl.orEmpty()
+                    if (link.isNotBlank()) onStageRelease(rel.title, link)
+                }
+            },
+            onPickEpisode = { epNum ->
+                showMissingBatchSheet = false
+                loadNyaaForEpisode(epNum, false)
+            },
+            onDismiss = { showMissingBatchSheet = false }
+        )
     }
 }
 

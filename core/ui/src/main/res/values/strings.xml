@@ -731,4 +731,17 @@
     <string name="settings_hide_remakes">Hide Remake Releases</string>
     <string name="settings_preferred_audio">Preferred Audio</string>
     <string name="settings_preferred_sub">Preferred Subtitle</string>
+    <string name="detail_download_missing">Download Missing</string>
+    <string name="detail_ep_download_btn">Download</string>
+    <string name="detail_ep_picker_title">Episode %1$d — Nyaa</string>
+    <string name="detail_ep_searching_nyaa">Searching Nyaa for Episode %1$d…</string>
+    <string name="detail_ep_no_releases">No matching releases found on Nyaa for this query.</string>
+    <string name="detail_best_match">Best Match</string>
+    <string name="detail_open_full_search">Full Search</string>
+    <string name="detail_missing_sheet_title">Download Missing (%1$d EPs)</string>
+    <string name="detail_recommended_batch">Recommended Season Batch</string>
+    <string name="detail_matched_episodes">Matched Episodes (%1$d/%2$d)</string>
+    <string name="detail_tap_to_search_ep">Tap to search Nyaa for this episode</string>
+    <string name="detail_relay_selected">Relay Selected (%1$d)</string>
+    <string name="detail_nyaa_ready_badge">Nyaa ✓</string>
 </resources>

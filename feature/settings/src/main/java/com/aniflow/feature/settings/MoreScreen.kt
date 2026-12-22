@@ -109,6 +109,8 @@ fun MoreScreen(
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPlayer: () -> Unit = {},
     onNavigateToSearch: () -> Unit = {},
+    onNavigateToMyAnime: () -> Unit = {},
+    onNavigateToCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -208,45 +210,87 @@ fun MoreScreen(
                 }
             }
 
-            // Quick Tools Row (Video Player + Nyaa Search)
+            // Quick Tools Row (Video Player + Nyaa Search + My Anime + Calendar)
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Surface(
-                        color = colors.surface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, colors.border),
-                        modifier = Modifier.weight(1f).clickable(onClick = onNavigateToPlayer)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = colors.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToMyAnime)
                         ) {
-                            Text(
-                                text = stringResource(R.string.detail_play_video),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.primary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.nav_my_anime),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary
+                                )
+                            }
+                        }
+                        Surface(
+                            color = colors.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToCalendar)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.nav_calendar),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                            }
                         }
                     }
-                    Surface(
-                        color = colors.surface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, colors.border),
-                        modifier = Modifier.weight(1f).clickable(onClick = onNavigateToSearch)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = colors.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToPlayer)
                         ) {
-                            Text(
-                                text = stringResource(R.string.nav_search),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.detail_play_video),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary
+                                )
+                            }
+                        }
+                        Surface(
+                            color = colors.surface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToSearch)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.nav_search),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.primary
+                                )
+                            }
                         }
                     }
                 }

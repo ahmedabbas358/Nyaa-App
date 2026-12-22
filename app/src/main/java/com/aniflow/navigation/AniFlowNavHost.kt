@@ -369,7 +369,10 @@ fun AniFlowApp(
                                         isTrusted = rel.isTrusted,
                                         isBatch = rel.isBatch || rel.releaseType == ReleaseType.Batch,
                                         magnetUrl = torrentSrc?.magnetUri?.rawValue,
-                                        torrentUrl = torrentUrl
+                                        torrentUrl = torrentUrl,
+                                        infoHash = torrentSrc?.infoHash?.value,
+                                        sizeBytes = sizeBytes.takeIf { it > 0L },
+                                        isRemake = rel.isRemake
                                     )
                                 }
                             } else {
@@ -587,7 +590,9 @@ fun AniFlowApp(
                             )
                         )
                     },
-                    onNavigateToSearch = { navController.navigate(ScreenRoute.Search.route) }
+                    onNavigateToSearch = { navController.navigate(ScreenRoute.Search.route) },
+                    onNavigateToMyAnime = { navController.navigate(ScreenRoute.MyAnime.route) },
+                    onNavigateToCalendar = { navController.navigate(ScreenRoute.Calendar.route) }
                 )
             }
 
