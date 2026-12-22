@@ -27,9 +27,11 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,6 +69,7 @@ import kotlinx.coroutines.launch
  * Rich Home Discovery Feed powered by live AniList GraphQL data + local tracking store + recommendation engine.
  * Rendered inside HomeScreen so users can seamlessly switch between "Discover" and "Nyaa Live".
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnimeDiscoverContent(
     onAnimeClick: (Int) -> Unit,
@@ -165,10 +168,15 @@ fun AnimeDiscoverContent(
         return
     }
 
+    PullToRefreshBox(
+        isRefreshing = isLoading && feed != null,
+        onRefresh = { loadFeed(true) },
+        modifier = modifier.fillMaxSize()
+    ) {
     LazyColumn(
         contentPadding = PaddingValues(top = 8.dp, bottom = bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(20.dp),
-        modifier = modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize()
     ) {
         val currentSource = feed?.source
         if (currentSource != null && currentSource != CatalogSource.ANILIST_LIVE) {
@@ -565,5 +573,6 @@ fun AnimeDiscoverContent(
                 )
             }
         }
+    }
     }
 }

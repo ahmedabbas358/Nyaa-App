@@ -13,9 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Storage
@@ -33,19 +32,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.aniflow.core.ui.theme.AppSemanticColors
+import com.aniflow.core.ui.dispatch.ExternalLinkDispatcher
+import com.aniflow.core.ui.settings.AppActivityLogStore
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 /**
  * DeveloperModeScreen (Sections 90, 175).
@@ -59,19 +54,26 @@ fun DeveloperModeScreen(
     onResetCachesClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
+    val context = LocalContext.current
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Developer Diagnostics", style = AppTypography.headline, color = TextPrimary) },
+                title = { Text("Developer Diagnostics", style = AppTypography.headline, color = colors.textPrimary) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.textPrimary
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = DarkBackground)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background)
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { paddingValues ->
         LazyColumn(
@@ -92,10 +94,10 @@ fun DeveloperModeScreen(
                     title = "Provider Subsystem",
                     icon = Icons.Default.Code,
                     items = listOf(
-                        "Active Provider: Nyaa.si (v2 Adapter)" to AppSemanticColors.Success,
-                        "Latency: 284 ms" to TextSecondary,
-                        "HTTP Status: 200 OK" to AppSemanticColors.Success,
-                        "Parser Engine: Tokenizer & Multi-regex v2.4" to TextSecondary
+                        "Active Provider: Nyaa.si (v2 Adapter)" to colors.success,
+                        "Latency: 284 ms" to colors.textSecondary,
+                        "HTTP Status: 200 OK" to colors.success,
+                        "Parser Engine: Tokenizer & Multi-regex v2.4" to colors.textSecondary
                     )
                 )
             }
@@ -106,10 +108,10 @@ fun DeveloperModeScreen(
                     title = "Room Database Index",
                     icon = Icons.Default.Storage,
                     items = listOf(
-                        "Database Version: 1 (SQLite 3.42)" to TextSecondary,
-                        "Library Items Indexed: 24" to TextSecondary,
-                        "Library Files Indexed: 142" to TextSecondary,
-                        "Provider Cache Entries: 68 (Valid TTL)" to TextSecondary
+                        "Database Version: 1 (SQLite 3.42)" to colors.textSecondary,
+                        "Library Items Indexed: 24" to colors.textSecondary,
+                        "Library Files Indexed: 142" to colors.textSecondary,
+                        "Provider Cache Entries: 68 (Valid TTL)" to colors.textSecondary
                     )
                 )
             }
@@ -120,10 +122,10 @@ fun DeveloperModeScreen(
                     title = "Download Runtime Engine",
                     icon = Icons.Default.BugReport,
                     items = listOf(
-                        "Foreground Service: Active (UIDT Bound)" to AppSemanticColors.Success,
-                        "HTTP Engine: OkHttp Segmented Stream (Max 8)" to TextSecondary,
-                        "Torrent Swarm: DHT Ready" to TextSecondary,
-                        "Active Locks: None" to TextSecondary
+                        "Foreground Service: Active (UIDT Bound)" to colors.success,
+                        "HTTP Engine: OkHttp Segmented Stream (Max 8)" to colors.textSecondary,
+                        "Torrent Swarm: DHT Ready" to colors.textSecondary,
+                        "Active Locks: None" to colors.textSecondary
                     )
                 )
             }
@@ -136,7 +138,10 @@ fun DeveloperModeScreen(
                 ) {
                     Button(
                         onClick = onResetCachesClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = DarkCardBorder),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.surfaceVariant,
+                            contentColor = colors.textPrimary
+                        ),
                         shape = AppShapes.medium,
                         modifier = Modifier.weight(1f)
                     ) {
@@ -146,8 +151,30 @@ fun DeveloperModeScreen(
                     }
 
                     Button(
-                        onClick = {},
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                        onClick = {
+                            val entries = AppActivityLogStore.getInstance(context).state.value
+                            val payload = buildString {
+                                appendLine("NyaaFlow Diagnostic Logs")
+                                appendLine("Entries: ${entries.size}")
+                                appendLine("---")
+                                if (entries.isEmpty()) {
+                                    appendLine("No recorded activity entries yet.")
+                                } else {
+                                    entries.take(50).forEach { entry ->
+                                        appendLine("[${entry.category.name}] ${entry.title} — ${entry.subtitle}")
+                                    }
+                                }
+                            }
+                            ExternalLinkDispatcher.shareTextSafely(
+                                context = context,
+                                title = "NyaaFlow Diagnostic Logs",
+                                text = payload
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
+                        ),
                         shape = AppShapes.medium,
                         modifier = Modifier.weight(1f)
                     ) {
@@ -165,17 +192,18 @@ private fun DiagnosticCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     items: List<Pair<String, androidx.compose.ui.graphics.Color>>
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(imageVector = icon, contentDescription = null, tint = PrimaryIndigo, modifier = Modifier.size(18.dp))
+                Icon(imageVector = icon, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(AppSpacing.xs))
-                Text(title, style = AppTypography.title, color = TextPrimary)
+                Text(title, style = AppTypography.title, color = colors.textPrimary)
             }
             Spacer(modifier = Modifier.height(AppSpacing.sm))
             items.forEach { (text, color) ->

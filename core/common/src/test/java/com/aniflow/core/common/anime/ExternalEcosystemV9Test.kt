@@ -75,7 +75,29 @@ class ExternalEcosystemV9Test {
         assertTrue(al is SearchOmniboxCommand.JumpAniListId && al.anilistId == 154587)
         val mal = SearchOmniboxParser.parse("MAL:52991")
         assertTrue(mal is SearchOmniboxCommand.JumpMalId && mal.malId == 52991)
+        val genre1 = SearchOmniboxParser.parse("#action")
+        assertTrue(genre1 is SearchOmniboxCommand.FilterGenre && genre1.genre == "Action")
+        val genre2 = SearchOmniboxParser.parse("#sci-fi")
+        assertTrue(genre2 is SearchOmniboxCommand.FilterGenre && genre2.genre == "Sci-Fi")
+        val genre3 = SearchOmniboxParser.parse("#slice_of_life")
+        assertTrue(genre3 is SearchOmniboxCommand.FilterGenre && genre3.genre == "Slice Of Life")
         assertNull(SearchOmniboxParser.parse("Frieren 1080p"))
+    }
+
+    @Test
+    fun `canonical filename formatter sanitizes and pads season and episode`() {
+        assertEquals(
+            "Sousou no Frieren - S01E05.mkv",
+            CanonicalAnimeFilenameFormatter.formatCanonicalName("Sousou no Frieren", 1, 5, "mkv")
+        )
+        assertEquals(
+            "Re Zero - S02E12.mp4",
+            CanonicalAnimeFilenameFormatter.formatCanonicalName("Re:Zero", 2, 12, ".MP4")
+        )
+        assertEquals(
+            "Akira.mkv",
+            CanonicalAnimeFilenameFormatter.formatCanonicalName("Akira", null, null, "mkv")
+        )
     }
 
     @Test

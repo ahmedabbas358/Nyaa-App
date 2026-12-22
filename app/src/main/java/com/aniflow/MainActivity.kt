@@ -41,6 +41,7 @@ sealed interface IncomingAppIntent {
     data class OpenAniListAnime(val anilistId: Int) : IncomingAppIntent
     data class OpenMalAnime(val malId: Int) : IncomingAppIntent
     data class SearchNyaaQuery(val query: String) : IncomingAppIntent
+    data class ResumeMediaKey(val mediaKey: String) : IncomingAppIntent
 }
 
 @AndroidEntryPoint
@@ -192,6 +193,11 @@ class MainActivity : ComponentActivity() {
             incomingIntentFlow.value = IncomingAppIntent.OpenAniListAnime(extraAnilistId)
             return
         }
+        val extraResumeKey = intent.getStringExtra(EXTRA_RESUME_MEDIA_KEY)?.trim().orEmpty()
+        if (extraResumeKey.isNotBlank()) {
+            incomingIntentFlow.value = IncomingAppIntent.ResumeMediaKey(extraResumeKey)
+            return
+        }
         val extraSearchQuery = intent.getStringExtra(EXTRA_SEARCH_NYAA_QUERY)?.trim().orEmpty()
         if (extraSearchQuery.isNotBlank()) {
             incomingIntentFlow.value = IncomingAppIntent.SearchNyaaQuery(extraSearchQuery)
@@ -240,5 +246,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_ANILIST_ID = "extra_open_anilist_id"
         const val EXTRA_SEARCH_NYAA_QUERY = "extra_search_nyaa_query"
+        const val EXTRA_RESUME_MEDIA_KEY = "extra_resume_media_key"
     }
 }

@@ -78,11 +78,14 @@ data class BrokerSettingsSnapshot(
     val transmissionUrl: String = "",
     val transmissionUsername: String = "",
     val transmissionPassword: String = "",
-    val realDebridApiKey: String = ""
+    val realDebridApiKey: String = "",
+    val torBoxApiKey: String = "",
+    val privacyIncognitoMode: Boolean = false
 ) {
     val isMalOAuthConnected: Boolean get() = malAccessToken.isNotBlank()
     val isAniListConnected: Boolean get() = anilistAccessToken.isNotBlank()
     val isRealDebridConfigured: Boolean get() = realDebridApiKey.isNotBlank()
+    val isTorBoxConfigured: Boolean get() = torBoxApiKey.isNotBlank()
 }
 
 /**
@@ -178,7 +181,9 @@ class AppBrokerPreferences private constructor(context: Context) {
             transmissionUrl = prefs.getString(KEY_TRANSMISSION_URL, "") ?: "",
             transmissionUsername = prefs.getString(KEY_TRANSMISSION_USER, "") ?: "",
             transmissionPassword = readAndMigrateSecret(KEY_TRANSMISSION_PASS, KEY_TRANSMISSION_PASS),
-            realDebridApiKey = readAndMigrateSecret(KEY_REAL_DEBRID_API_KEY, KEY_REAL_DEBRID_API_KEY)
+            realDebridApiKey = readAndMigrateSecret(KEY_REAL_DEBRID_API_KEY, KEY_REAL_DEBRID_API_KEY),
+            torBoxApiKey = readAndMigrateSecret(KEY_TORBOX_API_KEY, KEY_TORBOX_API_KEY),
+            privacyIncognitoMode = prefs.getBoolean(KEY_PRIVACY_INCOGNITO, false)
         )
     }
 
@@ -535,6 +540,74 @@ class AppBrokerPreferences private constructor(context: Context) {
         _state.value = _state.value.copy(realDebridApiKey = clean)
     }
 
+    fun setTorBoxApiKey(apiKey: String) {
+        val clean = apiKey.trim()
+        vault.putSecret(KEY_TORBOX_API_KEY, clean)
+        prefs.edit().remove(KEY_TORBOX_API_KEY).apply()
+        _state.value = _state.value.copy(torBoxApiKey = clean)
+    }
+
+    fun setPrivacyIncognitoMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PRIVACY_INCOGNITO, enabled).apply()
+        _state.value = _state.value.copy(privacyIncognitoMode = enabled)
+    }
+
+    /**
+     * Exports non-secret user preferences for unified backup (explicitly excludes all tokens/passwords).
+     */
+    fun exportNonSecretPreferencesJson(): org.json.JSONObject = org.json.JSONObject().apply {
+        val s = _state.value
+        put("themeMode", s.themeMode.name)
+        put("themeAccent", s.themeAccent.name)
+        put("feedDisplayMode", s.feedDisplayMode.name)
+        put("nyaaMirrorUrl", s.nyaaMirrorUrl)
+        put("preferredAudioLanguage", s.preferredAudioLanguage)
+        put("preferredSubtitleLanguage", s.preferredSubtitleLanguage)
+        put("subtitleFontSizeSp", s.subtitleFontSizeSp.toDouble())
+        put("subtitleShowBackground", s.subtitleShowBackground)
+        put("subtitleColorHex", s.subtitleColorHex)
+        put("autoNextEpisode", s.autoNextEpisode)
+        put("autoSkipIntroOutro", s.autoSkipIntroOutro)
+        put("clipboardLinkDetectorEnabled", s.clipboardLinkDetectorEnabled)
+        put("hideFillerEpisodesDefault", s.hideFillerEpisodesDefault)
+        put("nyaaHideRemakes", s.nyaaHideRemakes)
+        put("nyaaTrustedOnly", s.nyaaTrustedOnly)
+        put("privacyIncognitoMode", s.privacyIncognitoMode)
+        put("homeDefaultTab", s.homeDefaultTab)
+        put("searchDefaultTab", s.searchDefaultTab)
+    }
+
+    fun importNonSecretPreferencesJson(obj: org.json.JSONObject) {
+        obj.optString("themeMode").takeIf { it.isNotBlank() }?.let {
+            runCatching { ThemeMode.valueOf(it) }.getOrNull()?.let(::setThemeMode)
+        }
+        obj.optString("themeAccent").takeIf { it.isNotBlank() }?.let {
+            runCatching { ThemeAccent.valueOf(it) }.getOrNull()?.let(::setThemeAccent)
+        }
+        obj.optString("feedDisplayMode").takeIf { it.isNotBlank() }?.let {
+            runCatching { FeedDisplayMode.valueOf(it) }.getOrNull()?.let(::setFeedDisplayMode)
+        }
+        obj.optString("nyaaMirrorUrl").takeIf { it.isNotBlank() }?.let(::setNyaaMirror)
+        obj.optString("preferredAudioLanguage").takeIf { it.isNotBlank() }?.let(::setPreferredAudioLanguage)
+        obj.optString("preferredSubtitleLanguage").takeIf { it.isNotBlank() }?.let(::setPreferredSubtitleLanguage)
+        if (obj.has("subtitleFontSizeSp")) {
+            setSubtitleStyle(
+                obj.optDouble("subtitleFontSizeSp", _state.value.subtitleFontSizeSp.toDouble()).toFloat(),
+                obj.optBoolean("subtitleShowBackground", _state.value.subtitleShowBackground),
+                obj.optLong("subtitleColorHex", _state.value.subtitleColorHex)
+            )
+        }
+        if (obj.has("autoNextEpisode")) setAutoNextEpisode(obj.optBoolean("autoNextEpisode"))
+        if (obj.has("autoSkipIntroOutro")) setAutoSkipIntroOutro(obj.optBoolean("autoSkipIntroOutro"))
+        if (obj.has("clipboardLinkDetectorEnabled")) setClipboardLinkDetectorEnabled(obj.optBoolean("clipboardLinkDetectorEnabled"))
+        if (obj.has("hideFillerEpisodesDefault")) setHideFillerEpisodesDefault(obj.optBoolean("hideFillerEpisodesDefault"))
+        if (obj.has("nyaaHideRemakes")) setNyaaHideRemakes(obj.optBoolean("nyaaHideRemakes"))
+        if (obj.has("nyaaTrustedOnly")) setNyaaTrustedOnly(obj.optBoolean("nyaaTrustedOnly"))
+        if (obj.has("privacyIncognitoMode")) setPrivacyIncognitoMode(obj.optBoolean("privacyIncognitoMode"))
+        if (obj.has("homeDefaultTab")) setHomeDefaultTab(obj.optInt("homeDefaultTab"))
+        if (obj.has("searchDefaultTab")) setSearchDefaultTab(obj.optInt("searchDefaultTab"))
+    }
+
     fun wipeAllCredentials() {
         vault.clearAll()
         disconnectMalOAuth()
@@ -543,6 +616,7 @@ class AppBrokerPreferences private constructor(context: Context) {
         setQbittorrentConfig("", "", "")
         setTransmissionConfig("", "", "")
         setRealDebridApiKey("")
+        setTorBoxApiKey("")
     }
 
     private fun normalizeMirror(raw: String): String {
@@ -612,6 +686,8 @@ class AppBrokerPreferences private constructor(context: Context) {
         private const val KEY_TRANSMISSION_USER = "transmission_user"
         private const val KEY_TRANSMISSION_PASS = "transmission_pass"
         private const val KEY_REAL_DEBRID_API_KEY = "real_debrid_api_key"
+        private const val KEY_TORBOX_API_KEY = "torbox_api_key"
+        private const val KEY_PRIVACY_INCOGNITO = "privacy_incognito_mode"
 
         @Volatile
         private var instance: AppBrokerPreferences? = null

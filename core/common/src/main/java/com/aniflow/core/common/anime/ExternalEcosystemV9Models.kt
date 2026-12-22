@@ -171,6 +171,7 @@ object TraceMoeJsonParser {
 
 sealed class SearchOmniboxCommand {
     data class FilterUploader(val uploader: String) : SearchOmniboxCommand()
+    data class FilterGenre(val genre: String) : SearchOmniboxCommand()
     data class JumpAniListId(val anilistId: Int) : SearchOmniboxCommand()
     data class JumpMalId(val malId: Int) : SearchOmniboxCommand()
 }
@@ -178,6 +179,7 @@ sealed class SearchOmniboxCommand {
 object SearchOmniboxParser {
     private val uploaderAtRegex = Regex("""^@([A-Za-z0-9_.\-]{2,40})$""")
     private val uploaderUserRegex = Regex("""^user:([A-Za-z0-9_.\-]{2,40})$""", RegexOption.IGNORE_CASE)
+    private val genreHashRegex = Regex("""^#([A-Za-z0-9_\-]{2,32})$""")
     private val anilistRegex = Regex("""^(?:al|anilist):(\d{1,9})$""", RegexOption.IGNORE_CASE)
     private val malRegex = Regex("""^mal:(\d{1,9})$""", RegexOption.IGNORE_CASE)
 
@@ -190,6 +192,18 @@ object SearchOmniboxParser {
         uploaderUserRegex.matchEntire(clean)?.let {
             return SearchOmniboxCommand.FilterUploader(it.groupValues[1])
         }
+        genreHashRegex.matchEntire(clean)?.let {
+            val formatted = it.groupValues[1]
+                .replace('_', ' ')
+                .split(' ')
+                .filter { w -> w.isNotBlank() }
+                .joinToString(" ") { w ->
+                    w.split('-').joinToString("-") { seg ->
+                        seg.lowercase(Locale.US).replaceFirstChar { ch -> ch.titlecase(Locale.US) }
+                    }
+                }
+            if (formatted.isNotBlank()) return SearchOmniboxCommand.FilterGenre(formatted)
+        }
         anilistRegex.matchEntire(clean)?.let {
             val id = it.groupValues[1].toIntOrNull()
             if (id != null && id > 0) return SearchOmniboxCommand.JumpAniListId(id)
@@ -199,6 +213,38 @@ object SearchOmniboxParser {
             if (id != null && id > 0) return SearchOmniboxCommand.JumpMalId(id)
         }
         return null
+    }
+}
+
+/**
+ * Formats anime episode filenames into a clean canonical naming convention:
+ * `<Clean Anime Name> - S<XX>E<YY>.<ext>`
+ */
+object CanonicalAnimeFilenameFormatter {
+    private val illegalCharsRegex = Regex("""[\\/:*?"<>|]+""")
+    private val whitespaceRegex = Regex("""\s+""")
+
+    fun formatCanonicalName(
+        rawTitle: String,
+        seasonNumber: Int?,
+        episodeNumber: Int?,
+        extension: String = "mkv"
+    ): String {
+        val cleanTitle = rawTitle
+            .replace(illegalCharsRegex, " ")
+            .replace(whitespaceRegex, " ")
+            .trim()
+            .trimEnd('.', ' ')
+            .ifBlank { "Anime" }
+        val cleanExt = extension.trim().trimStart('.').lowercase(Locale.US).ifBlank { "mkv" }
+        val s = (seasonNumber ?: 1).coerceIn(1, 99)
+        return if (episodeNumber != null && episodeNumber > 0) {
+            val sStr = String.format(Locale.US, "%02d", s)
+            val eStr = String.format(Locale.US, "%02d", episodeNumber)
+            "$cleanTitle - S${sStr}E${eStr}.$cleanExt"
+        } else {
+            "$cleanTitle.$cleanExt"
+        }
     }
 }
 

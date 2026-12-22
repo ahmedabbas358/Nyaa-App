@@ -67,7 +67,21 @@ object LocalMediaResolver {
                     !com.aniflow.core.common.torrent.StorageSafetyGuard.isPartialFile(file.name) &&
                     !com.aniflow.core.common.torrent.StorageSafetyGuard.isDangerousFile(file.name)
                 ) {
-                    val subPath = TorrentFileEpisodeMatcher.findMatchingSubtitlePath(file.absolutePath, allPaths)
+                    val allCandidateSubPaths = allPaths.filter { p ->
+                        p.substringAfterLast('.', "").lowercase() in SUB_EXTS
+                    }
+                    val stemLower = file.nameWithoutExtension.lowercase()
+                    val preferArabic = com.aniflow.core.ui.settings.AppBrokerPreferences.getInstance(context)
+                        .current.preferredSubtitleLanguage.equals("ar", ignoreCase = true)
+                    val arabicSubPath = if (preferArabic) {
+                        allCandidateSubPaths.firstOrNull { subP ->
+                            val subName = File(subP).nameWithoutExtension.lowercase()
+                            (subName.startsWith(stemLower) || subName.contains(stemLower.take(18))) &&
+                                (subName.endsWith(".ar") || subName.endsWith(".ara") || subName.contains("arabic"))
+                        }
+                    } else null
+                    val subPath = arabicSubPath
+                        ?: TorrentFileEpisodeMatcher.findMatchingSubtitlePath(file.absolutePath, allPaths)
                     val subUri = subPath?.let { Uri.fromFile(File(it)).toString() }
                     val uriStr = Uri.fromFile(file).toString()
                     results[file.name.lowercase()] = LocalMediaFile(

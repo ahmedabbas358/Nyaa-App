@@ -336,4 +336,97 @@ object ExternalIntegrationsRepository {
             resolved
         }
     }
+
+    /**
+     * Validates a user-provided TorBox API token (BYOK).
+     */
+    suspend fun testTorBoxConnection(apiKey: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val clean = apiKey.trim()
+        if (clean.isBlank()) return@withContext false to "TorBox API key is empty"
+        try {
+            val req = Request.Builder()
+                .url("https://api.torbox.app/v1/api/user/me")
+                .header("Authorization", "Bearer $clean")
+                .header("User-Agent", USER_AGENT)
+                .get()
+                .build()
+            client.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) return@withContext false to "TorBox HTTP ${res.code}"
+                val data = JSONObject(raw).optJSONObject("data")
+                val email = data?.optString("email")?.takeIf { it.isNotBlank() } ?: "TorBox User"
+                val plan = data?.optInt("plan", 0) ?: 0
+                true to "Connected: $email (Plan $plan)"
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "Failed reaching TorBox")
+        }
+    }
+
+    /**
+     * Adds a magnet to TorBox and returns direct HTTPS download/stream links for its files.
+     */
+    suspend fun unrestrictMagnetViaTorBox(
+        apiKey: String,
+        magnetUri: String
+    ): Result<List<Pair<String, String>>> = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) return@withContext Result.failure(IllegalStateException("Configure TorBox API key in Settings"))
+        if (!magnetUri.startsWith("magnet:?", ignoreCase = true)) {
+            return@withContext Result.failure(IllegalArgumentException("TorBox requires a valid magnet URI"))
+        }
+        runCatching {
+            val auth = "Bearer $cleanKey"
+            val createReq = Request.Builder()
+                .url("https://api.torbox.app/v1/api/torrents/createtorrent")
+                .header("Authorization", auth)
+                .post(FormBody.Builder().add("magnet", magnetUri).build())
+                .build()
+            val torrentId = client.newCall(createReq).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("TorBox create HTTP ${res.code}: ${raw.take(100)}")
+                JSONObject(raw).optJSONObject("data")?.optInt("torrent_id", -1)
+                    ?.takeIf { it > 0 }
+                    ?: error("TorBox did not return a torrent_id")
+            }
+
+            val listReq = Request.Builder()
+                .url("https://api.torbox.app/v1/api/torrents/mylist?id=$torrentId&bypass_cache=true")
+                .header("Authorization", auth)
+                .get()
+                .build()
+            val dataObj = client.newCall(listReq).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("TorBox list HTTP ${res.code}")
+                JSONObject(raw).optJSONObject("data")
+            } ?: error("Torrent added to TorBox (#$torrentId), awaiting cache")
+
+            val filesArr = dataObj.optJSONArray("files")
+            if (filesArr == null || filesArr.length() == 0) {
+                error("Torrent added to TorBox (#$torrentId). Still caching on TorBox servers.")
+            }
+
+            val resolved = mutableListOf<Pair<String, String>>()
+            val limit = filesArr.length().coerceAtMost(12)
+            for (i in 0 until limit) {
+                val f = filesArr.optJSONObject(i) ?: continue
+                val fileId = f.optInt("id", -1)
+                if (fileId < 0) continue
+                val name = f.optString("short_name").ifBlank { f.optString("name", "Episode ${i + 1}") }
+                val dlReq = Request.Builder()
+                    .url("https://api.torbox.app/v1/api/torrents/requestdl?token=$cleanKey&torrent_id=$torrentId&file_id=$fileId&redirect=false")
+                    .header("Authorization", auth)
+                    .get()
+                    .build()
+                client.newCall(dlReq).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val direct = JSONObject(res.body?.string().orEmpty()).optString("data")
+                        if (direct.startsWith("http")) resolved += name to direct
+                    }
+                }
+            }
+            if (resolved.isEmpty()) error("No direct links ready on TorBox yet")
+            resolved
+        }
+    }
 }

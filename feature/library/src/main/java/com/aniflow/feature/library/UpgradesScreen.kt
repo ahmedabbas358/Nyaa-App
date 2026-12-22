@@ -1,9 +1,6 @@
 package com.aniflow.feature.library
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,11 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.Upgrade
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -41,21 +37,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniEmptyState
-import com.aniflow.core.ui.components.AniStatusBadge
-import com.aniflow.core.ui.theme.AppSemanticColors
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 data class UpgradeOpportunityUiModel(
     val episodeId: String,
@@ -83,6 +70,7 @@ fun UpgradesScreen(
     onStartUpgrade: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     var upgrades by remember { mutableStateOf<List<UpgradeOpportunityUiModel>>(emptyList()) }
 
     Scaffold(
@@ -93,7 +81,7 @@ fun UpgradesScreen(
                 onBack = onBack
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { padding ->
         if (upgrades.isEmpty()) {
@@ -115,18 +103,18 @@ fun UpgradesScreen(
             ) {
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
                         shape = AppShapes.medium,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryIndigo.copy(alpha = 0.3f))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f))
                     ) {
                         Row(
                             modifier = Modifier.padding(AppSpacing.md),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.TrendingUp,
+                                imageVector = Icons.AutoMirrored.Filled.TrendingUp,
                                 contentDescription = null,
-                                tint = PrimaryIndigo,
+                                tint = colors.primary,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(AppSpacing.sm))
@@ -134,12 +122,12 @@ fun UpgradesScreen(
                                 Text(
                                     text = "${upgrades.size} Upgradeable Episodes",
                                     style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
+                                    color = colors.textPrimary
                                 )
                                 Text(
                                     text = "Releases found with better resolution, modern codec (HEVC/AV1), or dual audio.",
                                     style = AppTypography.Caption,
-                                    color = TextSecondary
+                                    color = colors.textSecondary
                                 )
                             }
                         }
@@ -169,24 +157,25 @@ private fun UpgradeCard(
     onIgnore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
             Text(
                 text = item.animeTitle,
                 style = AppTypography.Caption,
-                color = PrimaryIndigo,
+                color = colors.primary,
                 fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = item.episodeTitle,
                 style = AppTypography.Title.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
+                color = colors.textPrimary
             )
 
             Spacer(modifier = Modifier.height(AppSpacing.sm))
@@ -199,36 +188,36 @@ private fun UpgradeCard(
             ) {
                 // Current
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Current", style = AppTypography.Overline, color = TextMuted)
+                    Text(text = "Current", style = AppTypography.Overline, color = colors.textMuted)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = item.currentQuality,
                         style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Medium),
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
-                    Text(text = item.currentSize, style = AppTypography.Caption, color = TextMuted)
+                    Text(text = item.currentSize, style = AppTypography.Caption, color = colors.textMuted)
                 }
 
                 Icon(
-                    imageVector = Icons.Default.ArrowForward,
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
-                    tint = PrimaryIndigo,
+                    tint = colors.primary,
                     modifier = Modifier.padding(horizontal = AppSpacing.sm)
                 )
 
                 // Available
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Available Upgrade", style = AppTypography.Overline, color = PrimaryIndigo)
+                    Text(text = "Available Upgrade", style = AppTypography.Overline, color = colors.primary)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = item.availableQuality,
                         style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "${item.availableSize} • ${item.releaseGroup}",
                         style = AppTypography.Caption,
-                        color = AppSemanticColors.Success
+                        color = colors.success
                     )
                 }
             }
@@ -238,7 +227,7 @@ private fun UpgradeCard(
             Text(
                 text = "Reason: ${item.reason}",
                 style = AppTypography.Caption,
-                color = TextMuted
+                color = colors.textMuted
             )
 
             Spacer(modifier = Modifier.height(AppSpacing.md))
@@ -249,7 +238,10 @@ private fun UpgradeCard(
             ) {
                 Button(
                     onClick = onUpgrade,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
                     shape = AppShapes.small,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -267,14 +259,14 @@ private fun UpgradeCard(
                     shape = AppShapes.small,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Review", style = AppTypography.Caption, color = PrimaryIndigo)
+                    Text("Review", style = AppTypography.Caption, color = colors.primary)
                 }
 
                 TextButton(
                     onClick = onIgnore,
                     shape = AppShapes.small
                 ) {
-                    Text("Ignore", style = AppTypography.Caption, color = TextMuted)
+                    Text("Ignore", style = AppTypography.Caption, color = colors.textMuted)
                 }
             }
         }

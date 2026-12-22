@@ -627,6 +627,32 @@ fun LocalFilesPanel(
                                     Icon(Icons.Default.Subtitles, contentDescription = "Subtitle attached", tint = colors.success, modifier = Modifier.size(13.dp))
                                 }
                             }
+                            val canonicalName = remember(file.displayName, file.parsed) {
+                                val ext = file.displayName.substringAfterLast('.', "mkv")
+                                com.aniflow.core.common.anime.CanonicalAnimeFilenameFormatter.formatCanonicalName(
+                                    rawTitle = file.parsed.cleanTitle.ifBlank { file.displayName.substringBeforeLast('.') },
+                                    seasonNumber = file.parsed.seasonNumber,
+                                    episodeNumber = file.parsed.episodeNumber,
+                                    extension = ext
+                                )
+                            }
+                            if (!canonicalName.equals(file.displayName, ignoreCase = true)) {
+                                Text(
+                                    text = stringResource(R.string.local_canonical_hint, canonicalName),
+                                    fontSize = 9.5.sp,
+                                    color = colors.primary.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable {
+                                        com.aniflow.core.ui.util.TorrentClientBridge.copyToClipboard(
+                                            context = context,
+                                            text = canonicalName,
+                                            label = "Clean Filename",
+                                            toastMessage = context.getString(R.string.local_canonical_copied)
+                                        )
+                                    }
+                                )
+                            }
                         }
                         Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = colors.primary, modifier = Modifier.size(22.dp))
                     }

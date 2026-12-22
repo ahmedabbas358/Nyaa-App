@@ -164,6 +164,7 @@ fun SearchScreen(
     onOpenPortal: (String?) -> Unit = {},
     onBack: (() -> Unit)? = null,
     onAnimeCatalogClick: ((Int) -> Unit)? = null,
+    onExploreGenre: ((String) -> Unit)? = null,
     catalogTabContent: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -387,6 +388,10 @@ fun SearchScreen(
                                                 localQuery = ""
                                                 viewModel.searchByUploader(cmd.uploader)
                                             }
+                                            is SearchOmniboxCommand.FilterGenre -> {
+                                                localQuery = ""
+                                                onExploreGenre?.invoke(cmd.genre)
+                                            }
                                             is SearchOmniboxCommand.JumpAniListId -> {
                                                 onAnimeCatalogClick?.invoke(cmd.anilistId)
                                             }
@@ -508,12 +513,16 @@ fun SearchScreen(
                     return@Column
                 }
 
-                // Omnibox direct jump pill for al:ID / mal:ID
+                // Omnibox direct jump pill for al:ID / mal:ID / #Genre
                 val omniboxCmd = remember(localQuery) { SearchOmniboxParser.parse(localQuery) }
-                if (omniboxCmd is SearchOmniboxCommand.JumpAniListId || omniboxCmd is SearchOmniboxCommand.JumpMalId) {
+                if (omniboxCmd is SearchOmniboxCommand.JumpAniListId ||
+                    omniboxCmd is SearchOmniboxCommand.JumpMalId ||
+                    omniboxCmd is SearchOmniboxCommand.FilterGenre
+                ) {
                     val chipLabel = when (omniboxCmd) {
                         is SearchOmniboxCommand.JumpAniListId -> stringResource(R.string.search_omnibox_jump_al, omniboxCmd.anilistId)
                         is SearchOmniboxCommand.JumpMalId -> stringResource(R.string.search_omnibox_jump_mal, omniboxCmd.malId)
+                        is SearchOmniboxCommand.FilterGenre -> stringResource(R.string.search_omnibox_jump_genre, omniboxCmd.genre)
                         else -> ""
                     }
                     Surface(
@@ -525,6 +534,7 @@ fun SearchScreen(
                             .clickable {
                                 when (omniboxCmd) {
                                     is SearchOmniboxCommand.JumpAniListId -> onAnimeCatalogClick?.invoke(omniboxCmd.anilistId)
+                                    is SearchOmniboxCommand.FilterGenre -> onExploreGenre?.invoke(omniboxCmd.genre)
                                     is SearchOmniboxCommand.JumpMalId -> scope.launch {
                                         val alId = ExternalIntegrationsRepository.resolveMalIdToAnilistId(omniboxCmd.malId)
                                         if (alId != null) onAnimeCatalogClick?.invoke(alId)

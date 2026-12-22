@@ -237,6 +237,23 @@ fun AniFlowApp(
                 searchViewModel.runSavedQuery(pendingIncomingIntent.query, "1_2", "0")
                 navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
             }
+            is IncomingAppIntent.ResumeMediaKey -> {
+                onConsumeIncomingIntent()
+                val prog = com.aniflow.core.ui.anime.UserAnimeLibraryStore.getInstance(context)
+                    .getPlaybackProgress(pendingIncomingIntent.mediaKey)
+                if (prog != null) {
+                    navController.navigate(
+                        ScreenRoute.VideoPlayer.createRoute(
+                            mediaKey = prog.mediaKey,
+                            title = prog.title,
+                            episodeNumber = prog.episodeNumber,
+                            anilistId = prog.anilistId,
+                            coverUrl = prog.coverUrl,
+                            sourceUri = prog.sourceUri
+                        )
+                    ) { launchSingleTop = true }
+                }
+            }
             null -> Unit
         }
     }
@@ -585,6 +602,9 @@ fun AniFlowApp(
                     },
                     onAnimeCatalogClick = { anilistId ->
                         navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
+                    },
+                    onExploreGenre = { genre ->
+                        navController.navigate(ScreenRoute.Explore.createRoute(genre = genre))
                     },
                     catalogTabContent = { mod ->
                         com.aniflow.feature.home.AnimeExploreScreen(

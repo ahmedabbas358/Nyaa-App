@@ -267,6 +267,7 @@ fun ReleaseDetailScreen(
     var isResolvingAnimePage by remember { mutableStateOf(false) }
     var toshoEntry by remember(release?.id?.value) { mutableStateOf<com.aniflow.core.common.anime.AnimeToshoEntry?>(null) }
     var isResolvingRd by remember { mutableStateOf(false) }
+    var isResolvingTb by remember { mutableStateOf(false) }
     var rdLinks by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
 
     val cleanNumericId = remember(release, snapshot) {
@@ -829,6 +830,41 @@ fun ReleaseDetailScreen(
                                         androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.rd_loading)
                                     } else {
                                         androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.rd_instant_btn)
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.primary
+                                )
+                            }
+                        }
+
+                        // TorBox Instant Stream / Direct Download (BYOK)
+                        if (brokerSettings.isTorBoxConfigured && !magnetUri.isNullOrBlank()) {
+                            Button(
+                                enabled = !isResolvingTb,
+                                onClick = {
+                                    isResolvingTb = true
+                                    scope.launch {
+                                        val res = com.aniflow.core.ui.anime.ExternalIntegrationsRepository
+                                            .unrestrictMagnetViaTorBox(brokerSettings.torBoxApiKey, magnetUri)
+                                        isResolvingTb = false
+                                        res.onSuccess { links ->
+                                            rdLinks = links
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, err.message ?: "TorBox error", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.surfaceVariant, contentColor = colors.textPrimary),
+                                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.5f)),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                            ) {
+                                Text(
+                                    text = if (isResolvingTb) {
+                                        androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.torbox_loading)
+                                    } else {
+                                        androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.torbox_instant_btn)
                                     },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.ExtraBold,

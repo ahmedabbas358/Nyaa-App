@@ -890,4 +890,24 @@
     <string name="notif_action_find_nyaa">ابحث في Nyaa</string>
     <string name="widget_today_title">NyaaFlow — المشاهدة</string>
     <string name="widget_today_empty">تابع الأنميات في NyaaFlow لتظهر هنا</string>
+
+    <!-- v9.1 Complete Roadmap Polish -->
+    <string name="torbox_instant_btn">TorBox بث/تحميل فوري</string>
+    <string name="torbox_loading">جاري التحويل عبر TorBox…</string>
+    <string name="settings_torbox_title">TorBox (مفتاحك الخاص)</string>
+    <string name="settings_torbox_subtitle">مفتاح TorBox مشفر في Android Keystore للبث والتحميل المباشر</string>
+    <string name="settings_torbox_key_hint">مفتاح TorBox API</string>
+    <string name="settings_privacy_title">وضع الخصوصية / التصفح الخفي</string>
+    <string name="settings_privacy_desc">إخفاء السجل المحلي والحفاظ على خصوصية الجلسة أثناء التصفح</string>
+    <string name="player_search_subdl">بحث ترجمة أونلاين (SubDL)</string>
+    <string name="search_omnibox_jump_genre">تصفح تصنيف #%1$s</string>
+    <string name="profile_share_3x3">مشاركة بطاقة 3×3</string>
+    <string name="profile_share_3x3_busy">جاري إنشاء البطاقة…</string>
+    <string name="profile_unified_backup_export">نسخ احتياطي شامل</string>
+    <string name="profile_unified_backup_import">استعادة شاملة</string>
+    <string name="local_canonical_hint">تسمية مقترحة: %1$s</string>
+    <string name="local_canonical_copied">تم نسخ الاسم المنظم</string>
+    <string name="widget_continue_title">أكمل المشاهدة</string>
+    <string name="widget_continue_empty">ابدأ مشاهدة حلقة في NyaaFlow لتظهر هنا</string>
+    <string name="widget_continue_remaining">متبقٍ %1$d دقيقة</string>
 </resources>

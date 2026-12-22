@@ -1234,6 +1234,18 @@ fun SettingsScreen(
                                     )
                                 }
                             )
+                            AniSettingRow(
+                                title = stringResource(R.string.settings_privacy_title),
+                                description = stringResource(R.string.settings_privacy_desc),
+                                icon = Icons.Default.Tune,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.privacyIncognitoMode,
+                                        onCheckedChange = { prefs.setPrivacyIncognitoMode(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
                         }
                     }
                 }
@@ -1250,6 +1262,8 @@ fun SettingsScreen(
                 var txStatusMsg by remember { mutableStateOf<String?>(null) }
                 var rdKeyInput by remember(brokerState.realDebridApiKey) { mutableStateOf(brokerState.realDebridApiKey) }
                 var rdStatusMsg by remember { mutableStateOf<String?>(null) }
+                var tbKeyInput by remember(brokerState.torBoxApiKey) { mutableStateOf(brokerState.torBoxApiKey) }
+                var tbStatusMsg by remember { mutableStateOf<String?>(null) }
 
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     // AniList OAuth2 & Dual-Sync Card
@@ -1474,6 +1488,54 @@ fun SettingsScreen(
                                     ) { Text("Test Key", fontWeight = FontWeight.Bold) }
                                 }
                                 rdStatusMsg?.let {
+                                    Text(it, fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+
+                    // TorBox (BYOK) Card
+                    Column {
+                        AniSectionHeader(
+                            title = stringResource(R.string.settings_torbox_title),
+                            subtitle = stringResource(R.string.settings_torbox_subtitle)
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, if (brokerState.isTorBoxConfigured) colors.success.copy(alpha = 0.5f) else colors.border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = tbKeyInput,
+                                    onValueChange = { tbKeyInput = it },
+                                    label = { Text(stringResource(R.string.settings_torbox_key_hint), fontSize = 11.5.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = {
+                                            prefs.setTorBoxApiKey(tbKeyInput)
+                                            Toast.makeText(context, "TorBox key saved securely", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Save", fontWeight = FontWeight.Bold) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            prefs.setTorBoxApiKey(tbKeyInput)
+                                            scope.launch {
+                                                val (_, msg) = com.aniflow.core.ui.anime.ExternalIntegrationsRepository.testTorBoxConnection(tbKeyInput)
+                                                tbStatusMsg = msg
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Test Key", fontWeight = FontWeight.Bold) }
+                                }
+                                tbStatusMsg?.let {
                                     Text(it, fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.SemiBold)
                                 }
                             }

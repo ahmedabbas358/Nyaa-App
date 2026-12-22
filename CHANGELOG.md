@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [9.1.0] - 2026-12-22
+
+### Complete Roadmap Polish: TorBox BYOK, Visual Seekbar Skip Markers, SubDL Player Link, Arabic Auto-Subtitles, 3×3 Share Card, Unified Backup & Continue Watching Widget
+- **TorBox BYOK Debrid (`AppBrokerPreferences`, `ExternalIntegrationsRepository`, `ReleaseDetailScreen`, `SettingsScreen`)**: Encrypted TorBox API token storage in `Android Keystore` with connection test and instant magnet-to-HTTPS stream/download resolution alongside Real-Debrid.
+- **Visual AniSkip Seekbar Markers & In-Player SubDL Search (`Media3VideoPlayerScreen`)**: Drawn color-coded OP/ED/Recap segment markers on the seekbar and added a 1-tap `Search Online Subtitles (SubDL)` launcher inside Tracks & Subtitles.
+- **Smart Arabic Sidecar Subtitle Matching (`LocalMediaResolver`)**: Automatically prefers `.ar` / `.ara` / `arabic` sidecar subtitle files when Arabic is the preferred subtitle language.
+- **Omnibox `#Genre` & Discover Pull-to-Refresh (`ExternalEcosystemV9Models`, `SearchScreen`, `AnimeDiscoverSection`, `ExternalEcosystemV9Test`)**: Added `#Action` / `#Sci-Fi` / `#Slice_of_Life` instant Explore jumps, `CanonicalAnimeFilenameFormatter` preview with 1-tap copy inside `LocalFilesPanel`, and native Material3 `PullToRefreshBox` on Discover.
+- **Shareable 3×3 Showcase PNG Card & Unified All-in-One Backup (`ShareableCardGenerator`, `UnifiedBackupManager`, `UserCollectionsStore`, `ProfileStatsScreen`)**: Generates and shares a crisp `1080×1350` Obsidian `3×3` anime showcase & stats PNG via `FileProvider`, plus single-file JSON backup/restore covering library, favorites, uploaders, saved searches, and non-secret preferences (with Privacy/Incognito mode toggle).
+- **Continue Watching Home-Screen Widget (`ContinueWatchingWidgetProvider`)**: Second Android widget showing latest played episode, remaining minutes, progress bar, and 1-tap resume straight into `Media3VideoPlayerScreen`.
+- **Secondary Screen Theme & RTL Icon Sweep**: Upgraded legacy `DeveloperModeScreen`, `UpgradesScreen`, and `DuplicatesScreen` to reactive `AniFlowTheme.colors` and `Icons.AutoMirrored.Filled.*` icons.
+
+---
+
 ## [9.0.0] - 2026-12-22
 
 ### Full Live External Ecosystem, Visual Search, AniList Dual-Sync, Pro Player, Transmission, Real-Debrid & Home Widget

@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -93,6 +94,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -124,8 +128,11 @@ import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.EpisodePlaybackProgress
 import com.aniflow.core.ui.anime.ExternalIntegrationsRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
+import com.aniflow.core.ui.dispatch.ExternalLinkDispatcher
 import com.aniflow.core.ui.media.ExternalPlayerBridge
 import com.aniflow.core.ui.theme.AniFlowTheme
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -978,6 +985,35 @@ fun Media3VideoPlayerScreen(
                             }
                             Text(formatTimeMs(durationMs), color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
                         }
+                        if (skipIntervals.isNotEmpty() && durationMs > 0L) {
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .padding(horizontal = 8.dp)
+                            ) {
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.18f),
+                                    cornerRadius = CornerRadius(4f, 4f)
+                                )
+                                val durSec = (durationMs / 1000.0).coerceAtLeast(1.0)
+                                skipIntervals.forEach { seg ->
+                                    val startFrac = (seg.startTimeSec / durSec).toFloat().coerceIn(0f, 1f)
+                                    val endFrac = (seg.endTimeSec / durSec).toFloat().coerceIn(startFrac, 1f)
+                                    val segColor = when (seg.type) {
+                                        AniSkipType.OP, AniSkipType.MIXED_OP -> Color(0xFFFFC107)
+                                        AniSkipType.ED, AniSkipType.MIXED_ED -> Color(0xFF38BDF8)
+                                        AniSkipType.RECAP -> Color(0xFF94A3B8)
+                                    }
+                                    drawRoundRect(
+                                        color = segColor,
+                                        topLeft = Offset(startFrac * size.width, 0f),
+                                        size = Size(((endFrac - startFrac) * size.width).coerceAtLeast(6f), size.height),
+                                        cornerRadius = CornerRadius(4f, 4f)
+                                    )
+                                }
+                            }
+                        }
                         Slider(
                             value = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f,
                             onValueChange = { frac -> exoPlayer.seekTo((frac * durationMs).toLong()) },
@@ -1137,6 +1173,15 @@ fun Media3VideoPlayerScreen(
                 }
                 OutlinedButton(onClick = { showTracksSheet = false; subtitlePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.player_load_subtitle))
+                }
+                OutlinedButton(
+                    onClick = {
+                        val enc = URLEncoder.encode(title.trim(), StandardCharsets.UTF_8.name()).replace("+", "%20")
+                        ExternalLinkDispatcher.openExternalUrl(context, "https://subdl.com/search/$enc", "SubDL")
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.player_search_subdl), color = colors.primary, fontWeight = FontWeight.Bold)
                 }
                 if (originalSubtitleUri != null) {
                     val sign = if (subtitleOffsetMs > 0L) "+" else ""

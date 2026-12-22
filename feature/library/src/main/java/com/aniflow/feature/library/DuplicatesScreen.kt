@@ -1,9 +1,6 @@
 package com.aniflow.feature.library
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,12 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FolderCopy
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -48,22 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.components.AniDialog
 import com.aniflow.core.ui.components.AniEmptyState
 import com.aniflow.core.ui.components.AniStatusBadge
-import com.aniflow.core.ui.theme.AppSemanticColors
+import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.AppShapes
 import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
-import com.aniflow.core.ui.theme.DarkBackground
-import com.aniflow.core.ui.theme.DarkCardBorder
-import com.aniflow.core.ui.theme.DarkSurface
-import com.aniflow.core.ui.theme.PrimaryIndigo
-import com.aniflow.core.ui.theme.TextMuted
-import com.aniflow.core.ui.theme.TextPrimary
-import com.aniflow.core.ui.theme.TextSecondary
 
 enum class DuplicateCategory(val label: String) {
     Exact("Exact Duplicates"),
@@ -99,6 +85,7 @@ fun DuplicatesScreen(
     onCompareFiles: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     var selectedCategoryIndex by remember { mutableIntStateOf(0) }
     val categories = DuplicateCategory.entries.toTypedArray()
 
@@ -116,7 +103,7 @@ fun DuplicatesScreen(
                 onBack = onBack
             )
         },
-        containerColor = DarkBackground,
+        containerColor = colors.background,
         modifier = modifier
     ) { padding ->
         Column(
@@ -126,13 +113,13 @@ fun DuplicatesScreen(
         ) {
             ScrollableTabRow(
                 selectedTabIndex = selectedCategoryIndex,
-                containerColor = DarkSurface,
-                contentColor = TextPrimary,
+                containerColor = colors.surface,
+                contentColor = colors.textPrimary,
                 edgePadding = AppSpacing.md,
                 indicator = { tabPositions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(tabPositions[selectedCategoryIndex]),
-                        color = PrimaryIndigo
+                        color = colors.primary
                     )
                 }
             ) {
@@ -215,10 +202,11 @@ private fun DuplicateCard(
     onIgnore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = AniFlowTheme.colors
     Card(
-        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         shape = AppShapes.medium,
-        border = androidx.compose.foundation.BorderStroke(1.dp, DarkCardBorder),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.border),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(AppSpacing.md)) {
@@ -230,16 +218,16 @@ private fun DuplicateCard(
                 AniStatusBadge(
                     label = item.category.label,
                     color = when (item.category) {
-                        DuplicateCategory.Exact -> AppSemanticColors.Error
-                        DuplicateCategory.Likely -> AppSemanticColors.Warning
-                        DuplicateCategory.Alternatives -> PrimaryIndigo
-                        DuplicateCategory.Unknown -> AppSemanticColors.Neutral
+                        DuplicateCategory.Exact -> colors.error
+                        DuplicateCategory.Likely -> colors.warning
+                        DuplicateCategory.Alternatives -> colors.primary
+                        DuplicateCategory.Unknown -> colors.textMuted
                     }
                 )
                 Text(
                     text = item.recommendation,
                     style = AppTypography.Caption,
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
             }
 
@@ -247,7 +235,7 @@ private fun DuplicateCard(
 
             // File A
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkBackground),
+                colors = CardDefaults.cardColors(containerColor = colors.background),
                 shape = AppShapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -260,19 +248,19 @@ private fun DuplicateCard(
                         Text(
                             text = item.fileAName,
                             style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Medium),
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "${item.fileASize} • ${item.fileAQuality}",
                             style = AppTypography.Caption,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
                     IconButton(onClick = onRemoveA) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Remove File A",
-                            tint = AppSemanticColors.Error
+                            tint = colors.error
                         )
                     }
                 }
@@ -282,7 +270,7 @@ private fun DuplicateCard(
 
             // File B
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkBackground),
+                colors = CardDefaults.cardColors(containerColor = colors.background),
                 shape = AppShapes.small,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -295,19 +283,19 @@ private fun DuplicateCard(
                         Text(
                             text = item.fileBName,
                             style = AppTypography.Subtitle.copy(fontWeight = FontWeight.Medium),
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "${item.fileBSize} • ${item.fileBQuality}",
                             style = AppTypography.Caption,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
                     IconButton(onClick = onRemoveB) {
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Remove File B",
-                            tint = AppSemanticColors.Error
+                            tint = colors.error
                         )
                     }
                 }
@@ -325,18 +313,21 @@ private fun DuplicateCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.CompareArrows,
+                        imageVector = Icons.AutoMirrored.Filled.CompareArrows,
                         contentDescription = null,
-                        tint = PrimaryIndigo,
+                        tint = colors.primary,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Compare", style = AppTypography.Caption, color = PrimaryIndigo)
+                    Text("Compare", style = AppTypography.Caption, color = colors.primary)
                 }
 
                 Button(
                     onClick = onKeep,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryIndigo),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary
+                    ),
                     shape = AppShapes.small,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -347,7 +338,7 @@ private fun DuplicateCard(
                     onClick = onIgnore,
                     shape = AppShapes.small
                 ) {
-                    Text("Ignore", style = AppTypography.Caption, color = TextMuted)
+                    Text("Ignore", style = AppTypography.Caption, color = colors.textMuted)
                 }
             }
         }

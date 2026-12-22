@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +62,10 @@ import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AniAppBar
 import com.aniflow.core.ui.dispatch.ExternalLinkDispatcher
+import com.aniflow.core.ui.settings.UnifiedBackupManager
 import com.aniflow.core.ui.theme.AniFlowTheme
+import com.aniflow.core.ui.util.ShareableCardGenerator
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -78,8 +83,10 @@ fun ProfileStatsScreen(
     val libState by store.state.collectAsState()
     val stats = remember(libState.entries, libState.watchEvents) { libState.statsSummary() }
     val isArabic = remember { Locale.getDefault().language == "ar" }
+    val scope = rememberCoroutineScope()
 
     var showEditDialog by remember { mutableStateOf(false) }
+    var isSharingCard by remember { mutableStateOf(false) }
 
     val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -87,8 +94,8 @@ fun ProfileStatsScreen(
             if (raw.isNullOrBlank()) {
                 Toast.makeText(context, "Could not read backup file", Toast.LENGTH_SHORT).show()
             } else {
-                val res = store.importBackupJson(raw)
-                val msg = if (res.isSuccess) "Restored ${res.getOrDefault(0)} anime entries!" else "Invalid backup JSON"
+                val res = UnifiedBackupManager.importFullBackupJson(context, raw)
+                val msg = res.getOrElse { "Invalid backup JSON" }
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
         }
@@ -185,8 +192,8 @@ fun ProfileStatsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = {
-                                    val json = store.exportBackupJson()
-                                    ExternalLinkDispatcher.shareTextSafely(context, "NyaaFlow_Anime_Backup.json", json)
+                                    val json = UnifiedBackupManager.exportFullBackupJson(context)
+                                    ExternalLinkDispatcher.shareTextSafely(context, "NyaaFlow_Unified_Backup.json", json)
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                 shape = RoundedCornerShape(12.dp),
@@ -194,7 +201,7 @@ fun ProfileStatsScreen(
                             ) {
                                 Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.profile_backup_export), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(stringResource(R.string.profile_unified_backup_export), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*")) },
@@ -203,8 +210,45 @@ fun ProfileStatsScreen(
                             ) {
                                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.profile_backup_import), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(stringResource(R.string.profile_unified_backup_import), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
+                        }
+                        OutlinedButton(
+                            enabled = !isSharingCard,
+                            onClick = {
+                                isSharingCard = true
+                                scope.launch {
+                                    val posters = (libState.favoriteEntries + libState.allEntriesSorted
+                                        .sortedByDescending { it.personalScore ?: (it.averageScore ?: 0) / 10 })
+                                        .mapNotNull { it.coverUrl }
+                                        .distinct()
+                                        .take(9)
+                                    val res = ShareableCardGenerator.generateAndShareStatsCard(
+                                        context = context,
+                                        displayName = libState.profile.displayName,
+                                        totalAnime = stats.totalTracked,
+                                        totalEpisodes = stats.totalEpisodesWatched,
+                                        hoursWatched = stats.totalHoursWatched,
+                                        streakDays = stats.currentStreakDays,
+                                        topGenres = stats.topGenres.map { it.genre },
+                                        posterUrls = posters
+                                    )
+                                    isSharingCard = false
+                                    res.onFailure {
+                                        Toast.makeText(context, it.message ?: "Failed to generate card", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(if (isSharingCard) R.string.profile_share_3x3_busy else R.string.profile_share_3x3),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }

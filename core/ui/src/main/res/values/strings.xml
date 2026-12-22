@@ -890,4 +890,24 @@
     <string name="notif_action_find_nyaa">Find on Nyaa</string>
     <string name="widget_today_title">NyaaFlow — Watching</string>
     <string name="widget_today_empty">Track anime in NyaaFlow to see progress here</string>
+
+    <!-- v9.1 Complete Roadmap Polish -->
+    <string name="torbox_instant_btn">TorBox Instant Stream / DDL</string>
+    <string name="torbox_loading">Unrestricting via TorBox…</string>
+    <string name="settings_torbox_title">TorBox (BYOK)</string>
+    <string name="settings_torbox_subtitle">Personal TorBox token encrypted in Android Keystore for instant DDL/streaming</string>
+    <string name="settings_torbox_key_hint">TorBox API Token</string>
+    <string name="settings_privacy_title">Privacy / Incognito Mode</string>
+    <string name="settings_privacy_desc">Keep your local session discreet and omit history logs during incognito browsing</string>
+    <string name="player_search_subdl">Search Online Subtitles (SubDL)</string>
+    <string name="search_omnibox_jump_genre">Explore #%1$s</string>
+    <string name="profile_share_3x3">Share 3×3 Card</string>
+    <string name="profile_share_3x3_busy">Generating card…</string>
+    <string name="profile_unified_backup_export">Full Unified Backup</string>
+    <string name="profile_unified_backup_import">Restore Unified</string>
+    <string name="local_canonical_hint">Rename suggestion: %1$s</string>
+    <string name="local_canonical_copied">Clean filename copied</string>
+    <string name="widget_continue_title">Continue Watching</string>
+    <string name="widget_continue_empty">Start watching an episode in NyaaFlow</string>
+    <string name="widget_continue_remaining">%1$d min left</string>
 </resources>

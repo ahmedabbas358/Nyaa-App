@@ -206,6 +206,39 @@ class UserCollectionsStore private constructor(context: Context) {
         persist(current.copy(savedSearches = current.savedSearches.filterNot { it.id == id }))
     }
 
+    fun exportToJson(): JSONObject {
+        val snap = _state.value
+        return JSONObject().apply {
+            put("favoriteReleases", JSONArray().apply { snap.favoriteReleases.forEach { put(it.toJson()) } })
+            put("pinnedUploaders", JSONArray().apply { snap.pinnedUploaders.forEach { put(it) } })
+            put("savedSearches", JSONArray().apply { snap.savedSearches.forEach { put(it.toJson()) } })
+        }
+    }
+
+    fun importFromJson(obj: JSONObject): Int {
+        val current = _state.value
+        val favs = buildList {
+            val arr = obj.optJSONArray("favoriteReleases")
+            if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(SavedFavoriteRelease.fromJson(it)) }
+        }
+        val uploaders = buildList {
+            val arr = obj.optJSONArray("pinnedUploaders")
+            if (arr != null) for (i in 0 until arr.length()) arr.optString(i).trim().takeIf { it.isNotBlank() }?.let(::add)
+        }
+        val searches = buildList {
+            val arr = obj.optJSONArray("savedSearches")
+            if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(PersistedSavedSearch.fromJson(it)) }
+        }
+        persist(
+            UserCollectionsSnapshot(
+                favoriteReleases = (favs + current.favoriteReleases).distinctBy { it.releaseId }.sortedByDescending { it.addedAtMs },
+                pinnedUploaders = (uploaders + current.pinnedUploaders).distinct(),
+                savedSearches = (searches + current.savedSearches).distinctBy { it.id }.sortedByDescending { it.createdAtMs }
+            )
+        )
+        return favs.size + searches.size + uploaders.size
+    }
+
     companion object {
         private const val PREFS_NAME = "nyaaflow_user_collections_v1"
         private const val KEY_FAVORITES = "favorite_releases"
