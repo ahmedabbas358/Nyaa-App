@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
@@ -85,6 +86,7 @@ import com.aniflow.core.common.anime.AnimeFormat
 import com.aniflow.core.common.anime.AnimeRecommendationEngine
 import com.aniflow.core.common.anime.AnimeSeason
 import com.aniflow.core.common.anime.AnimeSortOption
+import com.aniflow.core.common.anime.CatalogSource
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.AniListRequestGuard
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
@@ -145,7 +147,7 @@ fun AnimeExploreScreen(
     var hasNextPage by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
     var isLoadingMore by remember { mutableStateOf(false) }
-    var isFromCacheOrBackup by remember { mutableStateOf(false) }
+    var catalogSource by remember { mutableStateOf(CatalogSource.ANILIST_LIVE) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val loadPage: (Int, Boolean) -> Unit = { targetPage, reset ->
@@ -162,7 +164,11 @@ fun AnimeExploreScreen(
                 items = if (reset) p.items else (items + p.items).distinctBy { it.anilistId }
                 page = p.currentPage
                 hasNextPage = p.hasNextPage
-                isFromCacheOrBackup = if (reset) p.isFromCache else (isFromCacheOrBackup || p.isFromCache)
+                catalogSource = if (reset) p.source else {
+                    if (catalogSource == CatalogSource.CACHE_SNAPSHOT || p.source == CatalogSource.CACHE_SNAPSHOT) {
+                        CatalogSource.CACHE_SNAPSHOT
+                    } else p.source
+                }
             } else if (reset) {
                 errorMessage = res.exceptionOrNull()?.message ?: "Failed to load catalog"
             }
@@ -350,9 +356,10 @@ fun AnimeExploreScreen(
         modifier = modifier
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            if (isFromCacheOrBackup && items.isNotEmpty()) {
+            if (catalogSource != CatalogSource.ANILIST_LIVE && items.isNotEmpty()) {
+                val isLiveMal = catalogSource == CatalogSource.JIKAN_MAL_LIVE
                 Surface(
-                    color = colors.warning.copy(alpha = 0.14f),
+                    color = if (isLiveMal) colors.success.copy(alpha = 0.12f) else colors.warning.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -368,16 +375,23 @@ fun AnimeExploreScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Default.CloudOff, contentDescription = null, tint = colors.warning, modifier = Modifier.size(15.dp))
+                            Icon(
+                                imageVector = if (isLiveMal) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                                contentDescription = null,
+                                tint = if (isLiveMal) colors.success else colors.warning,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Text(
                                 text = stringResource(
-                                    if (AniListRequestGuard.isAniListInCooldown() || AniListRequestGuard.lastAniListErrorCode == 429) {
-                                        R.string.platform_ratelimit_banner
-                                    } else {
-                                        R.string.platform_offline_banner
+                                    when {
+                                        isLiveMal -> R.string.platform_live_mal_banner
+                                        AniListRequestGuard.isAniListInCooldown() || AniListRequestGuard.lastAniListErrorCode == 429 ->
+                                            R.string.platform_ratelimit_banner
+                                        else -> R.string.platform_offline_banner
                                     }
                                 ),
                                 fontSize = 11.sp,
+                                fontWeight = if (isLiveMal) FontWeight.SemiBold else FontWeight.Normal,
                                 color = colors.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

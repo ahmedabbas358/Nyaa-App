@@ -91,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.aniflow.core.ui.components.AniErrorState
@@ -889,11 +890,20 @@ fun SearchScreen(
                                                 Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textPrimary, modifier = Modifier.size(15.dp))
                                             }
                                             Spacer(Modifier.width(8.dp))
+                                            val selectedTotalBytes = remember(uiState.results, uiState.selectedBatchIds) {
+                                                uiState.results
+                                                    .filterIsInstance<SearchResultItem.ReleaseResult>()
+                                                    .filter { it.id in uiState.selectedBatchIds }
+                                                    .sumOf { parseFormattedSizeToBytes(it.sizeFormatted) }
+                                            }
+                                            val sizeSuffix = if (selectedTotalBytes > 0L) " • ~${formatSearchBatchBytes(selectedTotalBytes)}" else ""
                                             Text(
-                                                text = "${uiState.selectedBatchIds.size} selected",
-                                                fontSize = 13.sp,
+                                                text = "${uiState.selectedBatchIds.size} selected$sizeSuffix",
+                                                fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = colors.textPrimary
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
 
@@ -1108,3 +1118,34 @@ fun SearchScreen(
         }
     }
 }
+
+private fun parseFormattedSizeToBytes(raw: String): Long {
+    val clean = raw.trim().replace(",", "")
+    if (clean.isEmpty()) return 0L
+    val match = Regex("""^([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?i?B)$""", RegexOption.IGNORE_CASE).find(clean) ?: return 0L
+    val value = match.groupValues[1].toDoubleOrNull() ?: return 0L
+    val unit = match.groupValues[2].uppercase(java.util.Locale.ROOT)
+    val multiplier = when (unit) {
+        "B" -> 1.0
+        "KB", "KIB" -> 1024.0
+        "MB", "MIB" -> 1024.0 * 1024.0
+        "GB", "GIB" -> 1024.0 * 1024.0 * 1024.0
+        "TB", "TIB" -> 1024.0 * 1024.0 * 1024.0 * 1024.0
+        else -> return 0L
+    }
+    return (value * multiplier).toLong().coerceAtLeast(0L)
+}
+
+private fun formatSearchBatchBytes(bytes: Long): String {
+    if (bytes <= 0L) return "—"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var idx = 0
+    while (value >= 1024.0 && idx < units.lastIndex) {
+        value /= 1024.0
+        idx++
+    }
+    return if (value >= 100.0 || idx == 0) "${value.toInt()} ${units[idx]}"
+    else String.format(java.util.Locale.US, "%.1f %s", value, units[idx])
+}
+

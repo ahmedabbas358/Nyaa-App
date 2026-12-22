@@ -22,10 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -70,6 +70,20 @@ import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.TorrentClientBridge
 import java.util.Locale
 
+enum class BatchSortMode(val labelEn: String, val labelAr: String) {
+    BEST_MATCH("Best Match", "أفضل تطابق"),
+    SMALLEST_SIZE("Smallest", "الأصغر حجمًا"),
+    BEST_QUALITY("Best Quality", "أعلى جودة"),
+    MOST_SEEDERS("Seeders", "الأكثر بذورًا"),
+    TRUSTED_FIRST("Trusted", "الموثوق أولًا")
+}
+
+data class ReleaseGroupStat(
+    val name: String,
+    val count: Int,
+    val minSizeBytes: Long? = null
+)
+
 data class RankedInlineNyaaRelease(
     val item: InlineNyaaReleaseItem,
     val match: MatchedReleaseResult
@@ -77,8 +91,11 @@ data class RankedInlineNyaaRelease(
 
 data class MissingEpisodesPlanResult(
     val bestBatch: RankedInlineNyaaRelease?,
-    val perEpisode: Map<Int, RankedInlineNyaaRelease>
+    val perEpisode: Map<Int, RankedInlineNyaaRelease>,
+    val matchingBatches: List<RankedInlineNyaaRelease> = emptyList()
 )
+
+val POPULAR_NYAA_GROUPS: List<String> = listOf("Judas", "SubsPlease", "Erai-raws", "EMBER", "ASW")
 
 internal fun buildUnifiedIdentity(item: AnimeCatalogItem): UnifiedAnimeIdentity =
     UnifiedAnimeIdentity(
@@ -135,25 +152,139 @@ internal fun rankInlineReleasesForAnime(
     }
 }
 
+internal fun extractReleaseGroups(ranked: List<RankedInlineNyaaRelease>): List<ReleaseGroupStat> {
+    val buckets = linkedMapOf<String, MutableList<Long?>>()
+    val canonicalNames = linkedMapOf<String, String>()
+    ranked.forEach { entry ->
+        val grp = entry.match.metadata.releaseGroup?.trim()?.takeIf { it.length in 2..28 } ?: return@forEach
+        val key = grp.lowercase(Locale.ROOT)
+        canonicalNames.putIfAbsent(key, grp)
+        buckets.getOrPut(key) { mutableListOf() }.add(entry.item.sizeBytes?.takeIf { it > 0L })
+    }
+    return buckets.entries.map { (key, sizes) ->
+        ReleaseGroupStat(
+            name = canonicalNames[key] ?: key,
+            count = sizes.size,
+            minSizeBytes = sizes.filterNotNull().minOrNull()
+        )
+    }.sortedWith(compareByDescending<ReleaseGroupStat> { it.count }.thenBy { it.name.lowercase(Locale.ROOT) })
+}
+
+internal fun matchesQualityFilter(entry: RankedInlineNyaaRelease, qualityFilter: String): Boolean {
+    val title = entry.item.title
+    val res = (entry.item.resolution ?: entry.match.metadata.resolution).orEmpty()
+    val codec = entry.match.metadata.videoCodec.orEmpty()
+    return when (qualityFilter) {
+        "trusted" -> entry.item.isTrusted
+        "2160p" -> res.contains("2160") || title.contains("2160p", true) || title.contains("4k", true)
+        "1080p" -> res.contains("1080") || title.contains("1080p", true)
+        "720p" -> res.contains("720") || title.contains("720p", true)
+        "480p" -> res.contains("480") || title.contains("480p", true)
+        "hevc" -> codec.equals("HEVC", true) || codec.equals("x265", true) || codec.equals("AV1", true) ||
+            title.contains("x265", true) || title.contains("hevc", true) || title.contains("av1", true)
+        "dual" -> entry.match.metadata.isDualAudio || title.contains("dual audio", true) || title.contains("dual-audio", true)
+        "batch" -> entry.item.isBatch || entry.match.metadata.isBatch ||
+            title.contains("batch", true) || title.contains("complete", true)
+        else -> true
+    }
+}
+
+internal fun matchesGroupFilter(entry: RankedInlineNyaaRelease, groupFilter: String?): Boolean {
+    val target = groupFilter?.trim()?.takeIf { it.isNotBlank() } ?: return true
+    val parsedGrp = entry.match.metadata.releaseGroup
+    return parsedGrp.equals(target, ignoreCase = true) ||
+        entry.item.title.contains("[$target]", ignoreCase = true) ||
+        entry.item.title.contains(target, ignoreCase = true)
+}
+
+internal fun resolutionRankScore(entry: RankedInlineNyaaRelease): Int {
+    val r = (entry.item.resolution ?: entry.match.metadata.resolution).orEmpty()
+    val t = entry.item.title
+    return when {
+        r.contains("2160") || t.contains("2160p", true) || t.contains("4k", true) -> 4
+        r.contains("1080") || t.contains("1080p", true) -> 3
+        r.contains("720") || t.contains("720p", true) -> 2
+        r.contains("480") || t.contains("480p", true) -> 1
+        else -> 0
+    }
+}
+
+internal fun sortRankedReleases(
+    list: List<RankedInlineNyaaRelease>,
+    sortMode: BatchSortMode
+): List<RankedInlineNyaaRelease> = when (sortMode) {
+    BatchSortMode.BEST_MATCH -> list.sortedWith(
+        compareByDescending<RankedInlineNyaaRelease> { it.match.confidence.rank }
+            .thenByDescending { it.match.qualityScore }
+            .thenByDescending { it.item.seeders }
+    )
+    BatchSortMode.SMALLEST_SIZE -> list.sortedWith(
+        compareBy<RankedInlineNyaaRelease> { it.item.sizeBytes?.takeIf { sz -> sz > 0L } ?: Long.MAX_VALUE }
+            .thenByDescending { it.item.seeders }
+    )
+    BatchSortMode.BEST_QUALITY -> list.sortedWith(
+        compareByDescending<RankedInlineNyaaRelease> { resolutionRankScore(it) }
+            .thenByDescending { it.item.isTrusted }
+            .thenByDescending { it.item.sizeBytes ?: 0L }
+            .thenByDescending { it.item.seeders }
+    )
+    BatchSortMode.MOST_SEEDERS -> list.sortedWith(
+        compareByDescending<RankedInlineNyaaRelease> { it.item.seeders }
+            .thenByDescending { it.match.qualityScore }
+    )
+    BatchSortMode.TRUSTED_FIRST -> list.sortedWith(
+        compareByDescending<RankedInlineNyaaRelease> { it.item.isTrusted }
+            .thenByDescending { it.match.qualityScore }
+            .thenByDescending { it.item.seeders }
+    )
+}
+
+internal fun estimateTotalSizeBytes(items: List<InlineNyaaReleaseItem>): Long =
+    items.sumOf { it.sizeBytes?.takeIf { sz -> sz > 0L } ?: 0L }
+
+internal fun formatCompactBytes(bytes: Long): String {
+    if (bytes <= 0L) return "—"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var idx = 0
+    while (value >= 1024.0 && idx < units.lastIndex) {
+        value /= 1024.0
+        idx++
+    }
+    return if (value >= 100.0 || idx == 0) "${value.toInt()} ${units[idx]}"
+    else String.format(Locale.US, "%.1f %s", value, units[idx])
+}
+
 internal fun selectMissingEpisodeMatches(
     anime: AnimeCatalogItem,
     missingEpisodes: List<Int>,
     pool: List<InlineNyaaReleaseItem>,
     hideRemakes: Boolean = false,
-    trustedOnly: Boolean = false
+    trustedOnly: Boolean = false,
+    qualityFilter: String = "all",
+    groupFilter: String? = null,
+    sortMode: BatchSortMode = BatchSortMode.BEST_MATCH
 ): MissingEpisodesPlanResult {
-    val rankedAll = rankInlineReleasesForAnime(
+    val baseRanked = rankInlineReleasesForAnime(
         anime = anime,
         releases = pool,
         targetEpisode = null,
         hideRemakes = hideRemakes,
-        trustedOnly = trustedOnly
+        trustedOnly = trustedOnly || qualityFilter == "trusted"
     )
-    val bestBatch = rankedAll.firstOrNull {
+    val filteredRanked = sortRankedReleases(
+        baseRanked.filter {
+            matchesQualityFilter(it, qualityFilter) && matchesGroupFilter(it, groupFilter)
+        },
+        sortMode
+    )
+    val batches = filteredRanked.filter {
         it.item.isBatch || it.match.metadata.isBatch ||
             it.item.title.contains("batch", ignoreCase = true) ||
             it.item.title.contains("complete", ignoreCase = true)
     }
+    val bestBatch = batches.firstOrNull()
+
     val perEp = linkedMapOf<Int, RankedInlineNyaaRelease>()
     missingEpisodes.forEach { epNum ->
         val epRanked = rankInlineReleasesForAnime(
@@ -161,24 +292,102 @@ internal fun selectMissingEpisodeMatches(
             releases = pool,
             targetEpisode = epNum,
             hideRemakes = hideRemakes,
-            trustedOnly = trustedOnly
+            trustedOnly = trustedOnly || qualityFilter == "trusted"
         )
-        val bestSingle = epRanked.firstOrNull { ranked ->
-            val meta = ranked.match.metadata
-            !meta.isBatch &&
-                (ranked.match.mappedMalEpisode == epNum || meta.episodeNumber == epNum)
+        val filteredSingles = sortRankedReleases(
+            epRanked.filter { ranked ->
+                val meta = ranked.match.metadata
+                !meta.isBatch &&
+                    (ranked.match.mappedMalEpisode == epNum || meta.episodeNumber == epNum) &&
+                    matchesQualityFilter(ranked, qualityFilter) &&
+                    matchesGroupFilter(ranked, groupFilter)
+            },
+            sortMode
+        )
+        filteredSingles.firstOrNull()?.let { perEp[epNum] = it }
+    }
+    return MissingEpisodesPlanResult(bestBatch = bestBatch, perEpisode = perEp, matchingBatches = batches.take(6))
+}
+
+@Composable
+internal fun StructuredReleaseBadgesRow(
+    entry: RankedInlineNyaaRelease,
+    isBest: Boolean = false
+) {
+    val colors = AniFlowTheme.colors
+    val meta = entry.match.metadata
+    val rel = entry.item
+    val isArabic = remember { Locale.getDefault().language == "ar" }
+
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (isBest) {
+            item("best") {
+                Surface(color = colors.primary, shape = RoundedCornerShape(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        Icon(Icons.Default.Star, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(10.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(stringResource(R.string.detail_best_match), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
+                    }
+                }
+            }
         }
-        if (bestSingle != null) {
-            perEp[epNum] = bestSingle
+        meta.releaseGroup?.takeIf { it.isNotBlank() }?.let { grp ->
+            item("grp") {
+                Surface(color = colors.primarySubtle, shape = RoundedCornerShape(6.dp)) {
+                    Text(grp, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
+        }
+        (rel.resolution ?: meta.resolution)?.takeIf { it.isNotBlank() }?.let { res ->
+            item("res") {
+                Surface(color = colors.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
+                    Text(res, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                }
+            }
+        }
+        meta.videoCodec?.takeIf { it.isNotBlank() }?.let { codec ->
+            item("codec") {
+                Surface(color = colors.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
+                    Text(codec, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = colors.textSecondary, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                }
+            }
+        }
+        if (meta.isDualAudio) {
+            item("dual") {
+                Surface(color = colors.success.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
+                    Text("Dual Audio", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = colors.success, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                }
+            }
+        }
+        if (rel.isTrusted) {
+            item("trusted") {
+                Surface(color = colors.success.copy(alpha = 0.14f), shape = RoundedCornerShape(6.dp)) {
+                    Text("✓ Trusted", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = colors.success, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                }
+            }
+        }
+        if (rel.isBatch || meta.isBatch) {
+            item("batch") {
+                Surface(color = colors.primarySubtle, shape = RoundedCornerShape(6.dp)) {
+                    Text("BATCH", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary, modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
+                }
+            }
+        }
+        item("conf") {
+            Text(
+                text = if (isArabic) entry.match.confidence.labelAr else entry.match.confidence.labelEn,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (entry.match.confidence.canAutoLink) colors.success else colors.textMuted,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
-    return MissingEpisodesPlanResult(bestBatch = bestBatch, perEpisode = perEp)
 }
 
 /**
  * In-place direct Nyaa release picker for a single episode right inside AnimeCatalogDetailScreen.
- * Automatically ranks results using AnimeReleaseMatcher and provides 1-tap Download (Relay to 1DM/FDM),
- * + Queue, Save .torrent, Stream (if TorrServe is configured), and direct Nyaa Portal link.
+ * Supports Quality + Release Group (Judas, SubsPlease, EMBER, dynamic groups) + Sort by Size/Quality/Seeders.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -192,6 +401,7 @@ fun EpisodeNyaaPickerSheet(
     showTorrServeStream: Boolean,
     portalUrl: String,
     onRetry: () -> Unit,
+    onSearchGroup: (String) -> Unit = {},
     onOpenFullSearch: () -> Unit,
     onOpenNyaaPortal: (String) -> Unit,
     onOpenReleaseDetails: (String) -> Unit,
@@ -204,23 +414,25 @@ fun EpisodeNyaaPickerSheet(
     val colors = AniFlowTheme.colors
     val isArabic = remember { Locale.getDefault().language == "ar" }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var filterChip by remember(episodeNumber) { mutableStateOf("all") }
+    var qualityChip by remember(episodeNumber) { mutableStateOf("all") }
+    var groupChip by remember(episodeNumber) { mutableStateOf<String?>(null) }
+    var sortMode by remember(episodeNumber) { mutableStateOf(BatchSortMode.BEST_MATCH) }
 
-    val ranked = remember(anime, releases, episodeNumber, hideRemakes, filterChip) {
+    val allRanked = remember(anime, releases, episodeNumber, hideRemakes) {
         rankInlineReleasesForAnime(
             anime = anime,
             releases = releases,
             targetEpisode = episodeNumber,
             hideRemakes = hideRemakes,
-            trustedOnly = filterChip == "trusted"
-        ).filter { entry ->
-            when (filterChip) {
-                "1080p" -> entry.item.resolution?.contains("1080") == true || entry.item.title.contains("1080p", true)
-                "720p" -> entry.item.resolution?.contains("720") == true || entry.item.title.contains("720p", true)
-                "batch" -> entry.item.isBatch || entry.match.metadata.isBatch || entry.item.title.contains("batch", true)
-                else -> true
-            }
-        }
+            trustedOnly = false
+        )
+    }
+    val detectedGroups = remember(allRanked) { extractReleaseGroups(allRanked) }
+    val ranked = remember(allRanked, qualityChip, groupChip, sortMode) {
+        sortRankedReleases(
+            allRanked.filter { matchesQualityFilter(it, qualityChip) && matchesGroupFilter(it, groupChip) },
+            sortMode
+        )
     }
 
     ModalBottomSheet(
@@ -229,7 +441,7 @@ fun EpisodeNyaaPickerSheet(
         containerColor = colors.background
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
@@ -247,13 +459,7 @@ fun EpisodeNyaaPickerSheet(
                         fontWeight = FontWeight.ExtraBold,
                         color = colors.textPrimary
                     )
-                    Text(
-                        text = anime.displayTitle,
-                        fontSize = 11.5.sp,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(anime.displayTitle, fontSize = 11.5.sp, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onRetry, enabled = !isLoading) {
@@ -265,19 +471,70 @@ fun EpisodeNyaaPickerSheet(
                 }
             }
 
+            // Quality Filter Row
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(
-                    listOf("all" to "All", "trusted" to "Trusted", "1080p" to "1080p", "720p" to "720p", "batch" to "Batch"),
+                    listOf("all" to "All", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "2160p" to "4K", "hevc" to "HEVC/x265", "dual" to "Dual", "batch" to "Batch", "trusted" to "Trusted"),
                     key = { it.first }
                 ) { (key, label) ->
                     FilterChip(
-                        selected = filterChip == key,
-                        onClick = { filterChip = key },
-                        label = { Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.primary,
-                            selectedLabelColor = colors.onPrimary
-                        ),
+                        selected = qualityChip == key,
+                        onClick = { qualityChip = key },
+                        label = { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+
+            // Release Group / Source Filter Row (Dynamic + Popular presets like Judas)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item("grp_all") {
+                    FilterChip(
+                        selected = groupChip == null,
+                        onClick = { groupChip = null },
+                        label = { Text(stringResource(R.string.detail_group_all), fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primarySubtle, selectedLabelColor = colors.primary),
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+                val combinedGroups = (detectedGroups.map { it.name to it.count } +
+                    POPULAR_NYAA_GROUPS.filter { p -> detectedGroups.none { it.name.equals(p, ignoreCase = true) } }.map { it to 0 })
+                    .take(10)
+                items(combinedGroups, key = { "g_${it.first.lowercase(Locale.ROOT)}" }) { (grp, count) ->
+                    val selected = groupChip.equals(grp, ignoreCase = true)
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            if (selected) {
+                                groupChip = null
+                            } else {
+                                groupChip = grp
+                                if (count == 0) onSearchGroup(grp)
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = if (count > 0) "$grp ($count)" else "$grp ↻",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+
+            // Sort Row (Size / Best Match / Quality / Seeders / Trusted)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(BatchSortMode.entries, key = { it.name }) { mode ->
+                    val active = sortMode == mode
+                    FilterChip(
+                        selected = active,
+                        onClick = { sortMode = mode },
+                        label = { Text(if (isArabic) mode.labelAr else mode.labelEn, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.surfaceElevated, selectedLabelColor = colors.primary),
                         shape = RoundedCornerShape(50)
                     )
                 }
@@ -285,10 +542,7 @@ fun EpisodeNyaaPickerSheet(
 
             when {
                 isLoading && releases.isEmpty() -> {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)
-                    ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(28.dp))
                             Text(stringResource(R.string.detail_ep_searching_nyaa, episodeNumber), fontSize = 12.sp, color = colors.textSecondary)
@@ -313,18 +567,17 @@ fun EpisodeNyaaPickerSheet(
                                 color = colors.textSecondary
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { onOpenNyaaPortal(portalUrl) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
+                                groupChip?.let { g ->
+                                    Button(
+                                        onClick = { onSearchGroup(g) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                        shape = RoundedCornerShape(50)
+                                    ) { Text("Search $g", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                                }
+                                OutlinedButton(onClick = { onOpenNyaaPortal(portalUrl) }, shape = RoundedCornerShape(50)) {
                                     Text("Nyaa ↗", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(onClick = onOpenFullSearch, shape = RoundedCornerShape(50)) {
-                                    Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(5.dp))
                                     Text(stringResource(R.string.nav_search), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -332,16 +585,22 @@ fun EpisodeNyaaPickerSheet(
                     }
                 }
                 else -> {
+                    if (isLoading) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            Text("Updating live from Nyaa…", fontSize = 10.5.sp, color = colors.textMuted)
+                        }
+                    }
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 390.dp)
                     ) {
-                        itemsIndexed(ranked.take(20), key = { _, e -> e.item.id }) { idx, entry ->
+                        itemsIndexed(ranked.take(25), key = { _, e -> e.item.id }) { idx, entry ->
                             val rel = entry.item
                             val isBest = idx == 0 && entry.match.confidence.rank >= MatchConfidence.POSSIBLE_MATCH.rank
                             Surface(
-                                color = if (isBest) colors.primarySubtle.copy(alpha = 0.45f) else colors.surface,
+                                color = if (isBest) colors.primarySubtle.copy(alpha = 0.42f) else colors.surface,
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(
                                     1.dp,
@@ -356,39 +615,7 @@ fun EpisodeNyaaPickerSheet(
                                     .clickable { onOpenReleaseDetails(rel.id) }
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(11.dp)) {
-                                    if (isBest || rel.isTrusted || rel.isBatch) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            if (isBest) {
-                                                Surface(color = colors.primary, shape = RoundedCornerShape(6.dp)) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                    ) {
-                                                        Icon(Icons.Default.Star, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(10.dp))
-                                                        Spacer(Modifier.width(3.dp))
-                                                        Text(
-                                                            stringResource(R.string.detail_best_match),
-                                                            fontSize = 9.sp,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            color = colors.onPrimary
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Text(
-                                                text = if (isArabic) entry.match.confidence.labelAr else entry.match.confidence.labelEn,
-                                                fontSize = 9.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (entry.match.confidence.canAutoLink) colors.success else colors.textMuted
-                                            )
-                                            if (rel.isTrusted) {
-                                                Text("✓ Trusted", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = colors.success)
-                                            }
-                                            if (rel.isBatch || entry.match.metadata.isBatch) {
-                                                Text("BATCH", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary)
-                                            }
-                                        }
-                                    }
+                                    StructuredReleaseBadgesRow(entry = entry, isBest = isBest)
                                     Text(
                                         text = rel.title,
                                         fontSize = 11.5.sp,
@@ -400,8 +627,7 @@ fun EpisodeNyaaPickerSheet(
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text("▲ ${rel.seeders}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success)
                                         Text("▼ ${rel.leechers}", fontSize = 10.sp, color = colors.textMuted)
-                                        Text(rel.sizeFormatted, fontSize = 10.sp, color = colors.textSecondary)
-                                        rel.resolution?.let { Text(it, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.primary) }
+                                        Text(rel.sizeFormatted, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                         Button(
@@ -424,7 +650,7 @@ fun EpisodeNyaaPickerSheet(
                                             shape = RoundedCornerShape(50),
                                             modifier = Modifier.height(30.dp)
                                         ) {
-                                            Icon(Icons.Default.PlaylistAdd, contentDescription = null, modifier = Modifier.size(13.dp))
+                                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, modifier = Modifier.size(13.dp))
                                             Spacer(Modifier.width(3.dp))
                                             Text("+ Queue", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                         }
@@ -436,9 +662,7 @@ fun EpisodeNyaaPickerSheet(
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                                 shape = RoundedCornerShape(50),
                                                 modifier = Modifier.height(30.dp)
-                                            ) {
-                                                Text(".torrent", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                            }
+                                            ) { Text(".torrent", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                                         }
                                         if (showTorrServeStream && (!rel.magnetUrl.isNullOrBlank() || !rel.torrentUrl.isNullOrBlank())) {
                                             OutlinedButton(
@@ -446,9 +670,7 @@ fun EpisodeNyaaPickerSheet(
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                                 shape = RoundedCornerShape(50),
                                                 modifier = Modifier.height(30.dp)
-                                            ) {
-                                                Text("Stream", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success)
-                                            }
+                                            ) { Text("Stream", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success) }
                                         }
                                     }
                                 }
@@ -475,9 +697,12 @@ fun EpisodeNyaaPickerSheet(
 }
 
 /**
- * Smart Missing Episodes Batch Sheet:
- * Suggests the best complete season Batch AND individual matched releases for every unwatched episode,
- * letting users relay all selected items to 1DM/FDM/Flud or stage them all in one tap.
+ * Advanced Pre-Download Batch Configurator Sheet:
+ * Before downloading multiple episodes or a season pack, users choose:
+ * 1. Quality (1080p / 720p / 480p / 4K / HEVC / Dual Audio / Trusted)
+ * 2. Release Group / Uploader source directly from Nyaa (e.g. Judas, SubsPlease, EMBER, Erai-raws, dynamic!)
+ * 3. Sort Mode (Best Match / Smallest Size / Best Quality / Seeders / Trusted)
+ * Live estimated total batch size updates instantaneously with Select All / None, Save .torrents & Relay to 1DM/FDM.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -489,6 +714,7 @@ fun MissingEpisodesBatchSheet(
     hideRemakes: Boolean,
     trustedOnly: Boolean,
     portalUrl: String,
+    onSearchGroup: (String) -> Unit = {},
     onOpenNyaaPortal: (String) -> Unit,
     onOpenFullSearch: () -> Unit,
     onRelaySingle: (InlineNyaaReleaseItem) -> Unit,
@@ -499,21 +725,42 @@ fun MissingEpisodesBatchSheet(
 ) {
     val context = LocalContext.current
     val colors = AniFlowTheme.colors
+    val isArabic = remember { Locale.getDefault().language == "ar" }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val plan = remember(anime, missingEpisodes, pool, hideRemakes, trustedOnly) {
+    var qualityChip by remember { mutableStateOf("all") }
+    var groupChip by remember { mutableStateOf<String?>(null) }
+    var sortMode by remember { mutableStateOf(BatchSortMode.BEST_MATCH) }
+
+    val allRanked = remember(anime, pool, hideRemakes, trustedOnly) {
+        rankInlineReleasesForAnime(
+            anime = anime,
+            releases = pool,
+            targetEpisode = null,
+            hideRemakes = hideRemakes,
+            trustedOnly = trustedOnly
+        )
+    }
+    val detectedGroups = remember(allRanked) { extractReleaseGroups(allRanked) }
+
+    val plan = remember(anime, missingEpisodes, pool, hideRemakes, trustedOnly, qualityChip, groupChip, sortMode) {
         selectMissingEpisodeMatches(
             anime = anime,
             missingEpisodes = missingEpisodes,
             pool = pool,
             hideRemakes = hideRemakes,
-            trustedOnly = trustedOnly
+            trustedOnly = trustedOnly,
+            qualityFilter = qualityChip,
+            groupFilter = groupChip,
+            sortMode = sortMode
         )
     }
 
     val selectedEps = remember(plan.perEpisode.keys.toList()) {
         mutableStateListOf<Int>().apply { addAll(plan.perEpisode.keys) }
     }
+    val chosenItems = selectedEps.sorted().mapNotNull { plan.perEpisode[it]?.item }
+    val totalSelectedBytes = remember(chosenItems) { estimateTotalSizeBytes(chosenItems) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -521,7 +768,7 @@ fun MissingEpisodesBatchSheet(
         containerColor = colors.background
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
@@ -546,39 +793,115 @@ fun MissingEpisodesBatchSheet(
                 }
             }
 
+            // Pre-Download Quality Picker
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(
+                    listOf("all" to "All", "1080p" to "1080p", "720p" to "720p", "480p" to "480p", "hevc" to "HEVC/x265", "dual" to "Dual", "trusted" to "Trusted"),
+                    key = { it.first }
+                ) { (key, label) ->
+                    FilterChip(
+                        selected = qualityChip == key,
+                        onClick = { qualityChip = key },
+                        label = { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+
+            // Pre-Download Release Group / Source Picker (e.g. Judas, SubsPlease, EMBER, dynamic!)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item("bg_all") {
+                    FilterChip(
+                        selected = groupChip == null,
+                        onClick = { groupChip = null },
+                        label = { Text(stringResource(R.string.detail_group_all), fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primarySubtle, selectedLabelColor = colors.primary),
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+                val combinedGroups = (detectedGroups.map { Triple(it.name, it.count, it.minSizeBytes) } +
+                    POPULAR_NYAA_GROUPS
+                        .filter { p -> detectedGroups.none { it.name.equals(p, ignoreCase = true) } }
+                        .map { Triple(it, 0, null) })
+                    .take(12)
+                items(combinedGroups, key = { "bg_${it.first.lowercase(Locale.ROOT)}" }) { (grp, count, minSz) ->
+                    val selected = groupChip.equals(grp, ignoreCase = true)
+                    val label = when {
+                        count > 0 && minSz != null -> "$grp ($count • ${formatCompactBytes(minSz)})"
+                        count > 0 -> "$grp ($count)"
+                        else -> "$grp ↻"
+                    }
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            if (selected) {
+                                groupChip = null
+                            } else {
+                                groupChip = grp
+                                if (count == 0) onSearchGroup(grp)
+                            }
+                        },
+                        label = { Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+
+            // Pre-Download Sort Mode (Smallest Size, Best Quality, Best Match, Seeders, Trusted)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(BatchSortMode.entries, key = { it.name }) { mode ->
+                    FilterChip(
+                        selected = sortMode == mode,
+                        onClick = { sortMode = mode },
+                        label = { Text(if (isArabic) mode.labelAr else mode.labelEn, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.surfaceElevated, selectedLabelColor = colors.primary),
+                        shape = RoundedCornerShape(50)
+                    )
+                }
+            }
+
             if (isLoading && pool.isEmpty()) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp)) {
                     CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(28.dp))
                 }
             } else {
+                if (isLoading) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        Text("Fetching live releases from Nyaa…", fontSize = 10.5.sp, color = colors.textMuted)
+                    }
+                }
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)
                 ) {
-                    plan.bestBatch?.let { batch ->
-                        item(key = "best_batch") {
+                    // Season Batches matching current Quality / Group / Sort
+                    plan.matchingBatches.forEachIndexed { idx, batch ->
+                        item(key = "batch_${batch.item.id}") {
                             Surface(
-                                color = colors.primarySubtle.copy(alpha = 0.55f),
+                                color = if (idx == 0) colors.primarySubtle.copy(alpha = 0.55f) else colors.surface,
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, colors.primary),
+                                border = BorderStroke(1.dp, if (idx == 0) colors.primary else colors.border),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(12.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.CheckCircle, contentDescription = null, tint = if (idx == 0) colors.primary else colors.success, modifier = Modifier.size(15.dp))
                                         Text(
-                                            text = stringResource(R.string.detail_recommended_batch),
-                                            fontSize = 11.5.sp,
+                                            text = if (idx == 0) stringResource(R.string.detail_recommended_batch) else "Batch Pack",
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = colors.primary
+                                            color = if (idx == 0) colors.primary else colors.textSecondary
                                         )
                                     }
+                                    StructuredReleaseBadgesRow(entry = batch, isBest = idx == 0)
                                     Text(batch.item.title, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Text("▲ ${batch.item.seeders}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success)
-                                        Text(batch.item.sizeFormatted, fontSize = 10.sp, color = colors.textSecondary)
-                                        if (batch.item.isTrusted) Text("✓ Trusted", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success)
+                                        Text(batch.item.sizeFormatted, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Button(
@@ -586,11 +909,11 @@ fun MissingEpisodesBatchSheet(
                                             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                             shape = RoundedCornerShape(50),
-                                            modifier = Modifier.height(32.dp)
+                                            modifier = Modifier.height(30.dp)
                                         ) {
                                             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.detail_ep_download_btn), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.detail_ep_download_btn), fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                                         }
                                         OutlinedButton(
                                             onClick = {
@@ -599,8 +922,18 @@ fun MissingEpisodesBatchSheet(
                                             },
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             shape = RoundedCornerShape(50),
-                                            modifier = Modifier.height(32.dp)
-                                        ) { Text("+ Queue", fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+                                            modifier = Modifier.height(30.dp)
+                                        ) { Text("+ Queue", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                        if (!batch.item.torrentUrl.isNullOrBlank()) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    TorrentClientBridge.downloadTorrentFileDirectly(context, batch.item.torrentUrl, batch.item.title)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier.height(30.dp)
+                                            ) { Text(".torrent", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                                        }
                                     }
                                 }
                             }
@@ -610,12 +943,31 @@ fun MissingEpisodesBatchSheet(
                     if (plan.perEpisode.isNotEmpty()) {
                         item(key = "ep_matches_header") {
                             HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 4.dp))
-                            Text(
-                                text = stringResource(R.string.detail_matched_episodes, plan.perEpisode.size, missingEpisodes.size),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textSecondary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.detail_matched_episodes, plan.perEpisode.size, missingEpisodes.size),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textSecondary
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    TextButton(
+                                        onClick = {
+                                            selectedEps.clear()
+                                            selectedEps.addAll(plan.perEpisode.keys)
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) { Text("All", fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+                                    TextButton(
+                                        onClick = { selectedEps.clear() },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                    ) { Text("None", fontSize = 10.5.sp, color = colors.textMuted) }
+                                }
+                            }
                         }
                         items(missingEpisodes, key = { "m_$it" }) { epNum ->
                             val matched = plan.perEpisode[epNum]
@@ -664,7 +1016,9 @@ fun MissingEpisodesBatchSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         if (matched != null) {
-                                            Text("▲ ${matched.item.seeders} • ${matched.item.sizeFormatted}", fontSize = 9.5.sp, color = colors.textMuted)
+                                            val grp = matched.match.metadata.releaseGroup?.let { "[$it] • " }.orEmpty()
+                                            val res = matched.item.resolution?.let { "$it • " }.orEmpty()
+                                            Text("$grp$res▲ ${matched.item.seeders} • ${matched.item.sizeFormatted}", fontSize = 9.5.sp, color = colors.textMuted)
                                         }
                                     }
                                     TextButton(onClick = { onPickEpisode(epNum) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
@@ -688,13 +1042,18 @@ fun MissingEpisodesBatchSheet(
                                 ) {
                                     Text(stringResource(R.string.detail_ep_no_releases), fontSize = 12.sp, color = colors.textSecondary)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(
-                                            onClick = { onOpenNyaaPortal(portalUrl) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                                            shape = RoundedCornerShape(50)
-                                        ) { Text("Nyaa ↗", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                                        groupChip?.let { g ->
+                                            Button(
+                                                onClick = { onSearchGroup(g) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                                shape = RoundedCornerShape(50)
+                                            ) { Text("Search $g", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                        }
+                                        OutlinedButton(onClick = { onOpenNyaaPortal(portalUrl) }, shape = RoundedCornerShape(50)) {
+                                            Text("Nyaa ↗", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
                                         OutlinedButton(onClick = onOpenFullSearch, shape = RoundedCornerShape(50)) {
-                                            Text(stringResource(R.string.detail_open_full_search), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.detail_open_full_search), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
@@ -704,20 +1063,24 @@ fun MissingEpisodesBatchSheet(
                 }
             }
 
-            if (selectedEps.isNotEmpty()) {
-                val chosenItems = selectedEps.sorted().mapNotNull { plan.perEpisode[it]?.item }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            if (chosenItems.isNotEmpty()) {
+                val totalLabel = if (totalSelectedBytes > 0L) " • ~${formatCompactBytes(totalSelectedBytes)}" else ""
+                Text(
+                    text = "${chosenItems.size} selected$totalLabel",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
-                        onClick = {
-                            onRelayBatch("${anime.displayTitle} (${chosenItems.size} EPs)", chosenItems)
-                        },
+                        onClick = { onRelayBatch("${anime.displayTitle} (${chosenItems.size} EPs$totalLabel)", chosenItems) },
                         colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(stringResource(R.string.detail_relay_selected, chosenItems.size), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.detail_relay_selected, chosenItems.size), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = {
@@ -725,8 +1088,18 @@ fun MissingEpisodesBatchSheet(
                             Toast.makeText(context, "Staged ${chosenItems.size} episodes", Toast.LENGTH_SHORT).show()
                         },
                         shape = RoundedCornerShape(50)
-                    ) {
-                        Text("+ Queue All", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    ) { Text("+ Queue", fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
+                    val torrentItems = chosenItems.mapNotNull { rel ->
+                        val url = rel.torrentUrl
+                        if (!url.isNullOrBlank()) rel.title to url else null
+                    }
+                    if (torrentItems.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = {
+                                TorrentClientBridge.batchDownloadTorrentFiles(context, torrentItems, subfolderName = "NyaaFlow_Batch")
+                            },
+                            shape = RoundedCornerShape(50)
+                        ) { Text(".torrent", fontSize = 10.5.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }

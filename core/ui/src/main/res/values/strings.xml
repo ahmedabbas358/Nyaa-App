@@ -744,4 +744,8 @@
     <string name="detail_tap_to_search_ep">Tap to search Nyaa for this episode</string>
     <string name="detail_relay_selected">Relay Selected (%1$d)</string>
     <string name="detail_nyaa_ready_badge">Nyaa ✓</string>
+    <string name="platform_live_mal_banner">Live from MyAnimeList / Jikan</string>
+    <string name="detail_group_all">All Groups</string>
+    <string name="home_quick_my_anime">My Anime</string>
+    <string name="home_quick_calendar">Calendar</string>
 </resources>

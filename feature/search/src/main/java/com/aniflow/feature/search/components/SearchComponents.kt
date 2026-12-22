@@ -169,7 +169,7 @@ fun FreshnessBanner(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = freshnessText ?: if (isFromCache) "Displaying cached offline results" else "Updated",
+                    text = freshnessText ?: if (isFromCache) "Showing cached results" else "Updated",
                     color = colors.textPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium

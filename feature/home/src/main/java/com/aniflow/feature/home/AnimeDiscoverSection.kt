@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shuffle
@@ -46,6 +47,7 @@ import com.aniflow.core.common.anime.AnimeCatalogItem
 import com.aniflow.core.common.anime.AnimeHomeFeed
 import com.aniflow.core.common.anime.AnimeListStatus
 import com.aniflow.core.common.anime.AnimeRecommendationEngine
+import com.aniflow.core.common.anime.CatalogSource
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.AniListRequestGuard
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
@@ -166,10 +168,12 @@ fun AnimeDiscoverContent(
         verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = modifier.fillMaxSize()
     ) {
-        if (feed?.isFromCache == true) {
-            item(key = "offline_badge") {
+        val currentSource = feed?.source
+        if (currentSource != null && currentSource != CatalogSource.ANILIST_LIVE) {
+            val isLiveMal = currentSource == CatalogSource.JIKAN_MAL_LIVE
+            item(key = "source_badge") {
                 Surface(
-                    color = colors.warning.copy(alpha = 0.14f),
+                    color = if (isLiveMal) colors.success.copy(alpha = 0.12f) else colors.warning.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -180,17 +184,28 @@ fun AnimeDiscoverContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Icon(Icons.Default.CloudOff, contentDescription = null, tint = colors.warning, modifier = Modifier.size(15.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (isLiveMal) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                                contentDescription = null,
+                                tint = if (isLiveMal) colors.success else colors.warning,
+                                modifier = Modifier.size(15.dp)
+                            )
                             Text(
                                 text = stringResource(
-                                    if (AniListRequestGuard.isAniListInCooldown() || AniListRequestGuard.lastAniListErrorCode == 429) {
-                                        R.string.platform_ratelimit_banner
-                                    } else {
-                                        R.string.platform_offline_banner
+                                    when {
+                                        isLiveMal -> R.string.platform_live_mal_banner
+                                        AniListRequestGuard.isAniListInCooldown() || AniListRequestGuard.lastAniListErrorCode == 429 ->
+                                            R.string.platform_ratelimit_banner
+                                        else -> R.string.platform_offline_banner
                                     }
                                 ),
                                 fontSize = 11.sp,
+                                fontWeight = if (isLiveMal) FontWeight.SemiBold else FontWeight.Normal,
                                 color = colors.textPrimary
                             )
                         }

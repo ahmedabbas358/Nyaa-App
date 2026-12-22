@@ -145,4 +145,50 @@ class CatalogFallbackAndGuardTest {
         assertEquals(650L, AniListRequestGuard.currentAniListIntervalMs())
         assertFalse(AniListRequestGuard.isAniListInCooldown(now + 15_000L))
     }
+
+    @Test
+    fun catalogSourceDefaultsReflectLiveVsCacheSnapshot() {
+        val liveFeed = com.aniflow.core.common.anime.AnimeHomeFeed(isFromCache = false)
+        assertEquals(com.aniflow.core.common.anime.CatalogSource.ANILIST_LIVE, liveFeed.source)
+
+        val cachedFeed = com.aniflow.core.common.anime.AnimeHomeFeed(isFromCache = true)
+        assertEquals(com.aniflow.core.common.anime.CatalogSource.CACHE_SNAPSHOT, cachedFeed.source)
+
+        val jikanFeed = com.aniflow.core.common.anime.AnimeHomeFeed(
+            isFromCache = false,
+            source = com.aniflow.core.common.anime.CatalogSource.JIKAN_MAL_LIVE
+        )
+        assertEquals(com.aniflow.core.common.anime.CatalogSource.JIKAN_MAL_LIVE, jikanFeed.source)
+        assertFalse(jikanFeed.isFromCache)
+
+        val livePage = com.aniflow.core.common.anime.AnimeCatalogPage(
+            items = emptyList(),
+            currentPage = 1,
+            hasNextPage = false,
+            isFromCache = false
+        )
+        assertEquals(com.aniflow.core.common.anime.CatalogSource.ANILIST_LIVE, livePage.source)
+
+        val cachedPage = livePage.copy(
+            isFromCache = true,
+            source = com.aniflow.core.common.anime.CatalogSource.CACHE_SNAPSHOT
+        )
+        assertEquals(com.aniflow.core.common.anime.CatalogSource.CACHE_SNAPSHOT, cachedPage.source)
+
+        val sampleItem = com.aniflow.core.common.anime.AnimeCatalogItem(
+            anilistId = 1,
+            titleRomaji = "Cowboy Bebop"
+        )
+        val liveDetail = com.aniflow.core.common.anime.AnimeFullDetail(item = sampleItem, isFromCache = false)
+        assertEquals(com.aniflow.core.common.anime.CatalogSource.ANILIST_LIVE, liveDetail.source)
+
+        val jikanDetail = com.aniflow.core.common.anime.AnimeFullDetail(
+            item = sampleItem,
+            isFromCache = false,
+            source = com.aniflow.core.common.anime.CatalogSource.JIKAN_MAL_LIVE
+        )
+        assertEquals(com.aniflow.core.common.anime.CatalogSource.JIKAN_MAL_LIVE, jikanDetail.source)
+        assertFalse(jikanDetail.isFromCache)
+    }
 }
+

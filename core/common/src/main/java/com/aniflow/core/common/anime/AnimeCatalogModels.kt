@@ -129,11 +129,22 @@ data class AnimeCatalogFilter(
         ).size
 }
 
+/**
+ * Identifies the true origin of loaded catalog data so UI never shows
+ * a false "Offline / CloudOff" indicator when displaying live MAL/Jikan data.
+ */
+enum class CatalogSource {
+    ANILIST_LIVE,
+    JIKAN_MAL_LIVE,
+    CACHE_SNAPSHOT
+}
+
 data class AnimeCatalogPage(
     val items: List<AnimeCatalogItem>,
     val currentPage: Int,
     val hasNextPage: Boolean,
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    val source: CatalogSource = if (isFromCache) CatalogSource.CACHE_SNAPSHOT else CatalogSource.ANILIST_LIVE
 )
 
 data class AnimeHomeFeed(
@@ -147,7 +158,8 @@ data class AnimeHomeFeed(
     val classics: List<AnimeCatalogItem> = emptyList(),
     val completedHits: List<AnimeCatalogItem> = emptyList(),
     val fetchedAtMs: Long = System.currentTimeMillis(),
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    val source: CatalogSource = if (isFromCache) CatalogSource.CACHE_SNAPSHOT else CatalogSource.ANILIST_LIVE
 ) {
     val isEmpty: Boolean
         get() = heroBanner.isEmpty() && trending.isEmpty() && popular.isEmpty()
@@ -220,7 +232,8 @@ data class AnimeFullDetail(
     val characters: List<AnimeCharacterSummary> = emptyList(),
     val relations: List<AnimeRelationSummary> = emptyList(),
     val recommendations: List<AnimeCatalogItem> = emptyList(),
-    val isFromCache: Boolean = false
+    val isFromCache: Boolean = false,
+    val source: CatalogSource = if (isFromCache) CatalogSource.CACHE_SNAPSHOT else CatalogSource.ANILIST_LIVE
 )
 
 /**

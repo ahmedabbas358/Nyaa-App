@@ -15,6 +15,7 @@ import com.aniflow.core.common.anime.AnimeRelationSummary
 import com.aniflow.core.common.anime.AnimeSeason
 import com.aniflow.core.common.anime.AnimeSortOption
 import com.aniflow.core.common.anime.AnimeTrailerInfo
+import com.aniflow.core.common.anime.CatalogSource
 import com.aniflow.core.common.anime.UnifiedCategoryBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,7 +46,7 @@ object AnimeCatalogRepository {
 
     private const val ANILIST_ENDPOINT = "https://graphql.anilist.co"
     private const val JIKAN_BASE = "https://api.jikan.moe/v4"
-    private const val USER_AGENT = "NyaaFlow-Android/6.2.2"
+    private const val USER_AGENT = "NyaaFlow-Android/7.0.0"
     private const val PREFS_CACHE = "nyaaflow_catalog_cache_v1"
     private const val KEY_HOME_FEED = "home_feed_json"
     private const val KEY_HOME_TS = "home_feed_ts"
@@ -133,8 +134,9 @@ object AnimeCatalogRepository {
             runCatching { parseHomeFeedFromDataJson(JSONObject(it), diskTs, true) }.getOrNull()
         }?.also { indexItems(it.allUniqueItems()) }
         if (!forceRefresh && diskParsed != null && now - diskTs < HOME_TTL_MS && !diskParsed.isEmpty) {
-            homeMemoryCache = TimedValue(diskParsed, diskTs)
-            return@withContext Result.success(diskParsed)
+            val freshDisk = diskParsed.copy(isFromCache = false, source = CatalogSource.ANILIST_LIVE)
+            homeMemoryCache = TimedValue(freshDisk, diskTs)
+            return@withContext Result.success(freshDisk)
         }
 
         val today = LocalDate.now()
@@ -195,12 +197,7 @@ object AnimeCatalogRepository {
             }
         }
 
-        // If disk cache already exists and user didn't get a fresh AniList hit, return it immediately
-        if (diskParsed != null && !diskParsed.isEmpty && !forceRefresh) {
-            return@withContext Result.success(diskParsed)
-        }
-
-        // Live backup: Jikan v4 (MyAnimeList) when AniList is rate-limited (429) or unreachable
+        // Live backup: try Jikan v4 (MyAnimeList) before falling back to stale cache snapshot
         val jikanFeed = fetchJikanHomeFeed(now)
         if (jikanFeed != null && !jikanFeed.isEmpty) {
             indexItems(jikanFeed.allUniqueItems())
@@ -208,9 +205,9 @@ object AnimeCatalogRepository {
             return@withContext Result.success(jikanFeed)
         }
 
-        // Offline graceful fallback to stale disk cache
+        // Offline graceful fallback to stale disk cache snapshot
         if (diskParsed != null && !diskParsed.isEmpty) {
-            return@withContext Result.success(diskParsed)
+            return@withContext Result.success(diskParsed.copy(isFromCache = true, source = CatalogSource.CACHE_SNAPSHOT))
         }
         Result.failure(networkRes.exceptionOrNull() ?: IllegalStateException("Unable to load anime catalog"))
     }
@@ -228,7 +225,7 @@ object AnimeCatalogRepository {
         val cacheKey = "${filter.hashCode()}_p${page}_n$perPage"
         val now = System.currentTimeMillis()
         pageCache[cacheKey]?.takeIf { now - it.ts < PAGE_TTL_MS }?.let {
-            return@withContext Result.success(it.value.copy(isFromCache = true))
+            return@withContext Result.success(it.value)
         }
 
         // Warm memory cache from disk Home feed if empty (e.g. user jumped directly to Explore)
@@ -309,7 +306,13 @@ object AnimeCatalogRepository {
                 val hasNext = pageObj.optJSONObject("pageInfo")?.optBoolean("hasNextPage", false) ?: false
                 val items = parseMediaArray(pageObj.optJSONArray("media"))
                 indexItems(items)
-                val catalogPage = AnimeCatalogPage(items = items, currentPage = page, hasNextPage = hasNext, isFromCache = false)
+                val catalogPage = AnimeCatalogPage(
+                    items = items,
+                    currentPage = page,
+                    hasNextPage = hasNext,
+                    isFromCache = false,
+                    source = CatalogSource.ANILIST_LIVE
+                )
                 pageCache[cacheKey] = TimedValue(catalogPage, now)
                 return@withContext Result.success(catalogPage)
             }
@@ -317,7 +320,7 @@ object AnimeCatalogRepository {
 
         // Stale RAM cache hit
         pageCache[cacheKey]?.let {
-            return@withContext Result.success(it.value.copy(isFromCache = true))
+            return@withContext Result.success(it.value.copy(isFromCache = true, source = CatalogSource.CACHE_SNAPSHOT))
         }
 
         // Live backup: Jikan v4 (MyAnimeList) — keeps Explore & Search working seamlessly during HTTP 429!
@@ -333,7 +336,13 @@ object AnimeCatalogRepository {
             val localMatches = filterLocalSnapshot(filter)
             if (localMatches.isNotEmpty()) {
                 return@withContext Result.success(
-                    AnimeCatalogPage(items = localMatches, currentPage = 1, hasNextPage = false, isFromCache = true)
+                    AnimeCatalogPage(
+                        items = localMatches,
+                        currentPage = 1,
+                        hasNextPage = false,
+                        isFromCache = true,
+                        source = CatalogSource.CACHE_SNAPSHOT
+                    )
                 )
             }
         }
@@ -354,7 +363,7 @@ object AnimeCatalogRepository {
         val now = System.currentTimeMillis()
         if (!forceRefresh) {
             detailCache[anilistId]?.takeIf { now - it.ts < DETAIL_TTL_MS }?.let {
-                return@withContext Result.success(it.value.copy(isFromCache = true))
+                return@withContext Result.success(it.value)
             }
         }
 
@@ -368,7 +377,9 @@ object AnimeCatalogRepository {
                 return@withContext Result.success(jikanDetail)
             }
             itemIndexById[anilistId]?.let { fallbackItem ->
-                return@withContext Result.success(AnimeFullDetail(item = fallbackItem, isFromCache = true))
+                return@withContext Result.success(
+                    AnimeFullDetail(item = fallbackItem, isFromCache = true, source = CatalogSource.CACHE_SNAPSHOT)
+                )
             }
             return@withContext Result.failure(IllegalStateException("Unable to load anime #$malId"))
         }
@@ -425,7 +436,7 @@ object AnimeCatalogRepository {
 
         // 1. Stale RAM detail cache
         detailCache[anilistId]?.let {
-            return@withContext Result.success(it.value.copy(isFromCache = true))
+            return@withContext Result.success(it.value.copy(isFromCache = true, source = CatalogSource.CACHE_SNAPSHOT))
         }
 
         // 2. Locate cached summary item from RAM, disk Home feed, or UserAnimeLibraryStore
@@ -433,18 +444,20 @@ object AnimeCatalogRepository {
         val knownMalId = cachedItem?.malId
             ?: context?.let { UserAnimeLibraryStore.getInstance(it).getEntry(anilistId)?.malId }
 
-        // 3. Live backup: Jikan v4 full detail using MAL ID
+        // 3. Live backup: Jikan v4 (MyAnimeList) full detail using MAL ID — live data, NOT offline!
         if (knownMalId != null && knownMalId > 0) {
             val jikanDetail = fetchJikanDetail(knownMalId, preferredId = anilistId)
             if (jikanDetail != null) {
                 detailCache[anilistId] = TimedValue(jikanDetail, now)
-                return@withContext Result.success(jikanDetail.copy(isFromCache = true))
+                return@withContext Result.success(jikanDetail)
             }
         }
 
         // 4. Last resort: show cached summary metadata immediately (never a blank screen!)
         if (cachedItem != null) {
-            return@withContext Result.success(AnimeFullDetail(item = cachedItem, isFromCache = true))
+            return@withContext Result.success(
+                AnimeFullDetail(item = cachedItem, isFromCache = true, source = CatalogSource.CACHE_SNAPSHOT)
+            )
         }
         context?.let { UserAnimeLibraryStore.getInstance(it).getEntry(anilistId) }?.let { tracked ->
             val fallbackItem = AnimeCatalogItem(
@@ -460,7 +473,9 @@ object AnimeCatalogRepository {
                 genres = tracked.genres,
                 studios = tracked.studios
             )
-            return@withContext Result.success(AnimeFullDetail(item = fallbackItem, isFromCache = true))
+            return@withContext Result.success(
+                AnimeFullDetail(item = fallbackItem, isFromCache = true, source = CatalogSource.CACHE_SNAPSHOT)
+            )
         }
 
         Result.failure(res.exceptionOrNull() ?: IllegalStateException("Detail request failed"))
@@ -685,7 +700,10 @@ object AnimeCatalogRepository {
         val seasonNow = executeJikanGet("$JIKAN_BASE/seasons/now?limit=15&sfw")?.optJSONArray("data")?.let(::parseJikanArray).orEmpty()
         val popular = executeJikanGet("$JIKAN_BASE/top/anime?filter=bypopularity&limit=15&sfw")?.optJSONArray("data")?.let(::parseJikanArray).orEmpty()
         val topRated = executeJikanGet("$JIKAN_BASE/top/anime?limit=15&sfw")?.optJSONArray("data")?.let(::parseJikanArray).orEmpty()
+        val upcoming = executeJikanGet("$JIKAN_BASE/seasons/upcoming?limit=12&sfw")?.optJSONArray("data")?.let(::parseJikanArray).orEmpty()
         val movies = executeJikanGet("$JIKAN_BASE/top/anime?type=movie&limit=12&sfw")?.optJSONArray("data")?.let(::parseJikanArray).orEmpty()
+        val classics = executeJikanGet("$JIKAN_BASE/top/anime?filter=favorite&limit=12&sfw")?.optJSONArray("data")?.let(::parseJikanArray).orEmpty()
+            .ifEmpty { topRated.filter { (it.seasonYear ?: 9999) <= 2012 } }
         val trending = seasonNow.ifEmpty { popular }
         if (trending.isEmpty() && popular.isEmpty() && topRated.isEmpty()) return null
         return AnimeHomeFeed(
@@ -694,12 +712,13 @@ object AnimeCatalogRepository {
             currentSeason = seasonNow,
             popular = popular,
             topRated = topRated,
-            upcoming = emptyList(),
+            upcoming = upcoming,
             movies = movies,
-            classics = emptyList(),
+            classics = classics,
             completedHits = topRated.filter { it.status == AnimeAiringStatus.FINISHED }.take(12),
             fetchedAtMs = nowMs,
-            isFromCache = true
+            isFromCache = false,
+            source = CatalogSource.JIKAN_MAL_LIVE
         )
     }
 
@@ -708,6 +727,37 @@ object AnimeCatalogRepository {
         page: Int,
         limit: Int
     ): AnimeCatalogPage? {
+        val seasonObj = filter.season
+        val yearVal = filter.year
+        val canUseSeasonEndpoint = seasonObj != null && yearVal != null &&
+            filter.query.isBlank() && filter.genre.isNullOrBlank() &&
+            filter.status == null && filter.minScorePercent == null
+        if (canUseSeasonEndpoint) {
+            val sName = seasonObj!!.apiValue.lowercase()
+            val sFilter = filter.format?.let { fmt ->
+                when (fmt) {
+                    AnimeFormat.TV, AnimeFormat.TV_SHORT -> "&filter=tv"
+                    AnimeFormat.MOVIE -> "&filter=movie"
+                    AnimeFormat.OVA -> "&filter=ova"
+                    AnimeFormat.ONA -> "&filter=ona"
+                    AnimeFormat.SPECIAL -> "&filter=special"
+                    AnimeFormat.MUSIC -> "&filter=music"
+                }
+            }.orEmpty()
+            val root = executeJikanGet("$JIKAN_BASE/seasons/$yearVal/$sName?page=$page&limit=${limit.coerceIn(1, 25)}&sfw$sFilter")
+            if (root != null) {
+                val items = parseJikanArray(root.optJSONArray("data"))
+                val hasNext = root.optJSONObject("pagination")?.optBoolean("has_next_page", false) ?: false
+                return AnimeCatalogPage(
+                    items = items,
+                    currentPage = page,
+                    hasNextPage = hasNext,
+                    isFromCache = false,
+                    source = CatalogSource.JIKAN_MAL_LIVE
+                )
+            }
+        }
+
         val params = mutableListOf("page=$page", "limit=${limit.coerceIn(1, 25)}")
         if (!filter.includeAdult) params += "sfw"
         if (filter.query.isNotBlank()) {
@@ -726,6 +776,10 @@ object AnimeCatalogRepository {
         }
         filter.genre?.takeIf { it.isNotBlank() }?.let { g ->
             UnifiedCategoryBridge.toMalGenreId(g)?.let { gid -> params += "genres=$gid" }
+        }
+        yearVal?.let { yr ->
+            params += "start_date=$yr-01-01"
+            params += "end_date=$yr-12-31"
         }
         filter.status?.let { st ->
             when (st) {
@@ -750,7 +804,13 @@ object AnimeCatalogRepository {
         val root = executeJikanGet("$JIKAN_BASE/anime?${params.joinToString("&")}") ?: return null
         val items = parseJikanArray(root.optJSONArray("data"))
         val hasNext = root.optJSONObject("pagination")?.optBoolean("has_next_page", false) ?: false
-        return AnimeCatalogPage(items = items, currentPage = page, hasNextPage = hasNext, isFromCache = true)
+        return AnimeCatalogPage(
+            items = items,
+            currentPage = page,
+            hasNextPage = hasNext,
+            isFromCache = false,
+            source = CatalogSource.JIKAN_MAL_LIVE
+        )
     }
 
     private suspend fun fetchJikanDetail(malId: Int, preferredId: Int): AnimeFullDetail? {
@@ -796,6 +856,91 @@ object AnimeCatalogRepository {
                 }
             }
         }.take(12)
+
+        // Enrich with live Episodes, Characters, and Recommendations from MyAnimeList/Jikan
+        val episodesMeta = runCatching {
+            val arr = executeJikanGet("$JIKAN_BASE/anime/$malId/episodes?page=1")?.optJSONArray("data")
+            buildList {
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val ep = arr.optJSONObject(i) ?: continue
+                        val epNum = ep.optInt("mal_id", i + 1)
+                        val title = ep.optString("title").takeIf { it.isNotBlank() && it != "null" } ?: "Episode $epNum"
+                        add(
+                            AnimeEpisodeMeta(
+                                number = epNum,
+                                title = title,
+                                siteName = "MyAnimeList"
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        val charactersList = runCatching {
+            val arr = executeJikanGet("$JIKAN_BASE/anime/$malId/characters")?.optJSONArray("data")
+            buildList {
+                if (arr != null) {
+                    for (i in 0 until minOf(arr.length(), 16)) {
+                        val row = arr.optJSONObject(i) ?: continue
+                        val ch = row.optJSONObject("character") ?: continue
+                        val imgObj = ch.optJSONObject("images")
+                        val imgUrl = imgObj?.optJSONObject("webp")?.optString("image_url")
+                            ?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: imgObj?.optJSONObject("jpg")?.optString("image_url")?.takeIf { it.isNotBlank() && it != "null" }
+                        val vaArr = row.optJSONArray("voice_actors")
+                        var jaVa: String? = null
+                        if (vaArr != null) {
+                            for (j in 0 until vaArr.length()) {
+                                val v = vaArr.optJSONObject(j) ?: continue
+                                if (v.optString("language").equals("Japanese", ignoreCase = true)) {
+                                    jaVa = v.optJSONObject("person")?.optString("name")?.takeIf { it.isNotBlank() }
+                                    break
+                                }
+                            }
+                        }
+                        add(
+                            AnimeCharacterSummary(
+                                id = ch.optInt("mal_id", i),
+                                name = ch.optString("name", "Unknown"),
+                                role = row.optString("role", "Supporting"),
+                                imageUrl = imgUrl,
+                                voiceActorName = jaVa
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        val recommendationsList = runCatching {
+            val arr = executeJikanGet("$JIKAN_BASE/anime/$malId/recommendations")?.optJSONArray("data")
+            buildList {
+                if (arr != null) {
+                    for (i in 0 until minOf(arr.length(), 14)) {
+                        val entry = arr.optJSONObject(i)?.optJSONObject("entry") ?: continue
+                        val recMalId = entry.optInt("mal_id", -1)
+                        if (recMalId <= 0) continue
+                        val imgObj = entry.optJSONObject("images")
+                        val cover = imgObj?.optJSONObject("webp")?.optString("large_image_url")
+                            ?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: imgObj?.optJSONObject("jpg")?.optString("large_image_url")?.takeIf { it.isNotBlank() && it != "null" }
+                            ?: imgObj?.optJSONObject("jpg")?.optString("image_url")?.takeIf { it.isNotBlank() && it != "null" }
+                        add(
+                            AnimeCatalogItem(
+                                anilistId = malToAnilistKnown[recMalId] ?: -recMalId,
+                                malId = recMalId,
+                                titleRomaji = entry.optString("title", "Anime #$recMalId"),
+                                coverUrl = cover,
+                                bannerUrl = cover
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+
         return AnimeFullDetail(
             item = base,
             startDateFormatted = startDate,
@@ -804,8 +949,12 @@ object AnimeCatalogRepository {
             tags = tags,
             favourites = obj.optInt("favorites", 0),
             trailer = trailer,
+            streamingEpisodes = episodesMeta,
+            characters = charactersList,
             relations = relations,
-            isFromCache = true
+            recommendations = recommendationsList,
+            isFromCache = false,
+            source = CatalogSource.JIKAN_MAL_LIVE
         )
     }
 

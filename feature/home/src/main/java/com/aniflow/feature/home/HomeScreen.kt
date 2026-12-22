@@ -2,6 +2,7 @@ package com.aniflow.feature.home
 
 import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -779,6 +781,54 @@ fun HomeScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (active) colors.onPrimary else colors.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Compact Quick-Access Strip (My Anime, Calendar, Search, Portal, Relay)
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                ) {
+                    val quickItems = listOf(
+                        Triple(Icons.Default.Bookmark, R.string.home_quick_my_anime, onNavigateToMyAnime),
+                        Triple(Icons.Default.CalendarToday, R.string.home_quick_calendar, onNavigateToCalendar),
+                        Triple(Icons.Default.Search, R.string.nav_search, onNavigateToSearch),
+                        Triple(Icons.Default.Public, R.string.nav_portal, { onOpenPortal(null) }),
+                        Triple(Icons.AutoMirrored.Filled.Launch, R.string.home_action_relay, onNavigateToDownloads)
+                    )
+                    items(quickItems.size) { idx ->
+                        val (iconVec, labelRes, action) = quickItems[idx]
+                        val isRelayWithStaged = idx == 4 && stagedReleaseIds.isNotEmpty()
+                        Surface(
+                            color = if (isRelayWithStaged) colors.primarySubtle else colors.surface,
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isRelayWithStaged) colors.primary.copy(alpha = 0.55f) else colors.border
+                            ),
+                            modifier = Modifier.clickable(onClick = action)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = iconVec,
+                                    contentDescription = null,
+                                    tint = if (isRelayWithStaged) colors.primary else colors.textSecondary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = if (isRelayWithStaged) "${stringResource(labelRes)} (${stagedReleaseIds.size})" else stringResource(labelRes),
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isRelayWithStaged) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    color = if (isRelayWithStaged) colors.primary else colors.textPrimary,
+                                    maxLines = 1
                                 )
                             }
                         }

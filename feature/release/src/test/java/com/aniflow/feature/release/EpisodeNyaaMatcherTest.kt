@@ -118,4 +118,76 @@ class EpisodeNyaaMatcherTest {
         assertEquals("ep3", plan.perEpisode[3]?.item?.id)
         assertNull(plan.perEpisode[4]) // filtered out because isRemake == true
     }
+
+    @Test
+    fun extractReleaseGroupsAndFilterByJudasAndQualityAndSmallestSize() {
+        val pool = listOf(
+            InlineNyaaReleaseItem(
+                id = "judas_batch",
+                title = "[Judas] Sousou no Frieren (Season 01) [1080p][HEVC][Batch]",
+                sizeFormatted = "5.2 GB",
+                sizeBytes = 5_583_457_484L,
+                seeders = 180,
+                leechers = 12,
+                resolution = "1080p",
+                isTrusted = true,
+                isBatch = true,
+                infoHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01"
+            ),
+            InlineNyaaReleaseItem(
+                id = "judas_ep3",
+                title = "[Judas] Sousou no Frieren - 03 [1080p][HEVC].mkv",
+                sizeFormatted = "340 MB",
+                sizeBytes = 356_515_840L,
+                seeders = 75,
+                leechers = 4,
+                resolution = "1080p",
+                isTrusted = true,
+                infoHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa02"
+            ),
+            InlineNyaaReleaseItem(
+                id = "subsplease_ep3",
+                title = "[SubsPlease] Sousou no Frieren - 03 (1080p) [ABC123].mkv",
+                sizeFormatted = "1.4 GB",
+                sizeBytes = 1_503_238_553L,
+                seeders = 240,
+                leechers = 10,
+                resolution = "1080p",
+                isTrusted = true,
+                infoHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa03"
+            )
+        )
+
+        val ranked = rankInlineReleasesForAnime(sampleAnime, pool)
+        val groups = extractReleaseGroups(ranked)
+        assertEquals(2, groups.size)
+        val judas = groups.firstOrNull { it.name.equals("Judas", ignoreCase = true) }
+        assertNotNull(judas)
+        assertEquals(2, judas?.count)
+        assertEquals(356_515_840L, judas?.minSizeBytes)
+
+        val judasPlan = selectMissingEpisodeMatches(
+            anime = sampleAnime,
+            missingEpisodes = listOf(3),
+            pool = pool,
+            qualityFilter = "hevc",
+            groupFilter = "Judas",
+            sortMode = BatchSortMode.SMALLEST_SIZE
+        )
+        assertEquals("judas_batch", judasPlan.bestBatch?.item?.id)
+        assertEquals(1, judasPlan.matchingBatches.size)
+        assertEquals("judas_ep3", judasPlan.perEpisode[3]?.item?.id)
+
+        val smallestOrder = sortRankedReleases(ranked, BatchSortMode.SMALLEST_SIZE)
+        assertEquals("judas_ep3", smallestOrder.first().item.id)
+        assertEquals("subsplease_ep3", smallestOrder[1].item.id)
+        assertEquals("judas_batch", smallestOrder.last().item.id)
+
+        val totalBytes = estimateTotalSizeBytes(listOf(pool[1], pool[2]))
+        assertEquals(1_859_754_393L, totalBytes)
+        assertEquals("1.7 GB", formatCompactBytes(totalBytes))
+        assertEquals("340 MB", formatCompactBytes(356_515_840L))
+        assertEquals("—", formatCompactBytes(0L))
+    }
 }
+

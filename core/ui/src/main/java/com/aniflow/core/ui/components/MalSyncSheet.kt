@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -161,7 +160,7 @@ fun MalSyncSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(
-                        imageVector = if (isConnected) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                        imageVector = if (isConnected) Icons.Default.CloudDone else Icons.Default.Sync,
                         contentDescription = null,
                         tint = if (isConnected) colors.success else colors.primary
                     )
