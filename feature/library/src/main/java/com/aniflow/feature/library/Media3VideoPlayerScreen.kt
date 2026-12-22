@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -21,7 +22,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FolderOpen
@@ -53,6 +56,7 @@ import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
@@ -80,12 +84,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -108,11 +115,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.aniflow.core.common.anime.AniSkipInterval
+import com.aniflow.core.common.anime.AniSkipType
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.EpisodePlaybackProgress
+import com.aniflow.core.ui.anime.ExternalIntegrationsRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.theme.AniFlowTheme
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /**
  * Production AndroidX Media3 / ExoPlayer Video Player (Section 7):
@@ -161,6 +172,7 @@ fun Media3VideoPlayerScreen(
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showTracksSheet by remember { mutableStateOf(false) }
     var showSlidersSheet by remember { mutableStateOf(false) }
+    var showSleepSheet by remember { mutableStateOf(false) }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
@@ -169,6 +181,8 @@ fun Media3VideoPlayerScreen(
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var playbackSpeed by remember { mutableFloatStateOf(1f) }
+    var isBoost2x by remember { mutableStateOf(false) }
+    var isLandscapeLocked by remember { mutableStateOf(false) }
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
     var playerError by remember { mutableStateOf<String?>(null) }
     var currentTracks by remember { mutableStateOf<Tracks>(Tracks.EMPTY) }
@@ -178,6 +192,57 @@ fun Media3VideoPlayerScreen(
             audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() /
                 audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1).toFloat()
         )
+    }
+
+    // AniSkip, Gesture HUD, Sleep Timer & Auto-Next Episode Countdown state
+    val isArabic = remember { Locale.getDefault().language == "ar" }
+    val resolvedMalId = remember(anilistId) {
+        when {
+            anilistId == null -> null
+            anilistId < 0 -> -anilistId
+            else -> store.getEntry(anilistId)?.malId
+        }
+    }
+    var skipIntervals by remember(resolvedMalId, episodeNumber) { mutableStateOf<List<AniSkipInterval>>(emptyList()) }
+    val autoSkippedTypes = remember(mediaKey) { mutableStateListOf<AniSkipType>() }
+    var gestureHudLabel by remember { mutableStateOf<String?>(null) }
+    var gestureHudToken by remember { mutableLongStateOf(0L) }
+    var sleepTimerEndMs by remember { mutableStateOf<Long?>(null) }
+    var sleepAtEndOfEpisode by remember { mutableStateOf(false) }
+    var upNextCountdownSec by remember(mediaKey) { mutableStateOf<Int?>(null) }
+    val currentSleepAtEnd by rememberUpdatedState(sleepAtEndOfEpisode)
+    val currentOnNextEpisode by rememberUpdatedState(onNextEpisode)
+    val currentAutoNextPref by rememberUpdatedState(brokerSettings.autoNextEpisode)
+    val currentPlaybackSpeed by rememberUpdatedState(playbackSpeed)
+
+    val showGestureHud: (String) -> Unit = { label ->
+        gestureHudLabel = label
+        gestureHudToken = System.nanoTime()
+    }
+
+    LaunchedEffect(resolvedMalId, episodeNumber) {
+        val mid = resolvedMalId ?: return@LaunchedEffect
+        if (mid > 0) {
+            skipIntervals = ExternalIntegrationsRepository.fetchAniSkipTimestamps(mid, episodeNumber)
+        }
+    }
+
+    LaunchedEffect(gestureHudToken) {
+        if (gestureHudLabel != null) {
+            delay(900L)
+            gestureHudLabel = null
+        }
+    }
+
+    LaunchedEffect(upNextCountdownSec) {
+        val sec = upNextCountdownSec ?: return@LaunchedEffect
+        if (sec <= 0) {
+            upNextCountdownSec = null
+            currentOnNextEpisode?.invoke()
+        } else {
+            delay(1000L)
+            if (upNextCountdownSec == sec) upNextCountdownSec = sec - 1
+        }
     }
 
     val trackSelector = remember { DefaultTrackSelector(context) }
@@ -243,6 +308,14 @@ fun Media3VideoPlayerScreen(
                 if (playbackState == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     playerError = null
+                    upNextCountdownSec = null
+                } else if (playbackState == Player.STATE_ENDED) {
+                    if (currentSleepAtEnd) {
+                        sleepAtEndOfEpisode = false
+                        exoPlayer.pause()
+                    } else if (currentOnNextEpisode != null && currentAutoNextPref) {
+                        upNextCountdownSec = 5
+                    }
                 }
             }
             override fun onTracksChanged(tracks: Tracks) { currentTracks = tracks }
@@ -274,19 +347,42 @@ fun Media3VideoPlayerScreen(
                 )
             }
             insetsController?.show(WindowInsetsCompat.Type.systemBars())
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             exoPlayer.removeListener(listener)
             exoPlayer.release()
         }
     }
 
-    // Poll position, auto-save every 8s, and auto-mark episode watched (triggers MAL auto-sync!) at 85%
+    // Poll position, auto-save every 8s, AniSkip auto-skip, sleep timer, and auto-mark episode watched at 85%
     val markedToastTemplate = stringResource(R.string.player_marked_watched, episodeNumber)
-    LaunchedEffect(exoPlayer, activeUri) {
+    val autoSkipTemplate = stringResource(R.string.player_auto_skipped)
+    val sleepTimerEndedMsg = stringResource(R.string.player_sleep_timer)
+    LaunchedEffect(exoPlayer, activeUri, skipIntervals, brokerSettings.autoSkipIntroOutro, sleepTimerEndMs) {
         var tick = 0
         while (true) {
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             durationMs = exoPlayer.duration.coerceAtLeast(0L)
             tick++
+
+            // Sleep timer check
+            val endMs = sleepTimerEndMs
+            if (endMs != null && System.currentTimeMillis() >= endMs) {
+                sleepTimerEndMs = null
+                exoPlayer.pause()
+                Toast.makeText(context, sleepTimerEndedMsg, Toast.LENGTH_SHORT).show()
+            }
+
+            // AniSkip auto-skip check
+            if (brokerSettings.autoSkipIntroOutro && skipIntervals.isNotEmpty() && isPlaying) {
+                val match = skipIntervals.firstOrNull { it.containsMs(positionMs) && it.type !in autoSkippedTypes }
+                if (match != null) {
+                    autoSkippedTypes.add(match.type)
+                    exoPlayer.seekTo((match.endTimeSec * 1000.0).toLong().coerceAtMost(durationMs.coerceAtLeast(0L)))
+                    val lbl = if (isArabic) match.type.labelAr else match.type.labelEn
+                    Toast.makeText(context, String.format(autoSkipTemplate, lbl), Toast.LENGTH_SHORT).show()
+                }
+            }
+
             val src = activeUri
             if (
                 !autoMarkedWatched &&
@@ -338,13 +434,14 @@ fun Media3VideoPlayerScreen(
         }
     }
 
+    val activeSkip = remember(skipIntervals, positionMs) {
+        skipIntervals.firstOrNull { it.containsMs(positionMs) }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                controlsVisible = !controlsVisible
-            }
     ) {
         if (activeUri.isNullOrBlank()) {
             // Source selector when no video file/stream was passed yet
@@ -426,6 +523,191 @@ fun Media3VideoPlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
 
+            // MX-Style Touch Gesture Layer: Tap HUD, Double-Tap ±10s/Play-Pause, Long-Press 2.0x, Vertical Brightness/Volume
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(isLocked, activeUri, durationMs) {
+                        detectTapGestures(
+                            onTap = { controlsVisible = !controlsVisible },
+                            onDoubleTap = { offset ->
+                                if (isLocked) return@detectTapGestures
+                                val w = size.width.toFloat().coerceAtLeast(1f)
+                                when {
+                                    offset.x < w * 0.35f -> {
+                                        exoPlayer.seekTo((exoPlayer.currentPosition - 10_000L).coerceAtLeast(0L))
+                                        showGestureHud("-10s")
+                                    }
+                                    offset.x > w * 0.65f -> {
+                                        exoPlayer.seekTo((exoPlayer.currentPosition + 10_000L).coerceAtMost(durationMs.coerceAtLeast(0L)))
+                                        showGestureHud("+10s")
+                                    }
+                                    else -> {
+                                        if (exoPlayer.isPlaying) {
+                                            exoPlayer.pause()
+                                            showGestureHud("❚❚")
+                                        } else {
+                                            exoPlayer.play()
+                                            showGestureHud("▶")
+                                        }
+                                    }
+                                }
+                            },
+                            onLongPress = {
+                                if (!isLocked && exoPlayer.isPlaying) {
+                                    isBoost2x = true
+                                    exoPlayer.setPlaybackSpeed(2.0f)
+                                }
+                            },
+                            onPress = {
+                                tryAwaitRelease()
+                                if (isBoost2x) {
+                                    isBoost2x = false
+                                    exoPlayer.setPlaybackSpeed(currentPlaybackSpeed)
+                                }
+                            }
+                        )
+                    }
+                    .pointerInput(isLocked, activeUri) {
+                        detectVerticalDragGestures { change, dragAmount ->
+                            if (isLocked) return@detectVerticalDragGestures
+                            val h = size.height.toFloat().coerceAtLeast(1f)
+                            val w = size.width.toFloat().coerceAtLeast(1f)
+                            val delta = -dragAmount / h * 1.4f
+                            if (change.position.x < w * 0.5f) {
+                                val nextB = (brightness + delta).coerceIn(0.05f, 1f)
+                                brightness = nextB
+                                activity?.window?.let { win ->
+                                    val lp = win.attributes
+                                    lp.screenBrightness = nextB
+                                    win.attributes = lp
+                                }
+                                showGestureHud("☀ ${(nextB * 100).toInt()}%")
+                            } else {
+                                val nextV = (volumeFraction + delta).coerceIn(0f, 1f)
+                                volumeFraction = nextV
+                                val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (nextV * max).toInt(), 0)
+                                showGestureHud("🔊 ${(nextV * 100).toInt()}%")
+                            }
+                        }
+                    }
+            )
+
+            // Floating 2.0x Hold-Boost Pill
+            if (isBoost2x) {
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 18.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.player_boost_2x),
+                        color = colors.onPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            // Floating Gesture HUD Pill (Brightness / Volume / Seek)
+            gestureHudLabel?.let { hudText ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.align(Alignment.Center)
+                ) {
+                    Text(
+                        text = hudText,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            // Floating AniSkip Button (visible even when HUD hidden unless screen is locked)
+            if (activeSkip != null && !isLocked && upNextCountdownSec == null) {
+                val skipLabelRes = when (activeSkip.type) {
+                    AniSkipType.OP, AniSkipType.MIXED_OP -> R.string.player_skip_op
+                    AniSkipType.ED, AniSkipType.MIXED_ED -> R.string.player_skip_ed
+                    AniSkipType.RECAP -> R.string.player_skip_recap
+                }
+                Surface(
+                    color = colors.primary,
+                    shape = RoundedCornerShape(50),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = if (controlsVisible) 108.dp else 28.dp)
+                        .clickable {
+                            exoPlayer.seekTo((activeSkip.endTimeSec * 1000.0).toLong().coerceAtMost(durationMs.coerceAtLeast(0L)))
+                        }
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.FastForward, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(skipLabelRes),
+                            color = colors.onPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+
+            // Auto-Next Episode 5-second Countdown Overlay
+            upNextCountdownSec?.let { sec ->
+                Surface(
+                    color = Color.Black.copy(alpha = 0.88f),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, colors.primary),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(18.dp)
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.player_up_next, episodeNumber + 1, sec),
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    upNextCountdownSec = null
+                                    currentOnNextEpisode?.invoke()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(stringResource(R.string.player_play_now), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { upNextCountdownSec = null },
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(stringResource(R.string.player_cancel), color = Color.White, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (isBuffering) {
                 CircularProgressIndicator(color = colors.primary, modifier = Modifier.align(Alignment.Center))
             }
@@ -494,6 +776,32 @@ fun Media3VideoPlayerScreen(
                             }
                         }
                         Row {
+                            IconButton(onClick = { showSleepSheet = true }) {
+                                Icon(
+                                    Icons.Default.Bedtime,
+                                    contentDescription = stringResource(R.string.player_sleep_timer),
+                                    tint = if (sleepTimerEndMs != null || sleepAtEndOfEpisode) colors.primary else Color.White
+                                )
+                            }
+                            if (activity != null) {
+                                IconButton(
+                                    onClick = {
+                                        val nextLandscape = !isLandscapeLocked
+                                        isLandscapeLocked = nextLandscape
+                                        activity.requestedOrientation = if (nextLandscape) {
+                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        } else {
+                                            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.ScreenRotation,
+                                        contentDescription = stringResource(R.string.player_rotate_screen),
+                                        tint = Color.White
+                                    )
+                                }
+                            }
                             IconButton(onClick = { showSlidersSheet = true }) {
                                 Icon(Icons.Default.Brightness6, contentDescription = "Brightness & Volume", tint = Color.White)
                             }
@@ -789,6 +1097,52 @@ fun Media3VideoPlayerScreen(
                         }
                     )
                 }
+            }
+        }
+    }
+
+    if (showSleepSheet) {
+        ModalBottomSheet(onDismissRequest = { showSleepSheet = false }, containerColor = colors.background) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.player_sleep_timer), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = colors.textPrimary)
+                val offActive = sleepTimerEndMs == null && !sleepAtEndOfEpisode
+                Surface(
+                    color = if (offActive) colors.primarySubtle else colors.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        sleepTimerEndMs = null
+                        sleepAtEndOfEpisode = false
+                        showSleepSheet = false
+                    }
+                ) {
+                    Text(stringResource(R.string.player_sleep_off), fontWeight = FontWeight.Bold, color = if (offActive) colors.primary else colors.textPrimary, modifier = Modifier.padding(12.dp))
+                }
+                listOf(15, 30, 45, 60).forEach { minutes ->
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            sleepAtEndOfEpisode = false
+                            sleepTimerEndMs = System.currentTimeMillis() + minutes * 60_000L
+                            showSleepSheet = false
+                            Toast.makeText(context, "${minutes}m", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Text(stringResource(R.string.player_sleep_minutes, minutes), fontWeight = FontWeight.SemiBold, color = colors.textPrimary, modifier = Modifier.padding(12.dp))
+                    }
+                }
+                Surface(
+                    color = if (sleepAtEndOfEpisode) colors.primarySubtle else colors.surface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        sleepTimerEndMs = null
+                        sleepAtEndOfEpisode = true
+                        showSleepSheet = false
+                    }
+                ) {
+                    Text(stringResource(R.string.player_sleep_end_ep), fontWeight = FontWeight.Bold, color = if (sleepAtEndOfEpisode) colors.primary else colors.textPrimary, modifier = Modifier.padding(12.dp))
+                }
+                Spacer(Modifier.height(10.dp))
             }
         }
     }

@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -92,6 +92,7 @@ import com.aniflow.core.ui.anime.AniListRequestGuard
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AniEmptyState
+import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.components.AnimePlatformCard
 import com.aniflow.core.ui.components.PlatformErrorBanner
 import com.aniflow.core.ui.theme.AniFlowTheme
@@ -116,6 +117,8 @@ fun AnimeExploreScreen(
     initialFormat: String? = null,
     initialStatus: String? = null,
     initialSort: String? = null,
+    embeddedInSearchHub: Boolean = false,
+    onBack: (() -> Unit)? = null,
     onAnimeClick: (Int) -> Unit,
     onSearchNyaa: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -204,148 +207,179 @@ fun AnimeExploreScreen(
         containerColor = colors.background,
         topBar = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.background)
-                    .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.explore_title),
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.textPrimary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(
-                            onClick = {
-                                val pick = AnimeRecommendationEngine.pickRandomAnime(items.ifEmpty { AnimeCatalogRepository.getCachedCatalogSnapshot() })
-                                if (pick != null) onAnimeClick(pick.anilistId)
+                if (!embeddedInSearchHub) {
+                    AniScreenHeader(
+                        title = stringResource(R.string.explore_title),
+                        onBack = onBack,
+                        showDivider = false,
+                        actions = {
+                            IconButton(
+                                onClick = {
+                                    val pick = AnimeRecommendationEngine.pickRandomAnime(items.ifEmpty { AnimeCatalogRepository.getCachedCatalogSnapshot() })
+                                    if (pick != null) onAnimeClick(pick.anilistId)
+                                }
+                            ) {
+                                Icon(Icons.Default.Shuffle, contentDescription = stringResource(R.string.platform_random_anime), tint = colors.primary)
                             }
-                        ) {
-                            Icon(Icons.Default.Shuffle, contentDescription = stringResource(R.string.platform_random_anime), tint = colors.primary)
+                            IconButton(onClick = { isGridView = !isGridView }) {
+                                Icon(
+                                    imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                                    contentDescription = "Toggle Layout",
+                                    tint = colors.textPrimary
+                                )
+                            }
+                            IconButton(onClick = { showFilterSheet = true }) {
+                                Icon(
+                                    Icons.Default.Tune,
+                                    contentDescription = stringResource(R.string.explore_filters),
+                                    tint = if (filter.activeFilterCount > 0) colors.primary else colors.textPrimary
+                                )
+                            }
                         }
-                        IconButton(onClick = { isGridView = !isGridView }) {
-                            Icon(
-                                imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = "Toggle Layout",
-                                tint = colors.textPrimary
-                            )
-                        }
-                        IconButton(onClick = { showFilterSheet = true }) {
-                            Icon(
-                                Icons.Default.Tune,
-                                contentDescription = stringResource(R.string.explore_filters),
-                                tint = if (filter.activeFilterCount > 0) colors.primary else colors.textPrimary
-                            )
-                        }
-                    }
+                    )
                 }
 
-                OutlinedTextField(
-                    value = queryInput,
-                    onValueChange = { queryInput = it },
-                    placeholder = { Text(stringResource(R.string.explore_search_hint), fontSize = 12.5.sp, color = colors.textMuted) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = {
-                        if (queryInput.isNotEmpty()) {
-                            IconButton(onClick = { queryInput = ""; filter = filter.copy(query = "") }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = colors.textMuted, modifier = Modifier.size(17.dp))
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            focusManager.clearFocus()
-                            if (queryInput.isNotBlank()) store.addSearchHistory(queryInput)
-                            filter = filter.copy(query = queryInput.trim())
-                        }
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.primary,
-                        unfocusedBorderColor = colors.border,
-                        focusedContainerColor = colors.surface,
-                        unfocusedContainerColor = colors.surface
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Format chips + Nyaa search bridge
-                val allFormatLabel = stringResource(R.string.relay_filter_all)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item(key = "fmt_all") {
-                        FilterChip(
-                            selected = filter.format == null,
-                            onClick = { filter = filter.copy(format = null) },
-                            label = { Text(allFormatLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.primary,
-                                selectedLabelColor = colors.onPrimary
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = if (embeddedInSearchHub) 6.dp else 4.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedTextField(
+                            value = queryInput,
+                            onValueChange = { queryInput = it },
+                            placeholder = { Text(stringResource(R.string.explore_search_hint), fontSize = 12.5.sp, color = colors.textMuted) },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp)) },
+                            trailingIcon = {
+                                if (queryInput.isNotEmpty()) {
+                                    IconButton(onClick = { queryInput = ""; filter = filter.copy(query = "") }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Clear", tint = colors.textMuted, modifier = Modifier.size(17.dp))
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    focusManager.clearFocus()
+                                    if (queryInput.isNotBlank()) store.addSearchHistory(queryInput)
+                                    filter = filter.copy(query = queryInput.trim())
+                                }
                             ),
-                            shape = RoundedCornerShape(50)
-                        )
-                    }
-                    items(listOf(AnimeFormat.TV, AnimeFormat.MOVIE, AnimeFormat.OVA, AnimeFormat.ONA, AnimeFormat.SPECIAL, AnimeFormat.MUSIC), key = { it.name }) { fmt ->
-                        val active = filter.format == fmt
-                        FilterChip(
-                            selected = active,
-                            onClick = { filter = filter.copy(format = if (active) null else fmt) },
-                            label = { Text(fmt.displayLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.primary,
-                                selectedLabelColor = colors.onPrimary
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.primary,
+                                unfocusedBorderColor = colors.border,
+                                focusedContainerColor = colors.surface,
+                                unfocusedContainerColor = colors.surface
                             ),
-                            shape = RoundedCornerShape(50)
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    val bridgeQuery = queryInput.trim().ifBlank { filter.genre.orEmpty() }
-                    if (bridgeQuery.isNotBlank()) {
-                        item(key = "nyaa_bridge") {
-                            Surface(
-                                color = colors.primarySubtle,
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, colors.primary),
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .clickable { onSearchNyaa(bridgeQuery) }
+                        if (embeddedInSearchHub) {
+                            IconButton(
+                                onClick = {
+                                    val pick = AnimeRecommendationEngine.pickRandomAnime(items.ifEmpty { AnimeCatalogRepository.getCachedCatalogSnapshot() })
+                                    if (pick != null) onAnimeClick(pick.anilistId)
+                                }
                             ) {
-                                Text(
-                                    text = "Nyaa: \"${bridgeQuery.take(16)}\"",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                Icon(Icons.Default.Shuffle, contentDescription = stringResource(R.string.platform_random_anime), tint = colors.primary, modifier = Modifier.size(20.dp))
+                            }
+                            IconButton(onClick = { isGridView = !isGridView }) {
+                                Icon(
+                                    imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
+                                    contentDescription = "Toggle Layout",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(onClick = { showFilterSheet = true }) {
+                                Icon(
+                                    Icons.Default.Tune,
+                                    contentDescription = stringResource(R.string.explore_filters),
+                                    tint = if (filter.activeFilterCount > 0) colors.primary else colors.textPrimary,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
                     }
-                }
 
-                // Recent search history when query empty
-                if (queryInput.isEmpty() && libState.searchHistory.isNotEmpty()) {
+                    // Format chips + Nyaa search bridge
+                    val allFormatLabel = stringResource(R.string.relay_filter_all)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(libState.searchHistory.take(8), key = { "h_$it" }) { h ->
-                            Surface(
-                                color = colors.surfaceVariant,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.clickable { queryInput = h; filter = filter.copy(query = h) }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        item(key = "fmt_all") {
+                            FilterChip(
+                                selected = filter.format == null,
+                                onClick = { filter = filter.copy(format = null) },
+                                label = { Text(allFormatLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.primary,
+                                    selectedLabelColor = colors.onPrimary
+                                ),
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                        items(listOf(AnimeFormat.TV, AnimeFormat.MOVIE, AnimeFormat.OVA, AnimeFormat.ONA, AnimeFormat.SPECIAL, AnimeFormat.MUSIC), key = { it.name }) { fmt ->
+                            val active = filter.format == fmt
+                            FilterChip(
+                                selected = active,
+                                onClick = { filter = filter.copy(format = if (active) null else fmt) },
+                                label = { Text(fmt.displayLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = colors.primary,
+                                    selectedLabelColor = colors.onPrimary
+                                ),
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+                        val bridgeQuery = queryInput.trim().ifBlank { filter.genre.orEmpty() }
+                        if (bridgeQuery.isNotBlank()) {
+                            item(key = "nyaa_bridge") {
+                                Surface(
+                                    color = colors.primarySubtle,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, colors.primary),
+                                    modifier = Modifier
+                                        .padding(top = 6.dp)
+                                        .clickable { onSearchNyaa(bridgeQuery) }
                                 ) {
-                                    Icon(Icons.Default.History, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(12.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(h, fontSize = 10.5.sp, color = colors.textSecondary, maxLines = 1)
+                                    Text(
+                                        text = "Nyaa: \"${bridgeQuery.take(16)}\"",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Recent search history when query empty
+                    if (queryInput.isEmpty() && libState.searchHistory.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(libState.searchHistory.take(8), key = { "h_$it" }) { h ->
+                                Surface(
+                                    color = colors.surfaceVariant,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.clickable { queryInput = h; filter = filter.copy(query = h) }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.Default.History, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(12.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(h, fontSize = 10.5.sp, color = colors.textSecondary, maxLines = 1)
+                                    }
                                 }
                             }
                         }
@@ -447,7 +481,9 @@ fun AnimeExploreScreen(
                     contentPadding = PaddingValues(14.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (!embeddedInSearchHub) Modifier.navigationBarsPadding() else Modifier)
                 ) {
                     items(items, key = { it.anilistId }) { anime ->
                         AnimePlatformCard(
@@ -472,7 +508,9 @@ fun AnimeExploreScreen(
                 LazyColumn(
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (!embeddedInSearchHub) Modifier.navigationBarsPadding() else Modifier)
                 ) {
                     items(items, key = { it.anilistId }) { anime ->
                         ExploreListRow(item = anime, onClick = { onAnimeClick(anime.anilistId) })

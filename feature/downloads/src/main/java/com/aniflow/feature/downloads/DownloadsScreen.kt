@@ -328,18 +328,22 @@ fun DownloadsScreen(
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
-                    // 1. Acid-Lime Hero Relay Card
+                    // 1. Hero Relay Card
                     item(key = "relay_hero") {
                         BentoHeroCard(
-                            eyebrow = "MULTI-DOWNLOAD BROKER",
+                            eyebrow = stringResource(R.string.relay_eyebrow),
                             title = if (stagedTasks.isNotEmpty()) {
-                                "${stagedTasks.size} item${if (stagedTasks.size == 1) "" else "s"} ready to relay"
+                                stringResource(R.string.relay_ready_count, stagedTasks.size)
                             } else {
-                                "Stage links & dispatch cleanly"
+                                stringResource(R.string.relay_empty_hero)
                             },
-                            subtitle = "Target: $pinnedClientLabel",
-                            badgeText = "${relayedTasks.size} RELAYED",
-                            actionText = if (stagedTasks.isNotEmpty()) "Relay All Staged (${stagedTasks.size})" else "Import Batch Links",
+                            subtitle = stringResource(R.string.relay_target_prefix, pinnedClientLabel),
+                            badgeText = stringResource(R.string.relay_count_badge, relayedTasks.size),
+                            actionText = if (stagedTasks.isNotEmpty()) {
+                                stringResource(R.string.relay_all_staged_btn, stagedTasks.size)
+                            } else {
+                                stringResource(R.string.relay_import_batch_btn)
+                            },
                             onActionClick = {
                                 if (stagedTasks.isNotEmpty()) {
                                     modalTitle = "Relay All Staged (${stagedTasks.size})"
@@ -358,8 +362,8 @@ fun DownloadsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             BentoPastelCard(
-                                title = "Multi-Link Import",
-                                subtitle = "Magnets, Nyaa URLs, hashes",
+                                title = stringResource(R.string.relay_paste_title),
+                                subtitle = stringResource(R.string.relay_paste_sub),
                                 metricBadge = "PASTE",
                                 containerColor = colors.pastelCardA,
                                 contentColor = colors.onPastelCardA,
@@ -368,8 +372,8 @@ fun DownloadsScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             BentoPastelCard(
-                                title = "Save .torrents",
-                                subtitle = "Batch verify to Downloads",
+                                title = stringResource(R.string.relay_save_torrents_title),
+                                subtitle = stringResource(R.string.relay_save_torrents_sub),
                                 metricBadge = "${stagedTasks.count { TorrentClientBridge.resolveTorrentUrlOrNull(context, it.torrentUrl ?: it.sourceUrlOrMagnet) != null }} READY",
                                 containerColor = colors.pastelCardB,
                                 contentColor = colors.onPastelCardB,
@@ -461,17 +465,16 @@ fun DownloadsScreen(
                         }
                     }
 
-                    // 4. White-Pill Filter Chips (All / Staged / Relayed / Failed)
+                    // 4. Pill Filter Chips (All / Staged / Relayed / Failed)
                     item(key = "relay_filter_chips") {
+                        val filterItems = listOf(
+                            DownloadFilterCategory.All to stringResource(R.string.relay_filter_all_count, uiState.rawTasks.size),
+                            DownloadFilterCategory.Queued to stringResource(R.string.relay_filter_staged_count, stagedTasks.size),
+                            DownloadFilterCategory.Completed to stringResource(R.string.relay_filter_relayed_count, relayedTasks.size),
+                            DownloadFilterCategory.Failed to stringResource(R.string.relay_filter_failed_count, failedTasks.size)
+                        )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(
-                                listOf(
-                                    DownloadFilterCategory.All to "All (${uiState.rawTasks.size})",
-                                    DownloadFilterCategory.Queued to "Staged (${stagedTasks.size})",
-                                    DownloadFilterCategory.Completed to "Relayed (${relayedTasks.size})",
-                                    DownloadFilterCategory.Failed to "Failed (${failedTasks.size})"
-                                )
-                            ) { (cat, label) ->
+                            items(filterItems) { (cat, label) ->
                                 val selected = uiState.selectedFilter == cat ||
                                     (cat == DownloadFilterCategory.Queued && uiState.selectedFilter == DownloadFilterCategory.Active)
                                 BentoPillChip(
@@ -496,10 +499,10 @@ fun DownloadsScreen(
                                     modifier = Modifier.padding(24.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
-                                    Text("Relay Queue is Clear", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                    Text(stringResource(R.string.relay_empty_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        text = "Stage torrents from Search, Live Nyaa Web, or Paste Links to batch-send them to ANY downloader app, Aria2, or qBittorrent.",
+                                        text = stringResource(R.string.relay_empty_desc),
                                         style = AppTypography.caption,
                                         color = colors.textMuted
                                     )
@@ -510,13 +513,13 @@ fun DownloadsScreen(
                                             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                                             shape = RoundedCornerShape(50)
                                         ) {
-                                            Text("Import Links", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            Text(stringResource(R.string.relay_import_batch_btn), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         }
                                         androidx.compose.material3.OutlinedButton(
                                             onClick = onOpenPortal,
                                             shape = RoundedCornerShape(50)
                                         ) {
-                                            Text("Browse Nyaa", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                                            Text(stringResource(R.string.relay_browse_nyaa), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                                         }
                                     }
                                 }

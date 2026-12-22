@@ -65,7 +65,12 @@ data class BrokerSettingsSnapshot(
     val subtitleFontSizeSp: Float = 18f,
     val subtitleShowBackground: Boolean = true,
     val subtitleColorHex: Long = 0xFFFFFFFFL,
-    val autoNextEpisode: Boolean = true
+    val autoNextEpisode: Boolean = true,
+    val homeDefaultTab: Int = 0,
+    val searchDefaultTab: Int = 0,
+    val autoSkipIntroOutro: Boolean = false,
+    val clipboardLinkDetectorEnabled: Boolean = true,
+    val hideFillerEpisodesDefault: Boolean = false
 ) {
     val isMalOAuthConnected: Boolean get() = malAccessToken.isNotBlank()
 }
@@ -99,8 +104,8 @@ class AppBrokerPreferences private constructor(context: Context) {
     private fun loadSnapshot(): BrokerSettingsSnapshot {
         val themeStr = prefs.getString(KEY_THEME_MODE, ThemeMode.Dark.name) ?: ThemeMode.Dark.name
         val theme = runCatching { ThemeMode.valueOf(themeStr) }.getOrDefault(ThemeMode.Dark)
-        val accentStr = prefs.getString(KEY_THEME_ACCENT, ThemeAccent.ObsidianLime.name) ?: ThemeAccent.ObsidianLime.name
-        val accent = runCatching { ThemeAccent.valueOf(accentStr) }.getOrDefault(ThemeAccent.ObsidianLime)
+        val accentStr = prefs.getString(KEY_THEME_ACCENT, ThemeAccent.MidnightIndigo.name) ?: ThemeAccent.MidnightIndigo.name
+        val accent = runCatching { ThemeAccent.valueOf(accentStr) }.getOrDefault(ThemeAccent.MidnightIndigo)
         val displayStr = prefs.getString(KEY_FEED_DISPLAY_MODE, FeedDisplayMode.PosterCards.name) ?: FeedDisplayMode.PosterCards.name
         val displayMode = runCatching { FeedDisplayMode.valueOf(displayStr) }.getOrDefault(FeedDisplayMode.PosterCards)
         val mirror = normalizeMirror(prefs.getString(KEY_NYAA_MIRROR, "https://nyaa.si/") ?: "https://nyaa.si/")
@@ -150,7 +155,12 @@ class AppBrokerPreferences private constructor(context: Context) {
             subtitleFontSizeSp = prefs.getFloat(KEY_SUB_FONT_SIZE_SP, 18f).coerceIn(12f, 32f),
             subtitleShowBackground = prefs.getBoolean(KEY_SUB_SHOW_BG, true),
             subtitleColorHex = prefs.getLong(KEY_SUB_COLOR_HEX, 0xFFFFFFFFL),
-            autoNextEpisode = prefs.getBoolean(KEY_AUTO_NEXT_EPISODE, true)
+            autoNextEpisode = prefs.getBoolean(KEY_AUTO_NEXT_EPISODE, true),
+            homeDefaultTab = prefs.getInt(KEY_HOME_DEFAULT_TAB, 0).coerceIn(0, 1),
+            searchDefaultTab = prefs.getInt(KEY_SEARCH_DEFAULT_TAB, 0).coerceIn(0, 1),
+            autoSkipIntroOutro = prefs.getBoolean(KEY_AUTO_SKIP_INTRO_OUTRO, false),
+            clipboardLinkDetectorEnabled = prefs.getBoolean(KEY_CLIPBOARD_LINK_DETECTOR, true),
+            hideFillerEpisodesDefault = prefs.getBoolean(KEY_HIDE_FILLER_EPISODES_DEFAULT, false)
         )
     }
 
@@ -434,6 +444,33 @@ class AppBrokerPreferences private constructor(context: Context) {
         _state.value = _state.value.copy(autoNextEpisode = enabled)
     }
 
+    fun setHomeDefaultTab(tab: Int) {
+        val clamped = tab.coerceIn(0, 1)
+        prefs.edit().putInt(KEY_HOME_DEFAULT_TAB, clamped).apply()
+        _state.value = _state.value.copy(homeDefaultTab = clamped)
+    }
+
+    fun setSearchDefaultTab(tab: Int) {
+        val clamped = tab.coerceIn(0, 1)
+        prefs.edit().putInt(KEY_SEARCH_DEFAULT_TAB, clamped).apply()
+        _state.value = _state.value.copy(searchDefaultTab = clamped)
+    }
+
+    fun setAutoSkipIntroOutro(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SKIP_INTRO_OUTRO, enabled).apply()
+        _state.value = _state.value.copy(autoSkipIntroOutro = enabled)
+    }
+
+    fun setClipboardLinkDetectorEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CLIPBOARD_LINK_DETECTOR, enabled).apply()
+        _state.value = _state.value.copy(clipboardLinkDetectorEnabled = enabled)
+    }
+
+    fun setHideFillerEpisodesDefault(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_FILLER_EPISODES_DEFAULT, enabled).apply()
+        _state.value = _state.value.copy(hideFillerEpisodesDefault = enabled)
+    }
+
     fun wipeAllCredentials() {
         vault.clearAll()
         disconnectMalOAuth()
@@ -495,6 +532,11 @@ class AppBrokerPreferences private constructor(context: Context) {
         private const val KEY_SUB_SHOW_BG = "subtitle_show_bg"
         private const val KEY_SUB_COLOR_HEX = "subtitle_color_hex"
         private const val KEY_AUTO_NEXT_EPISODE = "auto_next_episode"
+        private const val KEY_HOME_DEFAULT_TAB = "home_default_tab"
+        private const val KEY_SEARCH_DEFAULT_TAB = "search_default_tab"
+        private const val KEY_AUTO_SKIP_INTRO_OUTRO = "auto_skip_intro_outro"
+        private const val KEY_CLIPBOARD_LINK_DETECTOR = "clipboard_link_detector"
+        private const val KEY_HIDE_FILLER_EPISODES_DEFAULT = "hide_filler_episodes_default"
 
         @Volatile
         private var instance: AppBrokerPreferences? = null

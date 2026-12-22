@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -71,6 +71,7 @@ import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.TrackedAnimeEntry
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AniEmptyState
+import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.NyaaFlowImageLoader
 
@@ -87,6 +88,7 @@ fun MyAnimeScreen(
     onOpenProfileStats: () -> Unit,
     onOpenDownloads: () -> Unit,
     onSearchNyaa: (String) -> Unit = {},
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -123,115 +125,106 @@ fun MyAnimeScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = colors.background,
         topBar = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.background)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.my_anime_title), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
-                        val isMalDirect = brokerSettings.malUsername.isNotBlank()
-                        Text(
-                            text = "${stats.totalTracked} anime • ${stats.totalEpisodesWatched} ep • ${stats.currentStreakDays}d streak" +
-                                when {
-                                    malDirtyCount > 0 && brokerSettings.isMalOAuthConnected -> " • $malDirtyCount MAL pending"
-                                    brokerSettings.isMalOAuthConnected -> " • MAL ✓"
-                                    isMalDirect -> " • @${brokerSettings.malUsername}"
-                                    else -> ""
-                                },
-                            fontSize = 11.sp,
-                            color = colors.textMuted
+            val isMalDirect = brokerSettings.malUsername.isNotBlank()
+            val subtitleText = "${stats.totalTracked} anime • ${stats.totalEpisodesWatched} ep • ${stats.currentStreakDays}d streak" +
+                when {
+                    malDirtyCount > 0 && brokerSettings.isMalOAuthConnected -> " • $malDirtyCount MAL pending"
+                    brokerSettings.isMalOAuthConnected -> " • MAL ✓"
+                    isMalDirect -> " • @${brokerSettings.malUsername}"
+                    else -> ""
+                }
+            val isMalLinkedIcon = brokerSettings.isMalOAuthConnected || brokerSettings.malUsername.isNotBlank()
+            AniScreenHeader(
+                title = stringResource(R.string.my_anime_title),
+                subtitle = subtitleText,
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = { showMalSyncSheet = true }) {
+                        Icon(
+                            Icons.Default.Sync,
+                            contentDescription = stringResource(R.string.mal_sync_title),
+                            tint = if (malDirtyCount > 0 && brokerSettings.isMalOAuthConnected) colors.warning else if (isMalLinkedIcon) colors.success else colors.primary
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val isMalLinkedIcon = brokerSettings.isMalOAuthConnected || brokerSettings.malUsername.isNotBlank()
-                        IconButton(onClick = { showMalSyncSheet = true }) {
-                            Icon(
-                                Icons.Default.Sync,
-                                contentDescription = stringResource(R.string.mal_sync_title),
-                                tint = if (malDirtyCount > 0 && brokerSettings.isMalOAuthConnected) colors.warning else if (isMalLinkedIcon) colors.success else colors.primary
-                            )
-                        }
-                        IconButton(onClick = onOpenDownloads) {
-                            Icon(Icons.Default.Download, contentDescription = "Downloads", tint = colors.textSecondary)
-                        }
-                        IconButton(onClick = onOpenProfileStats) {
-                            Icon(Icons.Default.Person, contentDescription = "Profile & Stats", tint = colors.primary)
-                        }
-                        IconButton(onClick = { showCreateListDialog = true }) {
-                            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.my_anime_new_list), tint = colors.primary)
-                        }
+                    IconButton(onClick = onOpenDownloads) {
+                        Icon(Icons.Default.Download, contentDescription = "Downloads", tint = colors.textSecondary)
                     }
-                }
+                    IconButton(onClick = onOpenProfileStats) {
+                        Icon(Icons.Default.Person, contentDescription = "Profile & Stats", tint = colors.primary)
+                    }
+                    IconButton(onClick = { showCreateListDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = stringResource(R.string.my_anime_new_list), tint = colors.primary)
+                    }
+                },
+                bottomContent = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        // Status Filter Tabs
+                        val tabs = buildList {
+                            add("all" to "All (${libState.entries.size})")
+                            add("favorites" to "♥ (${libState.favoriteEntries.size})")
+                            AnimeListStatus.entries.forEach { st ->
+                                val count = stats.countsByStatus[st] ?: 0
+                                add(st.storageKey to "${st.displayLabel} ($count)")
+                            }
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(tabs, key = { it.first }) { (key, label) ->
+                                val active = selectedCustomListId == null && selectedKey == key
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { selectedCustomListId = null; selectedKey = key },
+                                    label = { Text(label, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                                    shape = RoundedCornerShape(50)
+                                )
+                            }
+                        }
 
-                // Status Filter Tabs
-                val tabs = buildList {
-                    add("all" to "All (${libState.entries.size})")
-                    add("favorites" to "♥ (${libState.favoriteEntries.size})")
-                    AnimeListStatus.entries.forEach { st ->
-                        val count = stats.countsByStatus[st] ?: 0
-                        add(st.storageKey to "${st.displayLabel} ($count)")
-                    }
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(tabs, key = { it.first }) { (key, label) ->
-                        val active = selectedCustomListId == null && selectedKey == key
-                        FilterChip(
-                            selected = active,
-                            onClick = { selectedCustomListId = null; selectedKey = key },
-                            label = { Text(label, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
-                            shape = RoundedCornerShape(50)
-                        )
-                    }
-                }
-
-                // Custom Lists strip
-                if (libState.customLists.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(libState.customLists, key = { it.id }) { list ->
-                            val active = selectedCustomListId == list.id
-                            Surface(
-                                color = if (active) colors.primarySubtle else colors.surfaceVariant,
-                                shape = RoundedCornerShape(50),
-                                border = BorderStroke(1.dp, if (active) colors.primary else colors.border),
-                                modifier = Modifier.clickable {
-                                    selectedCustomListId = if (active) null else list.id
-                                }
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Text("${list.name} (${list.animeIds.size})", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (active) colors.primary else colors.textPrimary)
-                                    if (active) {
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(
-                                            Icons.Default.DeleteOutline,
-                                            contentDescription = "Delete list",
-                                            tint = colors.error,
-                                            modifier = Modifier
-                                                .size(14.dp)
-                                                .clickable {
-                                                    store.deleteCustomList(list.id)
-                                                    selectedCustomListId = null
-                                                }
-                                        )
+                        // Custom Lists strip
+                        if (libState.customLists.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(libState.customLists, key = { it.id }) { list ->
+                                    val active = selectedCustomListId == list.id
+                                    Surface(
+                                        color = if (active) colors.primarySubtle else colors.surfaceVariant,
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, if (active) colors.primary else colors.border),
+                                        modifier = Modifier.clickable {
+                                            selectedCustomListId = if (active) null else list.id
+                                        }
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text("${list.name} (${list.animeIds.size})", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = if (active) colors.primary else colors.textPrimary)
+                                            if (active) {
+                                                Spacer(Modifier.width(4.dp))
+                                                Icon(
+                                                    Icons.Default.DeleteOutline,
+                                                    contentDescription = "Delete list",
+                                                    tint = colors.error,
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clickable {
+                                                            store.deleteCustomList(list.id)
+                                                            selectedCustomListId = null
+                                                        }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
+            )
         },
         modifier = modifier
     ) { padding ->
@@ -247,7 +240,10 @@ fun MyAnimeScreen(
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize().padding(padding)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .navigationBarsPadding()
             ) {
                 items(displayedEntries, key = { it.anilistId }) { entry ->
                     MyAnimeRowCard(

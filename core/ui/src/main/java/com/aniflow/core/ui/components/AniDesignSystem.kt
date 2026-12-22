@@ -1767,6 +1767,7 @@ fun AniDialog(
 fun AniScreenHeader(
     title: String,
     subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     subtitleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
@@ -1792,6 +1793,15 @@ fun AniScreenHeader(
                     .height(56.dp)
                     .padding(horizontal = 14.dp)
             ) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = colors.textPrimary
+                        )
+                    }
+                }
                 if (leadingContent != null) {
                     leadingContent()
                 }

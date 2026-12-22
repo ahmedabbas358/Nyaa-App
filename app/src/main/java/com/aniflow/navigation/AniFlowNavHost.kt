@@ -1,10 +1,38 @@
 package com.aniflow.navigation
 
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -12,8 +40,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -22,10 +59,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.aniflow.IncomingAppIntent
+import com.aniflow.core.common.anime.ClipboardDetectedAction
+import com.aniflow.core.common.anime.ClipboardLinkDetector
 import com.aniflow.core.common.result.AniFlowResult
+import com.aniflow.core.ui.R
+import com.aniflow.core.ui.anime.ExternalIntegrationsRepository
 import com.aniflow.core.ui.anime.MalIntegrationRepository
 import com.aniflow.core.ui.components.NyaaWebPortalScreen
 import com.aniflow.core.ui.media.LocalMediaResolver
+import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.util.TorrentClientBridge
 import com.aniflow.core.ui.util.UiFormatters
@@ -114,6 +156,32 @@ fun AniFlowApp(
     }
     val activeTask = stagedTasks.firstOrNull()
     var pendingImportText by remember { mutableStateOf("") }
+    val brokerPrefs = remember { AppBrokerPreferences.getInstance(context) }
+    val brokerSettings by brokerPrefs.state.collectAsState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var clipboardBannerAction by remember { mutableStateOf<ClipboardDetectedAction?>(null) }
+    var lastHandledClipboard by remember { mutableStateOf("") }
+
+    DisposableEffect(lifecycleOwner, brokerSettings.clipboardLinkDetectorEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && brokerSettings.clipboardLinkDetectorEnabled) {
+                runCatching {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    val raw = cm?.primaryClip?.takeIf { it.itemCount > 0 }
+                        ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                    if (raw.isNotBlank() && raw != lastHandledClipboard) {
+                        val detected = ClipboardLinkDetector.detect(raw)
+                        if (detected != null) {
+                            lastHandledClipboard = raw
+                            clipboardBannerAction = detected
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(pendingIncomingIntent) {
         when (pendingIncomingIntent) {
@@ -170,6 +238,7 @@ fun AniFlowApp(
             }
         }
     ) { contentModifier ->
+        Box(modifier = contentModifier.background(AniFlowTheme.colors.background)) {
         NavHost(
             navController = navController,
             startDestination = ScreenRoute.Home.route,
@@ -177,7 +246,7 @@ fun AniFlowApp(
             exitTransition = { ExitTransition.None },
             popEnterTransition = { EnterTransition.None },
             popExitTransition = { ExitTransition.None },
-            modifier = contentModifier.background(AniFlowTheme.colors.background)
+            modifier = Modifier.fillMaxSize().background(AniFlowTheme.colors.background)
         ) {
             // Top Level Destinations
             composable(ScreenRoute.Home.route) {
@@ -189,12 +258,14 @@ fun AniFlowApp(
                     onNavigateToImport = { navController.navigate(ScreenRoute.ImportLink.route) },
                     onNavigateToFavorites = { navController.navigate(ScreenRoute.Favorites.route) },
                     onSearchUploader = { uploader ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.searchByUploader(uploader)
                         navController.navigate(ScreenRoute.Search.route) {
                             launchSingleTop = true
                         }
                     },
                     onRunSavedSearch = { query, categoryCode, filterMode ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.runSavedQuery(query, categoryCode, filterMode)
                         navController.navigate(ScreenRoute.Search.route) {
                             launchSingleTop = true
@@ -258,10 +329,12 @@ fun AniFlowApp(
                     initialFormat = dec("format"),
                     initialStatus = dec("status"),
                     initialSort = dec("sort"),
+                    onBack = { navController.popBackStack() },
                     onAnimeClick = { anilistId ->
                         navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
                     },
                     onSearchNyaa = { q ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.runSavedQuery(q, "0_0", "0")
                         navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
                     }
@@ -270,6 +343,7 @@ fun AniFlowApp(
 
             composable(ScreenRoute.Calendar.route) {
                 com.aniflow.feature.home.AnimeCalendarScreen(
+                    onBack = { navController.popBackStack() },
                     onAnimeClick = { anilistId ->
                         navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
                     }
@@ -278,6 +352,7 @@ fun AniFlowApp(
 
             composable(ScreenRoute.MyAnime.route) {
                 com.aniflow.feature.home.MyAnimeScreen(
+                    onBack = { navController.popBackStack() },
                     onAnimeClick = { anilistId ->
                         navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
                     },
@@ -288,6 +363,7 @@ fun AniFlowApp(
                         navController.navigate(ScreenRoute.Downloads.route) { launchSingleTop = true }
                     },
                     onSearchNyaa = { query ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.runSavedQuery(query, "1_2", "0")
                         navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
                     }
@@ -315,10 +391,12 @@ fun AniFlowApp(
                         navController.navigate(ScreenRoute.Explore.createRoute(genre = g))
                     },
                     onFindReleases = { q ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.runSavedQuery(q, "1_2", "0")
                         navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
                     },
                     onFindReleasesWithCategory = { q, cat ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.runSavedQuery(q, cat, "0")
                         navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
                     },
@@ -474,6 +552,19 @@ fun AniFlowApp(
                     },
                     onOpenPortal = { url ->
                         navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
+                    },
+                    catalogTabContent = { mod ->
+                        com.aniflow.feature.home.AnimeExploreScreen(
+                            embeddedInSearchHub = true,
+                            onAnimeClick = { anilistId ->
+                                navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
+                            },
+                            onSearchNyaa = { q ->
+                                AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
+                                searchViewModel.setSearchQueryExternal(q)
+                            },
+                            modifier = mod
+                        )
                     }
                 )
             }
@@ -604,6 +695,7 @@ fun AniFlowApp(
                     viewModel = viewModel,
                     onBack = { navController.popBackStack() },
                     onUploaderClick = { uploader ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.searchByUploader(uploader)
                         navController.navigate(ScreenRoute.Search.route) {
                             launchSingleTop = true
@@ -616,6 +708,7 @@ fun AniFlowApp(
                         navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
                     },
                     onCategoryClick = { categoryCode ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.runSavedQuery("", categoryCode, "0")
                         navController.navigate(ScreenRoute.Search.route) {
                             launchSingleTop = true
@@ -757,6 +850,7 @@ fun AniFlowApp(
                         navController.navigate(ScreenRoute.ReleaseDetails.createRoute(releaseId))
                     },
                     onSearchUploader = { uploader ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.searchByUploader(uploader)
                         navController.navigate(ScreenRoute.Search.route) {
                             launchSingleTop = true
@@ -859,6 +953,7 @@ fun AniFlowApp(
                     onBack = { navController.popBackStack() },
                     onAutomate = { _ -> navController.navigate(ScreenRoute.Automation.route) },
                     onRunQuery = { query, categoryCode, filterMode ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.runSavedQuery(query, categoryCode, filterMode)
                         navController.navigate(ScreenRoute.Search.route) {
                             launchSingleTop = true
@@ -951,6 +1046,7 @@ fun AniFlowApp(
                 SearchHistoryScreen(
                     onBack = { navController.popBackStack() },
                     onSearchAgain = { query ->
+                        AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
                         searchViewModel.onQueryChanged(query)
                         navController.navigate(ScreenRoute.Search.route)
                     }
@@ -973,6 +1069,103 @@ fun AniFlowApp(
                     }
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = clipboardBannerAction != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            val detected = clipboardBannerAction
+            if (detected != null) {
+                val colors = AniFlowTheme.colors
+                val labelText = when (detected) {
+                    is ClipboardDetectedAction.OpenAniListAnime ->
+                        stringResource(R.string.clipboard_detected_anilist, detected.anilistId)
+                    is ClipboardDetectedAction.OpenMalAnime ->
+                        stringResource(R.string.clipboard_detected_mal, detected.malId)
+                    is ClipboardDetectedAction.OpenPortalUrl ->
+                        stringResource(R.string.clipboard_detected_portal, detected.siteLabel)
+                    is ClipboardDetectedAction.StageOrRelayLink ->
+                        stringResource(R.string.clipboard_detected_magnet, detected.displayLabel)
+                }
+                val actionText = when (detected) {
+                    is ClipboardDetectedAction.StageOrRelayLink -> stringResource(R.string.clipboard_action_stage)
+                    else -> stringResource(R.string.clipboard_action_open)
+                }
+                Surface(
+                    color = colors.surfaceElevated,
+                    shape = RoundedCornerShape(16.dp),
+                    shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, colors.primary),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.ContentPaste, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = labelText,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                clipboardBannerAction = null
+                                when (detected) {
+                                    is ClipboardDetectedAction.OpenAniListAnime -> {
+                                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(detected.anilistId)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                    is ClipboardDetectedAction.OpenMalAnime -> {
+                                        navScope.launch {
+                                            val resolvedId = ExternalIntegrationsRepository.resolveMalIdToAnilistId(detected.malId)
+                                            if (resolvedId != null) {
+                                                navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(resolvedId)) {
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        }
+                                    }
+                                    is ClipboardDetectedAction.OpenPortalUrl -> {
+                                        navController.navigate(ScreenRoute.NyaaPortal.createRoute(detected.url)) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                    is ClipboardDetectedAction.StageOrRelayLink -> {
+                                        downloadsViewModel.queueFromLink(
+                                            link = detected.link,
+                                            title = detected.displayLabel
+                                        )
+                                        navController.navigate(ScreenRoute.Downloads.route) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(actionText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(onClick = { clipboardBannerAction = null }, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Dismiss", tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            }
+        }
         }
     }
 }

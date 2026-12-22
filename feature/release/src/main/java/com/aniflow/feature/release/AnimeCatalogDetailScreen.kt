@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,7 +36,9 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Replay
@@ -86,9 +89,16 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.aniflow.core.common.anime.AnimeFullDetail
 import com.aniflow.core.common.anime.AnimeListStatus
+import com.aniflow.core.common.anime.AnimeWatchOrderBuilder
 import com.aniflow.core.common.anime.CatalogSource
+import com.aniflow.core.common.anime.EpisodeGuideEntry
+import com.aniflow.core.common.anime.ExternalAnimeLink
+import com.aniflow.core.common.anime.ExternalAnimeSiteRegistry
+import com.aniflow.core.common.anime.ExternalSiteCategory
+import com.aniflow.core.common.anime.SeaDexReleasePick
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
+import com.aniflow.core.ui.anime.ExternalIntegrationsRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AnimeHorizontalSection
 import com.aniflow.core.ui.components.PlatformErrorBanner
@@ -176,6 +186,10 @@ fun AnimeCatalogDetailScreen(
     var episodePickerError by remember { mutableStateOf<String?>(null) }
     var showMissingBatchSheet by remember(anilistId) { mutableStateOf(false) }
     var missingBatchLoading by remember { mutableStateOf(false) }
+    var seadexPicks by remember(anilistId) { mutableStateOf<List<SeaDexReleasePick>>(emptyList()) }
+    var episodeGuide by remember(anilistId) { mutableStateOf<Map<Int, EpisodeGuideEntry>>(emptyMap()) }
+    var hideFillers by remember(brokerSettings.hideFillerEpisodesDefault) { mutableStateOf(brokerSettings.hideFillerEpisodesDefault) }
+    var showExternalSitesSheet by remember { mutableStateOf(false) }
 
     val loadDetail: (Boolean) -> Unit = { force ->
         scope.launch {
@@ -188,9 +202,14 @@ fun AnimeCatalogDetailScreen(
         }
     }
 
-    LaunchedEffect(anilistId) { loadDetail(false) }
+    LaunchedEffect(anilistId) {
+        loadDetail(false)
+        if (anilistId > 0) {
+            seadexPicks = ExternalIntegrationsRepository.fetchSeaDexBestReleases(anilistId)
+        }
+    }
 
-    // Load live MAL stats + scan local downloaded video files once detail loads
+    // Load live MAL stats + Jikan episode guide + scan local downloaded video files once detail loads
     LaunchedEffect(detail?.item?.anilistId, detail?.item?.malId, detail?.source) {
         val loaded = detail ?: return@LaunchedEffect
         val item = loaded.item
@@ -201,6 +220,7 @@ fun AnimeCatalogDetailScreen(
             if (anilistId > 0 && loaded.source == CatalogSource.ANILIST_LIVE) {
                 malStats = com.aniflow.core.ui.anime.MalIntegrationRepository.fetchMalLiveStats(mid)
             }
+            episodeGuide = ExternalIntegrationsRepository.fetchJikanEpisodeGuide(mid)
         }
         val scanned = com.aniflow.core.ui.media.LocalMediaResolver.scanAllVideos(context)
         localVideosByEp = com.aniflow.core.ui.media.LocalMediaResolver.findVideosForAnime(scanned, item)
@@ -367,7 +387,9 @@ fun AnimeCatalogDetailScreen(
         LazyColumn(
             contentPadding = PaddingValues(bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding()
         ) {
             // 1. Hero Banner + Back + Share + Poster Overlay
             item(key = "hero") {
@@ -707,6 +729,74 @@ fun AnimeCatalogDetailScreen(
                 }
             }
 
+            // 4b. External Sites & Subtitles Hub (Trackers, AR/EN Subtitles, Indexers, Themes)
+            item(key = "external_sites_hub") {
+                val externalLinks = remember(item, brokerSettings.nyaaMirrorUrl) {
+                    ExternalAnimeSiteRegistry.buildLinksForAnime(item, brokerSettings.nyaaMirrorUrl)
+                }
+                val featuredLinks = remember(externalLinks) {
+                    externalLinks.filter { it.id in setOf("subdl", "opensubtitles", "animetosho", "seadex", "livechart", "animethemes", "anidb", "kitsu") }
+                }
+                Surface(
+                    color = colors.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.detail_external_hub), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                                Text(stringResource(R.string.detail_external_hub_sub), fontSize = 10.5.sp, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            TextButton(
+                                onClick = { showExternalSitesSheet = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text(stringResource(R.string.home_see_all), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                            }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(featuredLinks, key = { it.id }) { link ->
+                                Surface(
+                                    color = colors.surfaceVariant,
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, if (link.supportsInAppPortal) colors.primary.copy(alpha = 0.45f) else colors.border),
+                                    modifier = Modifier.clickable {
+                                        if (link.supportsInAppPortal) onOpenNyaaPortal(link.url)
+                                        else ExternalLinkDispatcher.openExternalUrl(context, link.url, link.name)
+                                    }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Surface(color = colors.primarySubtle, shape = RoundedCornerShape(4.dp)) {
+                                            Text(
+                                                link.badge,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.primary,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                        Text(link.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 5. Synopsis
             item.synopsis?.let { syn ->
                 item(key = "synopsis") {
@@ -786,10 +876,12 @@ fun AnimeCatalogDetailScreen(
                 }
             }
 
-            // 7. Interactive Episodes List (Local Downloaded badge + Direct Nyaa Download + Search)
+            // 7. Interactive Episodes List (Local Downloaded badge + Jikan Filler Guide + Direct Nyaa Download)
             if (episodeNumbers.isNotEmpty()) {
                 val watchedSet = trackedEntry?.watchedEpisodeNumbers ?: emptySet()
-                val missingEpisodes = episodeNumbers.filter { it !in watchedSet }
+                val fillerCount = episodeNumbers.count { episodeGuide[it]?.isFiller == true }
+                val visibleEpisodes = if (hideFillers) episodeNumbers.filter { episodeGuide[it]?.isFiller != true } else episodeNumbers
+                val missingEpisodes = visibleEpisodes.filter { it !in watchedSet }
                 item(key = "episodes_header") {
                     val watchedCount = (trackedEntry?.watchedEpisodes ?: 0).coerceIn(0, episodeNumbers.size)
                     val progressFraction = if (episodeNumbers.isNotEmpty()) watchedCount.toFloat() / episodeNumbers.size.toFloat() else 0f
@@ -849,6 +941,24 @@ fun AnimeCatalogDetailScreen(
                                 }
                             }
                         }
+                        if (fillerCount > 0) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                FilterChip(
+                                    selected = hideFillers,
+                                    onClick = { hideFillers = !hideFillers },
+                                    label = { Text(stringResource(R.string.detail_hide_fillers, fillerCount), fontSize = 10.5.sp, fontWeight = FontWeight.Bold) },
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.warning.copy(alpha = 0.22f), selectedLabelColor = colors.warning),
+                                    shape = RoundedCornerShape(50)
+                                )
+                                if (hideFillers) {
+                                    Text(
+                                        text = stringResource(R.string.detail_fillers_hidden_count, fillerCount),
+                                        fontSize = 10.5.sp,
+                                        color = colors.textMuted
+                                    )
+                                }
+                            }
+                        }
                         LinearProgressIndicator(
                             progress = { progressFraction },
                             color = if (progressFraction >= 1f) colors.success else colors.primary,
@@ -860,8 +970,9 @@ fun AnimeCatalogDetailScreen(
                         )
                     }
                 }
-                items(episodeNumbers, key = { "ep_$it" }) { epNum ->
+                items(visibleEpisodes, key = { "ep_$it" }) { epNum ->
                     val meta = epMetaByNum[epNum]
+                    val guide = episodeGuide[epNum]
                     val watched = trackedEntry?.watchedEpisodeNumbers?.contains(epNum) == true
                     val localFile = localVideosByEp[epNum]
                     val hasCachedMatch = episodeReleasesCache[epNum]?.isNotEmpty() == true
@@ -873,6 +984,7 @@ fun AnimeCatalogDetailScreen(
                             when {
                                 localFile != null -> colors.primary.copy(alpha = 0.6f)
                                 watched -> colors.success.copy(alpha = 0.5f)
+                                guide?.isFiller == true -> colors.warning.copy(alpha = 0.45f)
                                 else -> colors.border
                             }
                         ),
@@ -919,7 +1031,14 @@ fun AnimeCatalogDetailScreen(
                                 }
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(meta?.title ?: "Episode $epNum", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    guide?.title ?: meta?.title ?: "Episode $epNum",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (localFile != null) {
                                         Surface(color = colors.success.copy(alpha = 0.16f), shape = RoundedCornerShape(4.dp)) {
@@ -942,7 +1061,29 @@ fun AnimeCatalogDetailScreen(
                                             )
                                         }
                                     }
-                                    meta?.siteName?.let { Text(it, fontSize = 9.5.sp, color = colors.textMuted) }
+                                    if (guide?.isFiller == true) {
+                                        Surface(color = colors.warning.copy(alpha = 0.2f), shape = RoundedCornerShape(4.dp)) {
+                                            Text(
+                                                stringResource(R.string.detail_filler_badge),
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = colors.warning,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    } else if (guide?.isRecap == true) {
+                                        Surface(color = colors.surfaceVariant, shape = RoundedCornerShape(4.dp)) {
+                                            Text(
+                                                stringResource(R.string.detail_recap_badge),
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.textMuted,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                    guide?.airedDate?.let { Text(it, fontSize = 9.5.sp, color = colors.textMuted) }
+                                        ?: meta?.siteName?.let { Text(it, fontSize = 9.5.sp, color = colors.textMuted) }
                                 }
                             }
                             // Direct in-place Nyaa Download button
@@ -1072,6 +1213,40 @@ fun AnimeCatalogDetailScreen(
                                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                     ) {
                                         Text("Nyaa ↗", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                    }
+                                }
+                            }
+
+                            // SeaDex Curated Best Release Pill
+                            val topSeaDex = seadexPicks.firstOrNull { it.isBest } ?: seadexPicks.firstOrNull()
+                            if (topSeaDex != null) {
+                                val dualSuffix = if (topSeaDex.isDualAudio) " • Dual Audio" else ""
+                                Surface(
+                                    color = Color(0xFFFFC107).copy(alpha = 0.16f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color(0xFFFFC107).copy(alpha = 0.65f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            nyaaGroupFilter = topSeaDex.releaseGroup
+                                            searchGroupOnNyaa(topSeaDex.releaseGroup, null)
+                                        }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.detail_seadex_search_pick, topSeaDex.releaseGroup) + dualSuffix,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFFD49B00),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text("Nyaa ⌕", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                     }
                                 }
                             }
@@ -1369,7 +1544,32 @@ fun AnimeCatalogDetailScreen(
                                                         modifier = Modifier.weight(1f).padding(top = 2.dp)
                                                     )
                                                 }
-                                                StructuredReleaseBadgesRow(entry = entry, isBest = idx == 0)
+                                                val isSeaDexMatch = seadexPicks.any { pick ->
+                                                    (!pick.infoHash.isNullOrBlank() && pick.infoHash.equals(rel.infoHash, ignoreCase = true)) ||
+                                                        rel.title.trimStart().startsWith("[${pick.releaseGroup}]", ignoreCase = true)
+                                                }
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    if (isSeaDexMatch) {
+                                                        Surface(
+                                                            color = Color(0xFFFFC107).copy(alpha = 0.2f),
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            border = BorderStroke(0.5.dp, Color(0xFFFFC107))
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(R.string.detail_seadex_pick),
+                                                                fontSize = 9.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = Color(0xFFD49B00),
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    StructuredReleaseBadgesRow(entry = entry, isBest = idx == 0)
+                                                }
                                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     Text("▲ ${rel.seeders}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.success)
                                                     Text("▼ ${rel.leechers}", fontSize = 10.sp, color = colors.textMuted)
@@ -1452,13 +1652,17 @@ fun AnimeCatalogDetailScreen(
                 }
             }
 
-            // 9. Relations (Sequels / Prequels / Movies)
+            // 9. Watch-Order Sorted Relations (sequels/prequels/side stories/movies)
             if (d.relations.isNotEmpty()) {
                 item(key = "relations") {
-                    val relationLabelById = remember(d.relations) { d.relations.associate { it.item.anilistId to it.relationType } }
+                    val isArabic = remember { Locale.getDefault().language == "ar" }
+                    val ordered = remember(d.relations) { AnimeWatchOrderBuilder.orderRelations(d.relations) }
+                    val relationLabelById = remember(ordered, isArabic) {
+                        ordered.associate { it.relation.item.anilistId to if (isArabic) it.badgeAr else it.badgeEn }
+                    }
                     AnimeHorizontalSection(
-                        title = stringResource(R.string.detail_relations),
-                        items = d.relations.map { it.item }.distinctBy { it.anilistId },
+                        title = stringResource(R.string.detail_watch_order),
+                        items = ordered.map { it.relation.item },
                         trackedStatuses = trackedStatuses,
                         favoriteIds = favoriteIds,
                         onAnimeClick = onAnimeClick,
@@ -1678,9 +1882,11 @@ fun AnimeCatalogDetailScreen(
                 else -> emptyList()
             }
         }
-        val missingEps = remember(allEpNums, trackedEntry?.watchedEpisodeNumbers) {
+        val missingEps = remember(allEpNums, trackedEntry?.watchedEpisodeNumbers, episodeGuide, hideFillers) {
             val watchedSet = trackedEntry?.watchedEpisodeNumbers ?: emptySet()
-            allEpNums.filter { it !in watchedSet }
+            allEpNums.filter { ep ->
+                ep !in watchedSet && (!hideFillers || episodeGuide[ep]?.isFiller != true)
+            }
         }
         val batchPlan = remember(animeItem) {
             com.aniflow.core.common.anime.UnifiedCategoryBridge.buildNyaaSearchPlan(animeItem, preferBatch = true)
@@ -1733,6 +1939,80 @@ fun AnimeCatalogDetailScreen(
             },
             onDismiss = { showMissingBatchSheet = false }
         )
+    }
+
+    if (showExternalSitesSheet && currentDetailForSheets != null) {
+        val allLinks = remember(currentDetailForSheets.item, brokerSettings.nyaaMirrorUrl) {
+            ExternalAnimeSiteRegistry.buildLinksForAnime(currentDetailForSheets.item, brokerSettings.nyaaMirrorUrl)
+        }
+        val grouped = remember(allLinks) { allLinks.groupBy { it.category } }
+        ModalBottomSheet(
+            onDismissRequest = { showExternalSitesSheet = false },
+            containerColor = colors.background
+        ) {
+            LazyColumn(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item {
+                    Text(
+                        text = stringResource(R.string.detail_external_hub),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.textPrimary
+                    )
+                }
+                ExternalSiteCategory.entries.forEach { cat ->
+                    val catLinks = grouped[cat].orEmpty()
+                    if (catLinks.isNotEmpty()) {
+                        val catTitleRes = when (cat) {
+                            ExternalSiteCategory.TRACKERS -> R.string.detail_site_cat_trackers
+                            ExternalSiteCategory.SUBTITLES -> R.string.detail_site_cat_subtitles
+                            ExternalSiteCategory.RELEASES -> R.string.detail_site_cat_releases
+                            ExternalSiteCategory.THEMES_INFO -> R.string.detail_site_cat_themes
+                        }
+                        item(key = "ext_cat_${cat.name}") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(stringResource(catTitleRes), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                                catLinks.forEach { link: ExternalAnimeLink ->
+                                    Surface(
+                                        color = colors.surface,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, colors.border),
+                                        modifier = Modifier.fillMaxWidth().clickable {
+                                            showExternalSitesSheet = false
+                                            if (link.supportsInAppPortal) onOpenNyaaPortal(link.url)
+                                            else ExternalLinkDispatcher.openExternalUrl(context, link.url, link.name)
+                                        }
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Surface(color = colors.primarySubtle, shape = RoundedCornerShape(6.dp)) {
+                                                    Text(link.badge, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = colors.primary, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                                                }
+                                                Text(link.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                                            }
+                                            Icon(
+                                                imageVector = if (link.supportsInAppPortal) Icons.Default.Public else Icons.Default.OpenInBrowser,
+                                                contentDescription = null,
+                                                tint = colors.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(14.dp)) }
+            }
+        }
     }
 }
 

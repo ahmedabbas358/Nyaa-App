@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Refresh
@@ -285,13 +287,19 @@ fun AnimeDiscoverContent(
                         border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.clickable(onClick = onNavigateToCalendar)
                     ) {
-                        Text(
-                            text = stringResource(R.string.calendar_title),
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
+                        ) {
+                            Icon(Icons.Default.CalendarToday, contentDescription = null, tint = colors.primary, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = stringResource(R.string.calendar_title),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                        }
                     }
                 }
                 item(key = "qa_my_anime") {
@@ -301,13 +309,19 @@ fun AnimeDiscoverContent(
                         border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.clickable(onClick = onNavigateToMyAnime)
                     ) {
-                        Text(
-                            text = "${stringResource(R.string.my_anime_title)} (${libState.entries.size})",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
+                        ) {
+                            Icon(Icons.Default.Bookmark, contentDescription = null, tint = colors.primary, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "${stringResource(R.string.my_anime_title)} (${libState.entries.size})",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                        }
                     }
                 }
                 item(key = "qa_refresh") {
@@ -364,6 +378,33 @@ fun AnimeDiscoverContent(
                     badgeProvider = { item ->
                         val e = libState.entries[item.anilistId]
                         if (e != null) "EP ${e.watchedEpisodes}/${e.totalEpisodes ?: "?"}" else null
+                    }
+                )
+            }
+        }
+
+        // 4b. Airing Soon for You (Watching / Followed with live countdowns)
+        val trackedOrFollowedIds = libState.entries.values
+            .filter { it.status == AnimeListStatus.WATCHING || it.status == AnimeListStatus.REWATCHING || it.notifyNewEpisodes }
+            .map { it.anilistId }
+            .toSet() + libState.followedAiringIds
+        val airingForYou = allCandidates
+            .filter { it.anilistId in trackedOrFollowedIds && it.nextAiringEpisode != null && it.nextAiringAtEpochSec != null }
+            .sortedBy { it.nextAiringAtEpochSec ?: Long.MAX_VALUE }
+            .take(12)
+        if (airingForYou.isNotEmpty()) {
+            item(key = "airing_for_you") {
+                AnimeHorizontalSection(
+                    title = stringResource(R.string.discover_airing_for_you),
+                    items = airingForYou,
+                    trackedStatuses = trackedStatuses,
+                    favoriteIds = favoriteIds,
+                    onAnimeClick = onAnimeClick,
+                    onSeeAllClick = onNavigateToCalendar,
+                    badgeProvider = { item ->
+                        val ep = item.nextAiringEpisode
+                        val at = item.nextAiringAtEpochSec
+                        if (ep != null && at != null) "EP $ep • ${formatAiringCountdown(at)}" else null
                     }
                 )
             }

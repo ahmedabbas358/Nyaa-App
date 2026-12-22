@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,6 +61,7 @@ import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.AnimeCatalogRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
 import com.aniflow.core.ui.components.AniEmptyState
+import com.aniflow.core.ui.components.AniScreenHeader
 import com.aniflow.core.ui.components.PlatformErrorBanner
 import com.aniflow.core.ui.components.formatAiringCountdown
 import com.aniflow.core.ui.theme.AniFlowTheme
@@ -81,6 +82,7 @@ import java.util.Locale
 @Composable
 fun AnimeCalendarScreen(
     onAnimeClick: (Int) -> Unit,
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -132,77 +134,74 @@ fun AnimeCalendarScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = colors.background,
         topBar = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.background)
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.calendar_title),
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = colors.textPrimary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { loadDaySchedule(selectedDayOffset) }, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.primary, modifier = Modifier.size(18.dp))
-                        }
-                        FilterChip(
-                            selected = !followingOnly,
-                            onClick = { followingOnly = false },
-                            label = { Text(stringResource(R.string.calendar_all_shows), fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
-                            shape = RoundedCornerShape(50)
-                        )
-                        FilterChip(
-                            selected = followingOnly,
-                            onClick = { followingOnly = true },
-                            label = { Text(stringResource(R.string.calendar_following_only), fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
-                            shape = RoundedCornerShape(50)
-                        )
+            AniScreenHeader(
+                title = stringResource(R.string.calendar_title),
+                onBack = onBack,
+                actions = {
+                    IconButton(onClick = { loadDaySchedule(selectedDayOffset) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = colors.primary)
                     }
-                }
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(days.indices.toList(), key = { it }) { idx ->
-                        val d = days[idx]
-                        val active = selectedDayOffset == idx
-                        Surface(
-                            color = if (active) colors.primary else colors.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = if (active) null else BorderStroke(1.dp, colors.border),
-                            modifier = Modifier.clickable { selectedDayOffset = idx }
+                },
+                bottomContent = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                            ) {
-                                Text(
-                                    text = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (active) colors.onPrimary else colors.textMuted
-                                )
-                                Text(
-                                    text = "${d.dayOfMonth}",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (active) colors.onPrimary else colors.textPrimary
-                                )
+                            FilterChip(
+                                selected = !followingOnly,
+                                onClick = { followingOnly = false },
+                                label = { Text(stringResource(R.string.calendar_all_shows), fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                                shape = RoundedCornerShape(50)
+                            )
+                            FilterChip(
+                                selected = followingOnly,
+                                onClick = { followingOnly = true },
+                                label = { Text(stringResource(R.string.calendar_following_only), fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.primary, selectedLabelColor = colors.onPrimary),
+                                shape = RoundedCornerShape(50)
+                            )
+                        }
+
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(days.indices.toList(), key = { it }) { idx ->
+                                val d = days[idx]
+                                val active = selectedDayOffset == idx
+                                Surface(
+                                    color = if (active) colors.primary else colors.surface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = if (active) null else BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier.clickable { selectedDayOffset = idx }
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                    ) {
+                                        Text(
+                                            text = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (active) colors.onPrimary else colors.textMuted
+                                        )
+                                        Text(
+                                            text = "${d.dayOfMonth}",
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (active) colors.onPrimary else colors.textPrimary
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
+            )
         },
         modifier = modifier
     ) { padding ->
@@ -227,7 +226,9 @@ fun AnimeCalendarScreen(
                 LazyColumn(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
                 ) {
                     items(filtered, key = { it.scheduleId }) { entry ->
                         val isFollowed = entry.anime.anilistId in followedIds

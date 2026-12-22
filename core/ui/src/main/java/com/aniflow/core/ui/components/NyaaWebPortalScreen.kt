@@ -469,7 +469,9 @@ object NyaaWebViewPool {
         } else {
             view.evaluateJavascript(CLEAR_DARK_CSS_JS, null)
         }
-        if (applyMobileFit) {
+        val currentHost = runCatching { java.net.URI(view.url.orEmpty()).host.orEmpty().lowercase() }.getOrDefault("")
+        val isNyaaHost = currentHost.isBlank() || currentHost.contains("nyaa")
+        if (applyMobileFit && isNyaaHost) {
             view.evaluateJavascript(
                 buildMobileFitCssJs(isDark = if (applySkin) isDark else false, accentHex = accentHex),
                 null
@@ -477,10 +479,12 @@ object NyaaWebViewPool {
         } else {
             view.evaluateJavascript(CLEAR_MOBILE_FIT_CSS_JS, null)
         }
-        view.evaluateJavascript(
-            buildDomEnhancerAndObserverJs(accentHex = accentHex, enableMultiSelect = applyMultiSelect),
-            null
-        )
+        if (isNyaaHost) {
+            view.evaluateJavascript(
+                buildDomEnhancerAndObserverJs(accentHex = accentHex, enableMultiSelect = applyMultiSelect),
+                null
+            )
+        }
     }
 
     fun applyViewportMode(webView: WebView, mobileFitEnabled: Boolean) {
@@ -962,6 +966,37 @@ fun NyaaWebPortalScreen(
                                             prefs.setNyaaMirror(mirror)
                                             currentUrl = mirror
                                             webViewRef?.loadUrl(mirror)
+                                        }
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.portal_companion_sites),
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = colors.primary,
+                                            fontSize = 11.5.sp
+                                        )
+                                    },
+                                    enabled = false,
+                                    onClick = {}
+                                )
+                                listOf(
+                                    "AnimeTosho" to "https://animetosho.org/",
+                                    "SeaDex (Best Releases)" to "https://releases.moe/",
+                                    "SubDL (AR/EN Subtitles)" to "https://subdl.com/",
+                                    "LiveChart.me" to "https://www.livechart.me/",
+                                    "MyAnimeList" to "https://myanimelist.net/",
+                                    "AniList" to "https://anilist.co/"
+                                ).forEach { (siteName, siteUrl) ->
+                                    DropdownMenuItem(
+                                        text = { Text(siteName) },
+                                        leadingIcon = { Icon(Icons.Default.Public, contentDescription = null) },
+                                        onClick = {
+                                            overflowExpanded = false
+                                            currentUrl = siteUrl
+                                            webViewRef?.loadUrl(siteUrl)
                                         }
                                     )
                                 }

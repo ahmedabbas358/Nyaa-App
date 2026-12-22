@@ -1,11 +1,9 @@
 package com.aniflow.navigation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -94,7 +91,7 @@ fun AppShell(
     forceHideBottomDock: Boolean = false,
     onQuickImportClick: () -> Unit = {},
     stagedCount: Int = 0,
-    activeDownloadTitle: String? = null,
+    @Suppress("UNUSED_PARAMETER") activeDownloadTitle: String? = null,
     @Suppress("UNUSED_PARAMETER") activeDownloadSpeed: String? = null,
     @Suppress("UNUSED_PARAMETER") activeDownloadProgress: Float = 0f,
     @Suppress("UNUSED_PARAMETER") isDownloadActive: Boolean = false,
@@ -114,13 +111,9 @@ fun AppShell(
 
     val isTopLevelRoute = mainBottomNavDestinations.any { dest ->
         currentRoute == dest.route.route ||
-            (dest.route == ScreenRoute.Explore && currentRoute?.startsWith("explore") == true) ||
             (dest.route == ScreenRoute.NyaaPortal && currentRoute?.startsWith("nyaa_portal") == true)
     }
     val dockVisible = isTopLevelRoute && !isImeVisible && !forceHideBottomDock
-    val showStagedPill = stagedCount > 0 &&
-        dockVisible &&
-        currentRoute != ScreenRoute.Downloads.route
 
     val keyModifier = Modifier.onKeyEvent { keyEvent ->
         if (keyEvent.isCtrlPressed && keyEvent.key == Key.K) {
@@ -155,33 +148,12 @@ fun AppShell(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (dockVisible) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        AnimatedVisibility(visible = showStagedPill) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(colors.background)
-                                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                            ) {
-                                StagedRelayPill(
-                                    stagedCount = stagedCount,
-                                    previewTitle = activeDownloadTitle,
-                                    onClick = {
-                                        mainBottomNavDestinations.firstOrNull { it.route == ScreenRoute.Downloads }
-                                            ?.let(navigateTopLevel)
-                                            ?: navController.navigate(ScreenRoute.Downloads.route) { launchSingleTop = true }
-                                    }
-                                )
-                            }
-                        }
-                        PrecisionDockedBottomBar(
-                            destinations = mainBottomNavDestinations,
-                            currentRoute = currentRoute,
-                            stagedCount = stagedCount,
-                            onSelect = navigateTopLevel
-                        )
-                    }
+                    PrecisionDockedBottomBar(
+                        destinations = mainBottomNavDestinations,
+                        currentRoute = currentRoute,
+                        stagedCount = stagedCount,
+                        onSelect = navigateTopLevel
+                    )
                 }
             },
             modifier = Modifier
@@ -417,56 +389,6 @@ private fun PrecisionDockedBottomBar(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun StagedRelayPill(
-    stagedCount: Int,
-    previewTitle: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = AniFlowTheme.colors
-    Surface(
-        color = colors.surfaceElevated,
-        shape = RoundedCornerShape(50),
-        shadowElevation = 6.dp,
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.55f)),
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(colors.primary)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Launch,
-                    contentDescription = null,
-                    tint = colors.onPrimary,
-                    modifier = Modifier.size(12.dp)
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (!previewTitle.isNullOrBlank()) {
-                    "$stagedCount staged • ${previewTitle.take(26)}"
-                } else {
-                    "$stagedCount staged in Relay Queue"
-                },
-                color = colors.textPrimary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

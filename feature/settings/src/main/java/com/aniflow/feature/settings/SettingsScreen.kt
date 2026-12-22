@@ -1184,6 +1184,61 @@ fun SettingsScreen(
                 }
             }
 
+            // 4.65 Comfort & Smart Integrations (AniSkip, Clipboard Detector, Filler Filter Default)
+            item {
+                Column {
+                    AniSectionHeader(
+                        title = stringResource(R.string.settings_comfort_title),
+                        subtitle = stringResource(R.string.settings_comfort_subtitle)
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = colors.surface),
+                        shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            AniSettingRow(
+                                title = stringResource(R.string.settings_auto_skip_title),
+                                description = stringResource(R.string.settings_auto_skip_desc),
+                                icon = Icons.Default.Tune,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.autoSkipIntroOutro,
+                                        onCheckedChange = { prefs.setAutoSkipIntroOutro(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                            AniSettingRow(
+                                title = stringResource(R.string.settings_clipboard_title),
+                                description = stringResource(R.string.settings_clipboard_desc),
+                                icon = Icons.Default.Palette,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.clipboardLinkDetectorEnabled,
+                                        onCheckedChange = { prefs.setClipboardLinkDetectorEnabled(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                            AniSettingRow(
+                                title = stringResource(R.string.settings_hide_fillers_title),
+                                description = stringResource(R.string.settings_hide_fillers_desc),
+                                icon = Icons.Default.Tune,
+                                trailingContent = {
+                                    Switch(
+                                        checked = brokerState.hideFillerEpisodesDefault,
+                                        onCheckedChange = { prefs.setHideFillerEpisodesDefault(it) },
+                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             // 4.7 Security & Legal Compliance
             item {
                 Column {

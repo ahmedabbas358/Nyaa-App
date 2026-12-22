@@ -18,19 +18,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
@@ -71,6 +72,7 @@ import com.aniflow.core.ui.theme.AppSpacing
 import com.aniflow.core.ui.theme.AppTypography
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
 import com.aniflow.core.ui.theme.ThemeMode
+import com.aniflow.core.ui.util.BidiFormatter
 import com.aniflow.core.ui.util.GitHubUpdateChecker
 import com.aniflow.core.ui.util.TorrentClientBridge
 
@@ -103,12 +105,12 @@ fun MoreScreen(
     onNavigateToSettings: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
-    onNavigateToPortal: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToPortal: () -> Unit = {},
     onNavigateToImport: () -> Unit = {},
-    onNavigateToRelay: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToRelay: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToPlayer: () -> Unit = {},
-    onNavigateToSearch: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onNavigateToSearch: () -> Unit = {},
     onNavigateToMyAnime: () -> Unit = {},
     onNavigateToCalendar: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -210,85 +212,77 @@ fun MoreScreen(
                 }
             }
 
-            // Quick Tools Row (Video Player + Nyaa Search + My Anime + Calendar)
+            // 2×2 Executive Quick-Launch Bento Grid (zero duplication with bottom bar)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        Surface(
-                            color = colors.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.border),
-                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToMyAnime)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.nav_my_anime),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.primary
-                                )
-                            }
-                        }
-                        Surface(
-                            color = colors.surface,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, colors.border),
-                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToCalendar)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.nav_calendar),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary
-                                )
-                            }
-                        }
+                        BentoPastelCard(
+                            title = stringResource(R.string.nav_my_anime),
+                            subtitle = "${libState.entries.size} tracked",
+                            metricBadge = "${libStats.totalEpisodesWatched} EP",
+                            containerColor = colors.pastelCardA,
+                            contentColor = colors.onPastelCardA,
+                            icon = Icons.Default.Bookmark,
+                            onClick = onNavigateToMyAnime,
+                            modifier = Modifier.weight(1f)
+                        )
+                        BentoPastelCard(
+                            title = stringResource(R.string.nav_calendar),
+                            subtitle = stringResource(R.string.calendar_title),
+                            metricBadge = "7D",
+                            containerColor = colors.pastelCardB,
+                            contentColor = colors.onPastelCardB,
+                            icon = Icons.Default.CalendarToday,
+                            onClick = onNavigateToCalendar,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Surface(
                             color = colors.surface,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, colors.border),
-                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToPlayer)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onNavigateToPlayer)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                                modifier = Modifier.padding(vertical = 13.dp, horizontal = 10.dp)
                             ) {
+                                Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = stringResource(R.string.detail_play_video),
-                                    fontSize = 12.sp,
+                                    text = stringResource(R.string.more_tile_player),
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = colors.textPrimary
+                                    color = colors.textPrimary,
+                                    maxLines = 1
                                 )
                             }
                         }
                         Surface(
                             color = colors.surface,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, colors.border),
-                            modifier = Modifier.weight(1f).clickable(onClick = onNavigateToSearch)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(onClick = onNavigateToImport)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp)
+                                modifier = Modifier.padding(vertical = 13.dp, horizontal = 10.dp)
                             ) {
+                                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(7.dp))
                                 Text(
-                                    text = stringResource(R.string.nav_search),
-                                    fontSize = 12.sp,
+                                    text = stringResource(R.string.more_tile_paste),
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = colors.primary
+                                    color = colors.textPrimary,
+                                    maxLines = 1
                                 )
                             }
                         }
@@ -296,7 +290,7 @@ fun MoreScreen(
                 }
             }
 
-            // Live Broker Environment Status Strip
+            // Live Broker Environment Status Strip (Bidi-isolated mirror host)
             item {
                 Surface(
                     color = colors.surface,
@@ -309,11 +303,11 @@ fun MoreScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(Icons.Default.Public, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Mirror: $activeMirrorHost",
+                                text = stringResource(R.string.more_mirror_label, BidiFormatter.isolateLtr(activeMirrorHost)),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary
@@ -321,7 +315,7 @@ fun MoreScreen(
                         }
                         Surface(color = colors.primarySubtle, shape = RoundedCornerShape(50)) {
                             Text(
-                                text = "$installedClientsCount client${if (installedClientsCount == 1) "" else "s"} ready",
+                                text = stringResource(R.string.more_clients_ready, installedClientsCount),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.primary,
@@ -332,41 +326,11 @@ fun MoreScreen(
                 }
             }
 
-            // Bento Broker Quick Cards
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    BentoPastelCard(
-                        title = "Live Nyaa Portal",
-                        subtitle = "Cookies & multi-select",
-                        metricBadge = "WEB",
-                        containerColor = colors.pastelCardA,
-                        contentColor = colors.onPastelCardA,
-                        icon = Icons.Default.Public,
-                        onClick = onNavigateToPortal,
-                        modifier = Modifier.weight(1f)
-                    )
-                    BentoPastelCard(
-                        title = "Batch Paste",
-                        subtitle = "Magnets & Nyaa URLs",
-                        metricBadge = "IMPORT",
-                        containerColor = colors.pastelCardB,
-                        contentColor = colors.onPastelCardB,
-                        icon = Icons.AutoMirrored.Filled.PlaylistAdd,
-                        onClick = onNavigateToImport,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            // Group 1: Library & Relay
+            // Group 1: Library & Collections
             item {
                 Column {
                     AniSectionHeader(
-                        title = stringResource(R.string.more_group_library),
-                        subtitle = "Favorites, pinned uploaders, saved queries, and export routing"
+                        title = stringResource(R.string.more_group_library)
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
@@ -376,35 +340,34 @@ fun MoreScreen(
                     ) {
                         Column {
                             AniSettingRow(
-                                title = "Relay Hub",
-                                description = "Staged links, verified .torrents, and Aria2/qBittorrent dispatch",
-                                currentValue = "$installedClientsCount app${if (installedClientsCount == 1) "" else "s"}",
-                                icon = Icons.AutoMirrored.Filled.Launch,
-                                onClick = onNavigateToRelay
-                            )
-                            AniSettingRow(
-                                title = "Favorites & Uploaders",
-                                description = "Bookmarked releases and pinned sub groups",
+                                title = stringResource(R.string.more_item_favorites),
+                                description = stringResource(R.string.more_item_favorites_desc),
                                 currentValue = "${collectionsState.favoriteReleases.size} • ${collectionsState.pinnedUploaders.size}",
                                 icon = Icons.Default.Favorite,
                                 onClick = onNavigateToFavorites
                             )
                             AniSettingRow(
-                                title = "Saved Searches",
-                                description = "Re-run monitored Nyaa queries & trust filters in 1 tap",
+                                title = stringResource(R.string.more_item_saved_searches),
+                                description = stringResource(R.string.more_item_saved_searches_desc),
                                 currentValue = "${collectionsState.savedSearches.size}",
                                 icon = Icons.Default.BookmarkBorder,
                                 onClick = onNavigateToSavedSearches
                             )
                             AniSettingRow(
-                                title = "Export Folders & Storage",
-                                description = "Locations for .torrent, .txt, and .zip batch packs",
+                                title = stringResource(R.string.more_item_notifications),
+                                description = stringResource(R.string.more_item_notifications_desc),
+                                icon = Icons.Default.Notifications,
+                                onClick = onNavigateToNotifications
+                            )
+                            AniSettingRow(
+                                title = stringResource(R.string.more_item_storage),
+                                description = stringResource(R.string.more_item_storage_desc),
                                 icon = Icons.Default.Storage,
                                 onClick = onNavigateToStorage
                             )
                             AniSettingRow(
-                                title = "Activity History",
-                                description = "Recent search and relay execution logs",
+                                title = stringResource(R.string.more_item_history),
+                                description = stringResource(R.string.more_item_history_desc),
                                 icon = Icons.Default.History,
                                 onClick = onNavigateToHistory
                             )
@@ -417,8 +380,7 @@ fun MoreScreen(
             item {
                 Column {
                     AniSectionHeader(
-                        title = stringResource(R.string.more_group_system),
-                        subtitle = "Themes, remote servers, mirror health, and updates"
+                        title = stringResource(R.string.more_group_system)
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
@@ -428,32 +390,32 @@ fun MoreScreen(
                     ) {
                         Column {
                             AniSettingRow(
-                                title = "Theme Studio & Servers",
-                                description = "Daylight/Obsidian, 5 accents, Aria2 RPC & qBittorrent",
+                                title = stringResource(R.string.more_item_settings),
+                                description = stringResource(R.string.more_item_settings_desc),
                                 icon = Icons.Default.Settings,
                                 onClick = onNavigateToSettings
                             )
                             AniSettingRow(
-                                title = "Automation Dashboard",
-                                description = "Live sync intervals, safety limits, and alert triggers",
+                                title = stringResource(R.string.more_item_automation),
+                                description = stringResource(R.string.more_item_automation_desc),
                                 icon = Icons.Default.AutoMode,
                                 onClick = onNavigateToAutomation
                             )
                             AniSettingRow(
-                                title = "Quality Profiles",
-                                description = "Preferred resolution, codec, and audio defaults",
+                                title = stringResource(R.string.more_item_profiles),
+                                description = stringResource(R.string.more_item_profiles_desc),
                                 icon = Icons.Default.Tune,
                                 onClick = onNavigateToProfiles
                             )
                             AniSettingRow(
-                                title = "System Diagnostics",
-                                description = "Mirror latency checks and network health",
+                                title = stringResource(R.string.more_item_diagnostics),
+                                description = stringResource(R.string.more_item_diagnostics_desc),
                                 icon = Icons.Default.Healing,
                                 onClick = onNavigateToDiagnostics
                             )
                             AniSettingRow(
-                                title = "About & Developer",
-                                description = "Version ${GitHubUpdateChecker.getInstalledVersionName(context)} — Ahmed Abbas & GitHub Updates",
+                                title = stringResource(R.string.more_item_about),
+                                description = "v${GitHubUpdateChecker.getInstalledVersionName(context)} — ${GitHubUpdateChecker.DEVELOPER_NAME}",
                                 icon = Icons.Default.Info,
                                 onClick = onNavigateToAbout
                             )

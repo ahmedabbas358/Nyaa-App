@@ -610,7 +610,7 @@ fun HomeScreen(
     var batchModalReleases by remember { mutableStateOf<List<ReleaseUiModel>?>(null) }
     var availableUpdate by remember { mutableStateOf<GitHubReleaseInfo?>(null) }
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var homePlatformMode by remember { mutableStateOf(0) } // 0 = Discover (Anime Platform), 1 = Nyaa Live Feed
+    val homePlatformMode = brokerSettings.homeDefaultTab // 0 = Discover, 1 = Nyaa Live Feed
 
     LaunchedEffect(brokerSettings.autoCheckUpdates) {
         if (brokerSettings.autoCheckUpdates && availableUpdate == null) {
@@ -661,7 +661,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "$activeMirrorHost • Multi-Download Broker",
+                                text = "${BidiFormatter.isolateLtr(activeMirrorHost)} • ${stringResource(R.string.home_subtitle)}",
                                 style = AppTypography.Caption.copy(fontSize = 11.sp),
                                 color = colors.textSecondary,
                                 maxLines = 1,
@@ -770,7 +770,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(50),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { homePlatformMode = idx }
+                                .clickable { brokerPrefs.setHomeDefaultTab(idx) }
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -781,54 +781,6 @@ fun HomeScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (active) colors.onPrimary else colors.textSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Compact Quick-Access Strip (My Anime, Calendar, Search, Portal, Relay)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
-                ) {
-                    val quickItems = listOf(
-                        Triple(Icons.Default.Bookmark, R.string.home_quick_my_anime, onNavigateToMyAnime),
-                        Triple(Icons.Default.CalendarToday, R.string.home_quick_calendar, onNavigateToCalendar),
-                        Triple(Icons.Default.Search, R.string.nav_search, onNavigateToSearch),
-                        Triple(Icons.Default.Public, R.string.nav_portal, { onOpenPortal(null) }),
-                        Triple(Icons.AutoMirrored.Filled.Launch, R.string.home_action_relay, onNavigateToDownloads)
-                    )
-                    items(quickItems.size) { idx ->
-                        val (iconVec, labelRes, action) = quickItems[idx]
-                        val isRelayWithStaged = idx == 4 && stagedReleaseIds.isNotEmpty()
-                        Surface(
-                            color = if (isRelayWithStaged) colors.primarySubtle else colors.surface,
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isRelayWithStaged) colors.primary.copy(alpha = 0.55f) else colors.border
-                            ),
-                            modifier = Modifier.clickable(onClick = action)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = iconVec,
-                                    contentDescription = null,
-                                    tint = if (isRelayWithStaged) colors.primary else colors.textSecondary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = if (isRelayWithStaged) "${stringResource(labelRes)} (${stagedReleaseIds.size})" else stringResource(labelRes),
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isRelayWithStaged) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    color = if (isRelayWithStaged) colors.primary else colors.textPrimary,
-                                    maxLines = 1
                                 )
                             }
                         }
@@ -915,6 +867,8 @@ fun HomeScreen(
                                 onNavigateToDownloads = onNavigateToDownloads,
                                 onNavigateToImport = onNavigateToImport,
                                 onNavigateToFavorites = onNavigateToFavorites,
+                                onNavigateToMyAnime = onNavigateToMyAnime,
+                                onNavigateToCalendar = onNavigateToCalendar,
                                 onSearchUploader = onSearchUploader,
                                 onRunSavedSearch = onRunSavedSearch,
                                 onOpenPortal = { onOpenPortal(null) },
@@ -986,7 +940,7 @@ fun HomeScreen(
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Stage", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
+                                        Text(stringResource(R.string.home_action_stage), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                                     }
                                 }
                                 Button(
@@ -998,7 +952,7 @@ fun HomeScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(Modifier.width(5.dp))
-                                    Text("Relay", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.home_action_relay), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -1090,6 +1044,8 @@ private fun HomeDashboardContent(
     onNavigateToDownloads: () -> Unit,
     onNavigateToImport: () -> Unit,
     onNavigateToFavorites: () -> Unit,
+    onNavigateToMyAnime: () -> Unit,
+    onNavigateToCalendar: () -> Unit,
     onSearchUploader: (String) -> Unit,
     onRunSavedSearch: (query: String, categoryCode: String, filterMode: String) -> Unit,
     onOpenPortal: () -> Unit,
@@ -1176,35 +1132,29 @@ private fun HomeDashboardContent(
                         onToggleFavorite = onToggleFavorite
                     )
 
-                    // Slim Quick Utility Strip (Search + Portal + Batch Paste + Relay Hub)
+                    // Slim Quick Utility Strip (My Anime + Calendar + Batch Paste) — avoids duplicating bottom bar
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         HomeQuickActionChip(
-                            icon = Icons.Default.Search,
-                            label = stringResource(R.string.nav_search),
-                            onClick = onNavigateToSearch,
+                            icon = Icons.Default.Bookmark,
+                            label = stringResource(R.string.home_quick_my_anime),
+                            onClick = onNavigateToMyAnime,
                             modifier = Modifier.weight(1f)
                         )
                         HomeQuickActionChip(
-                            icon = Icons.Default.Public,
-                            label = stringResource(R.string.nav_portal),
-                            onClick = onOpenPortal,
+                            icon = Icons.Default.CalendarToday,
+                            label = stringResource(R.string.home_quick_calendar),
+                            onClick = onNavigateToCalendar,
                             modifier = Modifier.weight(1f)
                         )
                         HomeQuickActionChip(
                             icon = Icons.AutoMirrored.Filled.PlaylistAdd,
                             label = stringResource(R.string.home_action_paste),
+                            highlighted = stagedCount > 0,
                             onClick = onNavigateToImport,
                             modifier = Modifier.weight(1f)
-                        )
-                        HomeQuickActionChip(
-                            icon = Icons.AutoMirrored.Filled.Launch,
-                            label = if (stagedCount > 0) "${stringResource(R.string.home_action_relay)} ($stagedCount)" else stringResource(R.string.home_action_relay),
-                            highlighted = stagedCount > 0,
-                            onClick = onNavigateToDownloads,
-                            modifier = Modifier.weight(1.1f)
                         )
                     }
                 }
@@ -1228,8 +1178,16 @@ private fun HomeDashboardContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(HomeQuickFilter.values()) { filter ->
+                    val labelRes = when (filter) {
+                        HomeQuickFilter.All -> R.string.home_filter_all
+                        HomeQuickFilter.AnimeEng -> R.string.home_filter_anime_eng
+                        HomeQuickFilter.Trusted -> R.string.home_filter_trusted
+                        HomeQuickFilter.Batches -> R.string.home_filter_batches
+                        HomeQuickFilter.Raw -> R.string.home_filter_raw
+                        HomeQuickFilter.TopSeeded -> R.string.home_filter_top_seeded
+                    }
                     BentoPillChip(
-                        label = filter.label,
+                        label = stringResource(labelRes),
                         selected = state.selectedQuickFilter == filter,
                         onClick = { onQuickFilterSelected(filter) }
                     )
@@ -1920,9 +1878,9 @@ private fun HomeBrokerReleaseCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "Stage", tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+                            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = stringResource(R.string.home_action_stage), tint = colors.textPrimary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Stage", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                            Text(stringResource(R.string.home_action_stage), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
                         }
                     }
                     Surface(
@@ -1934,9 +1892,9 @@ private fun HomeBrokerReleaseCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = "Relay", tint = colors.onPrimary, modifier = Modifier.size(13.dp))
+                            Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = stringResource(R.string.home_action_relay), tint = colors.onPrimary, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Relay", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
+                            Text(stringResource(R.string.home_action_relay), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = colors.onPrimary)
                         }
                     }
                 }

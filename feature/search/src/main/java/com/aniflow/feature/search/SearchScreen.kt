@@ -43,6 +43,7 @@ import com.aniflow.core.ui.settings.UserCollectionsStore
 import com.aniflow.core.ui.util.TorrentClientBridge
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
@@ -142,6 +143,8 @@ fun SearchScreen(
     onAnimeClick: (String) -> Unit = {},
     onReleaseClick: (String) -> Unit = {},
     onOpenPortal: (String?) -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    catalogTabContent: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -153,6 +156,7 @@ fun SearchScreen(
     val colors = AniFlowTheme.colors
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val bottomDockPadding = LocalBottomBarPadding.current
+    val activeSearchTab = if (catalogTabContent != null) brokerSettings.searchDefaultTab else 0
 
     // IME-safe local text buffer: never fights Android composing spans on spacebar!
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
@@ -194,134 +198,205 @@ fun SearchScreen(
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(colors.background)
                         .statusBarsPadding()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = localQuery,
-                        onValueChange = { next ->
-                            localQuery = next
-                            viewModel.onEvent(SearchUiEvent.QueryChanged(next))
-                        },
-                        placeholder = {
-                            Text(
-                                "Search Nyaa, anime, uploader…",
-                                style = AppTypography.Caption,
-                                color = colors.textMuted,
-                                maxLines = 1
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary, modifier = Modifier.size(18.dp))
-                        },
-                        trailingIcon = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (localQuery.trim().isNotEmpty()) {
-                                    IconButton(
-                                        onClick = {
-                                            collectionsStore.addSavedSearch(
-                                                query = localQuery,
-                                                categoryCode = uiState.nyaaCategoryCode,
-                                                filterMode = uiState.nyaaFilterMode
-                                            )
-                                            Toast.makeText(context, "Saved search: ${localQuery.trim()}", Toast.LENGTH_SHORT).show()
-                                        }
+                    if (catalogTabContent != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            if (onBack != null) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            listOf(
+                                0 to stringResource(R.string.search_tab_nyaa),
+                                1 to stringResource(R.string.search_tab_catalog)
+                            ).forEach { (idx, label) ->
+                                val active = activeSearchTab == idx
+                                Surface(
+                                    color = if (active) colors.primary else colors.surfaceVariant,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { brokerPrefs.setSearchDefaultTab(idx) }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(vertical = 8.dp)
                                     ) {
-                                        Icon(Icons.Default.BookmarkAdd, contentDescription = "Save Search", tint = colors.primary, modifier = Modifier.size(19.dp))
-                                    }
-                                    IconButton(onClick = {
-                                        localQuery = ""
-                                        viewModel.onEvent(SearchUiEvent.ClearQuery)
-                                    }) {
-                                        Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textMuted)
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (active) colors.onPrimary else colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
-                        },
-                        singleLine = true,
-                        textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = colors.textPrimary),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
-                        shape = RoundedCornerShape(50),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.primary,
-                            unfocusedBorderColor = colors.border,
-                            focusedContainerColor = colors.surface,
-                            unfocusedContainerColor = colors.surface
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    )
-
-                    IconButton(
-                        onClick = {
-                            val nextMode = when (brokerSettings.feedDisplayMode) {
-                                FeedDisplayMode.PosterCards -> FeedDisplayMode.PosterGrid
-                                FeedDisplayMode.PosterGrid -> FeedDisplayMode.CompactList
-                                FeedDisplayMode.CompactList -> FeedDisplayMode.PosterCards
-                            }
-                            brokerPrefs.setFeedDisplayMode(nextMode)
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, CircleShape)
-                    ) {
-                        val viewIcon = when (brokerSettings.feedDisplayMode) {
-                            FeedDisplayMode.PosterCards -> Icons.Default.ViewAgenda
-                            FeedDisplayMode.PosterGrid -> Icons.Default.GridView
-                            FeedDisplayMode.CompactList -> Icons.AutoMirrored.Filled.ViewList
                         }
-                        Icon(viewIcon, contentDescription = "Cycle View Mode", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                     }
 
-                    IconButton(
-                        onClick = {
-                            val portalUrl = if (uiState.selectedUploaderFilter != null) {
-                                "$activeBaseMirror/user/${uiState.selectedUploaderFilter}"
-                            } else if (uiState.query.isNotBlank()) {
-                                "$activeBaseMirror/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}&q=${java.net.URLEncoder.encode(uiState.query, "UTF-8")}"
-                            } else {
-                                "$activeBaseMirror/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}"
-                            }
-                            onOpenPortal(portalUrl)
-                        },
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, CircleShape)
-                    ) {
-                        Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = colors.primary, modifier = Modifier.size(18.dp))
-                    }
-
-                    Box(contentAlignment = Alignment.TopEnd) {
-                        IconButton(
-                            onClick = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(true)) },
+                    if (activeSearchTab == 0) {
+                        Row(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(colors.surface)
-                                .border(1.dp, if (hasActiveAdvancedFilters) colors.primary else colors.border, CircleShape)
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = if (catalogTabContent != null) 4.dp else 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = if (hasActiveAdvancedFilters) colors.primary else colors.textSecondary, modifier = Modifier.size(18.dp))
-                        }
-                        if (hasActiveAdvancedFilters) {
-                            Box(
+                            if (catalogTabContent == null && onBack != null) {
+                                IconButton(
+                                    onClick = onBack,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back",
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            OutlinedTextField(
+                                value = localQuery,
+                                onValueChange = { next ->
+                                    localQuery = next
+                                    viewModel.onEvent(SearchUiEvent.QueryChanged(next))
+                                },
+                                placeholder = {
+                                    Text(
+                                        stringResource(R.string.search_hint),
+                                        style = AppTypography.Caption,
+                                        color = colors.textMuted,
+                                        maxLines = 1
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = colors.primary, modifier = Modifier.size(18.dp))
+                                },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (localQuery.trim().isNotEmpty()) {
+                                            IconButton(
+                                                onClick = {
+                                                    collectionsStore.addSavedSearch(
+                                                        query = localQuery,
+                                                        categoryCode = uiState.nyaaCategoryCode,
+                                                        filterMode = uiState.nyaaFilterMode
+                                                    )
+                                                    Toast.makeText(context, "Saved search: ${localQuery.trim()}", Toast.LENGTH_SHORT).show()
+                                                }
+                                            ) {
+                                                Icon(Icons.Default.BookmarkAdd, contentDescription = "Save Search", tint = colors.primary, modifier = Modifier.size(19.dp))
+                                            }
+                                            IconButton(onClick = {
+                                                localQuery = ""
+                                                viewModel.onEvent(SearchUiEvent.ClearQuery)
+                                            }) {
+                                                Icon(Icons.Default.Clear, contentDescription = "Clear", tint = colors.textMuted)
+                                            }
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = colors.textPrimary),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
+                                shape = RoundedCornerShape(50),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.primary,
+                                    unfocusedBorderColor = colors.border,
+                                    focusedContainerColor = colors.surface,
+                                    unfocusedContainerColor = colors.surface
+                                ),
                                 modifier = Modifier
-                                    .padding(2.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.primary)
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
                             )
+
+                            IconButton(
+                                onClick = {
+                                    val nextMode = when (brokerSettings.feedDisplayMode) {
+                                        FeedDisplayMode.PosterCards -> FeedDisplayMode.PosterGrid
+                                        FeedDisplayMode.PosterGrid -> FeedDisplayMode.CompactList
+                                        FeedDisplayMode.CompactList -> FeedDisplayMode.PosterCards
+                                    }
+                                    brokerPrefs.setFeedDisplayMode(nextMode)
+                                },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.border, CircleShape)
+                            ) {
+                                val viewIcon = when (brokerSettings.feedDisplayMode) {
+                                    FeedDisplayMode.PosterCards -> Icons.Default.ViewAgenda
+                                    FeedDisplayMode.PosterGrid -> Icons.Default.GridView
+                                    FeedDisplayMode.CompactList -> Icons.AutoMirrored.Filled.ViewList
+                                }
+                                Icon(viewIcon, contentDescription = "Cycle View Mode", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    val portalUrl = if (uiState.selectedUploaderFilter != null) {
+                                        "$activeBaseMirror/user/${uiState.selectedUploaderFilter}"
+                                    } else if (uiState.query.isNotBlank()) {
+                                        "$activeBaseMirror/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}&q=${java.net.URLEncoder.encode(uiState.query, "UTF-8")}"
+                                    } else {
+                                        "$activeBaseMirror/?f=${uiState.nyaaFilterMode}&c=${uiState.nyaaCategoryCode}"
+                                    }
+                                    onOpenPortal(portalUrl)
+                                },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.border, CircleShape)
+                            ) {
+                                Icon(Icons.Default.Public, contentDescription = "Open in Live Portal", tint = colors.primary, modifier = Modifier.size(18.dp))
+                            }
+
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                IconButton(
+                                    onClick = { viewModel.onEvent(SearchUiEvent.SetFilterSheetVisible(true)) },
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surface)
+                                        .border(1.dp, if (hasActiveAdvancedFilters) colors.primary else colors.border, CircleShape)
+                                ) {
+                                    Icon(Icons.Default.FilterList, contentDescription = "Filters", tint = if (hasActiveAdvancedFilters) colors.primary else colors.textSecondary, modifier = Modifier.size(18.dp))
+                                }
+                                if (hasActiveAdvancedFilters) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(2.dp)
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.primary)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -333,6 +408,10 @@ fun SearchScreen(
                     .fillMaxSize()
                     .padding(padding)
             ) {
+                if (activeSearchTab == 1 && catalogTabContent != null) {
+                    catalogTabContent(Modifier.weight(1f).fillMaxWidth())
+                    return@Column
+                }
                 // 1. Nyaa Parent Category Pill Bar (All 7 root groups)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
