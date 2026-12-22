@@ -70,9 +70,19 @@ data class BrokerSettingsSnapshot(
     val searchDefaultTab: Int = 0,
     val autoSkipIntroOutro: Boolean = false,
     val clipboardLinkDetectorEnabled: Boolean = true,
-    val hideFillerEpisodesDefault: Boolean = false
+    val hideFillerEpisodesDefault: Boolean = false,
+    val anilistClientId: String = "",
+    val anilistUsername: String = "",
+    val anilistAccessToken: String = "",
+    val anilistAutoSync: Boolean = true,
+    val transmissionUrl: String = "",
+    val transmissionUsername: String = "",
+    val transmissionPassword: String = "",
+    val realDebridApiKey: String = ""
 ) {
     val isMalOAuthConnected: Boolean get() = malAccessToken.isNotBlank()
+    val isAniListConnected: Boolean get() = anilistAccessToken.isNotBlank()
+    val isRealDebridConfigured: Boolean get() = realDebridApiKey.isNotBlank()
 }
 
 /**
@@ -160,7 +170,15 @@ class AppBrokerPreferences private constructor(context: Context) {
             searchDefaultTab = prefs.getInt(KEY_SEARCH_DEFAULT_TAB, 0).coerceIn(0, 1),
             autoSkipIntroOutro = prefs.getBoolean(KEY_AUTO_SKIP_INTRO_OUTRO, false),
             clipboardLinkDetectorEnabled = prefs.getBoolean(KEY_CLIPBOARD_LINK_DETECTOR, true),
-            hideFillerEpisodesDefault = prefs.getBoolean(KEY_HIDE_FILLER_EPISODES_DEFAULT, false)
+            hideFillerEpisodesDefault = prefs.getBoolean(KEY_HIDE_FILLER_EPISODES_DEFAULT, false),
+            anilistClientId = prefs.getString(KEY_ANILIST_CLIENT_ID, "") ?: "",
+            anilistUsername = prefs.getString(KEY_ANILIST_USERNAME, "") ?: "",
+            anilistAccessToken = readAndMigrateSecret(KEY_ANILIST_ACCESS_TOKEN, KEY_ANILIST_ACCESS_TOKEN),
+            anilistAutoSync = prefs.getBoolean(KEY_ANILIST_AUTO_SYNC, true),
+            transmissionUrl = prefs.getString(KEY_TRANSMISSION_URL, "") ?: "",
+            transmissionUsername = prefs.getString(KEY_TRANSMISSION_USER, "") ?: "",
+            transmissionPassword = readAndMigrateSecret(KEY_TRANSMISSION_PASS, KEY_TRANSMISSION_PASS),
+            realDebridApiKey = readAndMigrateSecret(KEY_REAL_DEBRID_API_KEY, KEY_REAL_DEBRID_API_KEY)
         )
     }
 
@@ -471,11 +489,60 @@ class AppBrokerPreferences private constructor(context: Context) {
         _state.value = _state.value.copy(hideFillerEpisodesDefault = enabled)
     }
 
+    fun setAniListConfig(clientId: String, autoSync: Boolean) {
+        val cleanId = clientId.trim()
+        prefs.edit()
+            .putString(KEY_ANILIST_CLIENT_ID, cleanId)
+            .putBoolean(KEY_ANILIST_AUTO_SYNC, autoSync)
+            .apply()
+        _state.value = _state.value.copy(anilistClientId = cleanId, anilistAutoSync = autoSync)
+    }
+
+    fun setAniListToken(accessToken: String, username: String = _state.value.anilistUsername) {
+        val cleanTok = accessToken.trim()
+        val cleanUser = username.trim()
+        vault.putSecret(KEY_ANILIST_ACCESS_TOKEN, cleanTok)
+        prefs.edit().remove(KEY_ANILIST_ACCESS_TOKEN).putString(KEY_ANILIST_USERNAME, cleanUser).apply()
+        _state.value = _state.value.copy(anilistAccessToken = cleanTok, anilistUsername = cleanUser)
+    }
+
+    fun disconnectAniList() {
+        vault.putSecret(KEY_ANILIST_ACCESS_TOKEN, "")
+        prefs.edit().remove(KEY_ANILIST_ACCESS_TOKEN).putString(KEY_ANILIST_USERNAME, "").apply()
+        _state.value = _state.value.copy(anilistAccessToken = "", anilistUsername = "")
+    }
+
+    fun setTransmissionConfig(url: String, username: String, password: String) {
+        val cleanUrl = url.trim().trimEnd('/')
+        val cleanUser = username.trim()
+        vault.putSecret(KEY_TRANSMISSION_PASS, password)
+        prefs.edit()
+            .putString(KEY_TRANSMISSION_URL, cleanUrl)
+            .putString(KEY_TRANSMISSION_USER, cleanUser)
+            .remove(KEY_TRANSMISSION_PASS)
+            .apply()
+        _state.value = _state.value.copy(
+            transmissionUrl = cleanUrl,
+            transmissionUsername = cleanUser,
+            transmissionPassword = password
+        )
+    }
+
+    fun setRealDebridApiKey(apiKey: String) {
+        val clean = apiKey.trim()
+        vault.putSecret(KEY_REAL_DEBRID_API_KEY, clean)
+        prefs.edit().remove(KEY_REAL_DEBRID_API_KEY).apply()
+        _state.value = _state.value.copy(realDebridApiKey = clean)
+    }
+
     fun wipeAllCredentials() {
         vault.clearAll()
         disconnectMalOAuth()
+        disconnectAniList()
         setAria2Config("", "")
         setQbittorrentConfig("", "", "")
+        setTransmissionConfig("", "", "")
+        setRealDebridApiKey("")
     }
 
     private fun normalizeMirror(raw: String): String {
@@ -537,6 +604,14 @@ class AppBrokerPreferences private constructor(context: Context) {
         private const val KEY_AUTO_SKIP_INTRO_OUTRO = "auto_skip_intro_outro"
         private const val KEY_CLIPBOARD_LINK_DETECTOR = "clipboard_link_detector"
         private const val KEY_HIDE_FILLER_EPISODES_DEFAULT = "hide_filler_episodes_default"
+        private const val KEY_ANILIST_CLIENT_ID = "anilist_client_id"
+        private const val KEY_ANILIST_USERNAME = "anilist_username"
+        private const val KEY_ANILIST_ACCESS_TOKEN = "anilist_access_token"
+        private const val KEY_ANILIST_AUTO_SYNC = "anilist_auto_sync"
+        private const val KEY_TRANSMISSION_URL = "transmission_url"
+        private const val KEY_TRANSMISSION_USER = "transmission_user"
+        private const val KEY_TRANSMISSION_PASS = "transmission_pass"
+        private const val KEY_REAL_DEBRID_API_KEY = "real_debrid_api_key"
 
         @Volatile
         private var instance: AppBrokerPreferences? = null

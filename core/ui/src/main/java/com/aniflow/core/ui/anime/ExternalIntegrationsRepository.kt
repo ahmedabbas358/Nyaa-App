@@ -2,17 +2,24 @@ package com.aniflow.core.ui.anime
 
 import com.aniflow.core.common.anime.AniSkipInterval
 import com.aniflow.core.common.anime.AniSkipJsonParser
+import com.aniflow.core.common.anime.AnimeToshoEntry
+import com.aniflow.core.common.anime.AnimeToshoJsonParser
 import com.aniflow.core.common.anime.EpisodeGuideEntry
 import com.aniflow.core.common.anime.JikanEpisodeGuideParser
 import com.aniflow.core.common.anime.SeaDexJsonParser
 import com.aniflow.core.common.anime.SeaDexReleasePick
+import com.aniflow.core.common.anime.TraceMoeJsonParser
+import com.aniflow.core.common.anime.TraceMoeMatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -43,6 +50,8 @@ object ExternalIntegrationsRepository {
     private val seaDexCache = ConcurrentHashMap<Int, TimedCache<List<SeaDexReleasePick>>>()
     private val episodeGuideCache = ConcurrentHashMap<Int, TimedCache<Map<Int, EpisodeGuideEntry>>>()
     private val malToAnilistCache = ConcurrentHashMap<Int, TimedCache<Int>>()
+    private val animeToshoCache = ConcurrentHashMap<String, TimedCache<List<AnimeToshoEntry>>>()
+    private const val TWO_HOURS_MS = 2L * 60L * 60L * 1000L
 
     suspend fun fetchAniSkipTimestamps(
         malId: Int,
@@ -157,5 +166,174 @@ object ExternalIntegrationsRepository {
             malToAnilistCache[malId] = TimedCache(resolved, now)
         }
         resultId
+    }
+
+    /**
+     * Fetches matching AnimeTosho entries (direct downloads + extracted subtitle attachments)
+     * by exact BitTorrent infoHash first, falling back to title search.
+     */
+    suspend fun fetchAnimeToshoEntries(
+        infoHash: String?,
+        fallbackQuery: String?
+    ): List<AnimeToshoEntry> = withContext(Dispatchers.IO) {
+        val queryTerm = infoHash?.trim()?.takeIf { it.length >= 32 }
+            ?: fallbackQuery?.trim()?.takeIf { it.length >= 3 }
+            ?: return@withContext emptyList()
+        val cacheKey = queryTerm.lowercase()
+        val now = System.currentTimeMillis()
+        animeToshoCache[cacheKey]?.takeIf { now - it.tsMs < TWO_HOURS_MS }?.let { return@withContext it.value }
+
+        val encoded = URLEncoder.encode(queryTerm, StandardCharsets.UTF_8.name())
+        val url = "https://feed.animetosho.org/json?qx=1&q=$encoded"
+        val entries = runCatching {
+            val req = Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) emptyList()
+                else AnimeToshoJsonParser.parseEntries(res.body?.string())
+            }
+        }.getOrDefault(emptyList())
+
+        val filtered = if (!infoHash.isNullOrBlank()) {
+            entries.filter { it.infoHash.equals(infoHash.trim(), ignoreCase = true) }.ifEmpty { entries.take(3) }
+        } else {
+            entries.take(3)
+        }
+        if (filtered.isNotEmpty()) {
+            animeToshoCache[cacheKey] = TimedCache(filtered, now)
+        }
+        filtered
+    }
+
+    /**
+     * Reverse-searches an anime screenshot image via the official trace.moe API.
+     */
+    suspend fun searchAnimeByScreenshot(
+        imageBytes: ByteArray,
+        mimeType: String = "image/jpeg"
+    ): Result<List<TraceMoeMatch>> = withContext(Dispatchers.IO) {
+        if (imageBytes.isEmpty()) return@withContext Result.failure(IllegalArgumentException("Empty image"))
+        runCatching {
+            val body = imageBytes.toRequestBody(mimeType.toMediaType())
+            val req = Request.Builder()
+                .url("https://api.trace.moe/search?anilistInfo")
+                .header("User-Agent", USER_AGENT)
+                .post(body)
+                .build()
+            client.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) {
+                    error("trace.moe HTTP ${res.code}: ${raw.take(120)}")
+                }
+                TraceMoeJsonParser.parseMatches(raw)
+            }
+        }
+    }
+
+    /**
+     * Validates a user-provided Real-Debrid API token (BYOK).
+     */
+    suspend fun testRealDebridConnection(apiKey: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val clean = apiKey.trim()
+        if (clean.isBlank()) return@withContext false to "Real-Debrid API key is empty"
+        try {
+            val req = Request.Builder()
+                .url("https://api.real-debrid.com/rest/1.0/user")
+                .header("Authorization", "Bearer $clean")
+                .header("User-Agent", USER_AGENT)
+                .get()
+                .build()
+            client.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) return@withContext false to "Real-Debrid HTTP ${res.code}"
+                val obj = JSONObject(raw)
+                val user = obj.optString("username", "User")
+                val type = obj.optString("type", "free")
+                true to "Connected: $user ($type)"
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "Failed reaching Real-Debrid")
+        }
+    }
+
+    /**
+     * Converts a magnet link into direct high-speed HTTPS stream/download URLs via user's Real-Debrid key.
+     */
+    suspend fun unrestrictMagnetViaRealDebrid(
+        apiKey: String,
+        magnetUri: String
+    ): Result<List<Pair<String, String>>> = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) return@withContext Result.failure(IllegalStateException("Configure Real-Debrid API key in Settings"))
+        if (!magnetUri.startsWith("magnet:?", ignoreCase = true)) {
+            return@withContext Result.failure(IllegalArgumentException("Real-Debrid requires a valid magnet URI"))
+        }
+        runCatching {
+            val auth = "Bearer $cleanKey"
+            // 1. Add magnet
+            val addReq = Request.Builder()
+                .url("https://api.real-debrid.com/rest/1.0/torrents/addMagnet")
+                .header("Authorization", auth)
+                .post(FormBody.Builder().add("magnet", magnetUri).build())
+                .build()
+            val torrentId = client.newCall(addReq).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("RD addMagnet HTTP ${res.code}: ${raw.take(100)}")
+                JSONObject(raw).getString("id")
+            }
+
+            // 2. Select all files
+            val selectReq = Request.Builder()
+                .url("https://api.real-debrid.com/rest/1.0/torrents/selectFiles/$torrentId")
+                .header("Authorization", auth)
+                .post(FormBody.Builder().add("files", "all").build())
+                .build()
+            client.newCall(selectReq).execute().use { res ->
+                if (res.code !in listOf(200, 202, 204)) {
+                    error("RD selectFiles HTTP ${res.code}")
+                }
+            }
+
+            // 3. Poll torrent info for hoster links
+            val infoReq = Request.Builder()
+                .url("https://api.real-debrid.com/rest/1.0/torrents/info/$torrentId")
+                .header("Authorization", auth)
+                .get()
+                .build()
+            val infoObj = client.newCall(infoReq).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("RD info HTTP ${res.code}")
+                JSONObject(raw)
+            }
+            val linksArr = infoObj.optJSONArray("links")
+            val status = infoObj.optString("status", "")
+            if (linksArr == null || linksArr.length() == 0) {
+                error("Torrent added to Real-Debrid (status: $status). It is still caching on RD servers.")
+            }
+
+            // 4. Unrestrict links (cap at 12 files per call to stay responsive)
+            val resolved = mutableListOf<Pair<String, String>>()
+            val limit = linksArr.length().coerceAtMost(12)
+            for (i in 0 until limit) {
+                val rdLink = linksArr.optString(i).takeIf { it.isNotBlank() } ?: continue
+                val unReq = Request.Builder()
+                    .url("https://api.real-debrid.com/rest/1.0/unrestrict/link")
+                    .header("Authorization", auth)
+                    .post(FormBody.Builder().add("link", rdLink).build())
+                    .build()
+                client.newCall(unReq).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val uObj = JSONObject(res.body?.string().orEmpty())
+                        val dl = uObj.optString("download")
+                        val fn = uObj.optString("filename", "Episode ${i + 1}")
+                        if (dl.isNotBlank()) resolved += fn to dl
+                    }
+                }
+            }
+            if (resolved.isEmpty()) error("No unrestricted links returned from Real-Debrid")
+            resolved
+        }
     }
 }

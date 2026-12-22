@@ -37,6 +37,10 @@ sealed interface IncomingAppIntent {
     data class OpenNyaaPortal(val url: String) : IncomingAppIntent
     data class OpenImportLink(val rawText: String) : IncomingAppIntent
     data class MalOAuthCallback(val rawUri: String) : IncomingAppIntent
+    data class AniListOAuthCallback(val rawUri: String) : IncomingAppIntent
+    data class OpenAniListAnime(val anilistId: Int) : IncomingAppIntent
+    data class OpenMalAnime(val malId: Int) : IncomingAppIntent
+    data class SearchNyaaQuery(val query: String) : IncomingAppIntent
 }
 
 @AndroidEntryPoint
@@ -110,6 +114,7 @@ class MainActivity : ComponentActivity() {
         val brokerPrefs = AppBrokerPreferences.getInstance(this)
         nyaaProviderConfig.setMirror(brokerPrefs.current.nyaaMirrorUrl)
         com.aniflow.core.ui.anime.MalIntegrationRepository.installAutoSyncHook(this)
+        com.aniflow.core.ui.anime.AniListIntegrationRepository.installDualSyncHook(this)
 
         // Sync Nyaa mirror preference to active network config whenever changed
         lifecycleScope.launch {
@@ -182,16 +187,45 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        val extraAnilistId = intent.getIntExtra(EXTRA_OPEN_ANILIST_ID, -1)
+        if (extraAnilistId > 0) {
+            incomingIntentFlow.value = IncomingAppIntent.OpenAniListAnime(extraAnilistId)
+            return
+        }
+        val extraSearchQuery = intent.getStringExtra(EXTRA_SEARCH_NYAA_QUERY)?.trim().orEmpty()
+        if (extraSearchQuery.isNotBlank()) {
+            incomingIntentFlow.value = IncomingAppIntent.SearchNyaaQuery(extraSearchQuery)
+            return
+        }
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val uri = intent.data?.toString()?.trim().orEmpty()
                 if (uri.isBlank()) return
-                if (uri.startsWith("nyaaflow://mal-auth", ignoreCase = true)) {
-                    incomingIntentFlow.value = IncomingAppIntent.MalOAuthCallback(uri)
-                } else if (uri.startsWith("magnet:?", ignoreCase = true) || uri.endsWith(".torrent", ignoreCase = true)) {
-                    incomingIntentFlow.value = IncomingAppIntent.OpenImportLink(uri)
-                } else if (uri.contains("nyaa.", ignoreCase = true)) {
-                    incomingIntentFlow.value = IncomingAppIntent.OpenNyaaPortal(uri)
+                when {
+                    uri.startsWith("nyaaflow://mal-auth", ignoreCase = true) -> {
+                        incomingIntentFlow.value = IncomingAppIntent.MalOAuthCallback(uri)
+                    }
+                    uri.startsWith("nyaaflow://anilist-auth", ignoreCase = true) -> {
+                        incomingIntentFlow.value = IncomingAppIntent.AniListOAuthCallback(uri)
+                    }
+                    uri.startsWith("magnet:?", ignoreCase = true) || uri.endsWith(".torrent", ignoreCase = true) -> {
+                        incomingIntentFlow.value = IncomingAppIntent.OpenImportLink(uri)
+                    }
+                    else -> {
+                        when (val detected = com.aniflow.core.common.anime.ClipboardLinkDetector.detect(uri)) {
+                            is com.aniflow.core.common.anime.ClipboardDetectedAction.OpenAniListAnime ->
+                                incomingIntentFlow.value = IncomingAppIntent.OpenAniListAnime(detected.anilistId)
+                            is com.aniflow.core.common.anime.ClipboardDetectedAction.OpenMalAnime ->
+                                incomingIntentFlow.value = IncomingAppIntent.OpenMalAnime(detected.malId)
+                            is com.aniflow.core.common.anime.ClipboardDetectedAction.OpenPortalUrl ->
+                                incomingIntentFlow.value = IncomingAppIntent.OpenNyaaPortal(detected.url)
+                            is com.aniflow.core.common.anime.ClipboardDetectedAction.StageOrRelayLink ->
+                                incomingIntentFlow.value = IncomingAppIntent.OpenImportLink(detected.link)
+                            null -> if (uri.contains("nyaa.", ignoreCase = true)) {
+                                incomingIntentFlow.value = IncomingAppIntent.OpenNyaaPortal(uri)
+                            }
+                        }
+                    }
                 }
             }
             Intent.ACTION_SEND -> {
@@ -201,5 +235,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_ANILIST_ID = "extra_open_anilist_id"
+        const val EXTRA_SEARCH_NYAA_QUERY = "extra_search_nyaa_query"
     }
 }

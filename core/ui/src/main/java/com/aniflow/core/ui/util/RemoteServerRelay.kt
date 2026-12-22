@@ -1,6 +1,7 @@
 package com.aniflow.core.ui.util
 
 import android.util.Base64
+import com.aniflow.core.common.anime.TransmissionJsonParser
 import com.aniflow.core.common.torrent.MagnetBuilder
 import com.aniflow.core.common.torrent.RemoteFilePriority
 import com.aniflow.core.common.torrent.RemoteTorrentFile
@@ -46,6 +47,7 @@ object RemoteServerRelay {
     }
 
     private val qbitCookieCache = ConcurrentHashMap<String, String>()
+    private val transmissionSessionCache = ConcurrentHashMap<String, String>()
 
     suspend fun pushToAria2(
         rpcUrl: String,
@@ -473,6 +475,120 @@ object RemoteServerRelay {
             onSuccess = { ver -> true to "Connected: qBittorrent ${ver.trim().ifBlank { "WebUI" }}" },
             onFailure = { err -> false to (err.message ?: "Unable to reach qBittorrent WebUI") }
         )
+    }
+
+    // ---- Transmission RPC v17 APIs (with automatic 409 X-Transmission-Session-Id handshake) ----
+
+    suspend fun testTransmissionConnection(settings: BrokerSettingsSnapshot): Pair<Boolean, String> =
+        withContext(Dispatchers.IO) {
+            val rpcUrl = resolveTransmissionRpcUrl(settings.transmissionUrl)
+            if (rpcUrl.isBlank()) return@withContext false to "Transmission RPC URL is empty"
+            val payload = JSONObject().apply { put("method", "session-get") }
+            executeTransmissionRpc(settings, rpcUrl, payload).fold(
+                onSuccess = { raw ->
+                    val ver = runCatching { JSONObject(raw).optJSONObject("arguments")?.optString("version") }.getOrNull()
+                    true to "Connected: Transmission ${ver?.ifBlank { "RPC" } ?: "RPC"}"
+                },
+                onFailure = { err -> false to (err.message ?: "Unable to reach Transmission RPC") }
+            )
+        }
+
+    suspend fun pushToTransmission(
+        settings: BrokerSettingsSnapshot,
+        items: List<Pair<String, String>>
+    ): RemoteServerRelayResult = withContext(Dispatchers.IO) {
+        val rpcUrl = resolveTransmissionRpcUrl(settings.transmissionUrl)
+        if (rpcUrl.isBlank()) {
+            return@withContext RemoteServerRelayResult("Transmission", items.size, 0, "Transmission URL not configured")
+        }
+        var accepted = 0
+        var lastError: String? = null
+        for ((title, uri) in items) {
+            val enriched = if (uri.startsWith("magnet:?", ignoreCase = true)) MagnetBuilder.enrichMagnet(uri, title) else uri
+            val payload = JSONObject().apply {
+                put("method", "torrent-add")
+                put("arguments", JSONObject().apply { put("filename", enriched) })
+            }
+            val res = executeTransmissionRpc(settings, rpcUrl, payload)
+            res.onSuccess { accepted++ }.onFailure { lastError = it.message }
+        }
+        if (accepted == 0) {
+            RemoteServerRelayResult("Transmission", items.size, 0, lastError ?: "Transmission rejected items")
+        } else {
+            RemoteServerRelayResult("Transmission", items.size, accepted)
+        }
+    }
+
+    suspend fun fetchTransmissionTorrents(settings: BrokerSettingsSnapshot): Result<List<RemoteTorrentItem>> =
+        withContext(Dispatchers.IO) {
+            val rpcUrl = resolveTransmissionRpcUrl(settings.transmissionUrl)
+            if (rpcUrl.isBlank()) return@withContext Result.success(emptyList())
+            val fields = JSONArray(
+                listOf(
+                    "hashString", "name", "totalSize", "leftUntilDone", "percentDone",
+                    "rateDownload", "rateUpload", "status", "peersSendingToUs", "peersGettingFromUs",
+                    "uploadedEver", "uploadRatio", "downloadDir"
+                )
+            )
+            val payload = JSONObject().apply {
+                put("method", "torrent-get")
+                put("arguments", JSONObject().apply { put("fields", fields) })
+            }
+            executeTransmissionRpc(settings, rpcUrl, payload).map { TransmissionJsonParser.parseTorrents(it) }
+        }
+
+    suspend fun controlTransmissionAction(
+        settings: BrokerSettingsSnapshot,
+        hash: String,
+        method: String // "torrent-start", "torrent-stop", "torrent-remove"
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val rpcUrl = resolveTransmissionRpcUrl(settings.transmissionUrl)
+        if (rpcUrl.isBlank()) return@withContext Result.failure(IllegalStateException("Transmission URL empty"))
+        val payload = JSONObject().apply {
+            put("method", method)
+            put("arguments", JSONObject().apply { put("ids", JSONArray().put(hash)) })
+        }
+        executeTransmissionRpc(settings, rpcUrl, payload).map { }
+    }
+
+    private fun resolveTransmissionRpcUrl(raw: String): String {
+        val clean = raw.trim().trimEnd('/')
+        if (clean.isBlank()) return ""
+        return if (clean.endsWith("/transmission/rpc", ignoreCase = true)) clean else "$clean/transmission/rpc"
+    }
+
+    private fun executeTransmissionRpc(
+        settings: BrokerSettingsSnapshot,
+        rpcUrl: String,
+        payload: JSONObject
+    ): Result<String> = runCatching {
+        val authHeader = if (settings.transmissionUsername.isNotBlank() || settings.transmissionPassword.isNotBlank()) {
+            "Basic " + Base64.encodeToString(
+                "${settings.transmissionUsername}:${settings.transmissionPassword}".toByteArray(Charsets.UTF_8),
+                Base64.NO_WRAP
+            )
+        } else null
+        val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+
+        val sendOnce: (String?) -> Triple<Int, String, String?> = { sessionId ->
+            val b = Request.Builder().url(rpcUrl).post(body)
+            if (authHeader != null) b.header("Authorization", authHeader)
+            if (!sessionId.isNullOrBlank()) b.header("X-Transmission-Session-Id", sessionId)
+            client.newCall(b.build()).execute().use { res ->
+                Triple(res.code, res.body?.string().orEmpty(), res.header("X-Transmission-Session-Id"))
+            }
+        }
+
+        val cached = transmissionSessionCache[rpcUrl]
+        var (code, raw, newSid) = sendOnce(cached)
+        if (code == 409 && !newSid.isNullOrBlank()) {
+            transmissionSessionCache[rpcUrl] = newSid
+            val retry = sendOnce(newSid)
+            code = retry.first
+            raw = retry.second
+        }
+        if (code !in 200..299) error("Transmission HTTP $code")
+        raw
     }
 
     // ---- Internal qBittorrent Auth Helpers ----

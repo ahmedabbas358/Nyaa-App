@@ -76,6 +76,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -816,6 +817,11 @@ fun HomeScreen(
                             )
                         }
                         else -> {
+                            PullToRefreshBox(
+                                isRefreshing = state.isSyncing,
+                                onRefresh = viewModel::onTriggerImmediateSync,
+                                modifier = Modifier.weight(1f)
+                            ) {
                             HomeDashboardContent(
                                 state = state,
                                 activeMirror = brokerSettings.nyaaMirrorUrl,
@@ -881,6 +887,7 @@ fun HomeScreen(
                                 onRelayRelease = { directRelayRelease = it },
                                 contentPadding = PaddingValues(0.dp)
                             )
+                            }
                         }
                     }
                 }

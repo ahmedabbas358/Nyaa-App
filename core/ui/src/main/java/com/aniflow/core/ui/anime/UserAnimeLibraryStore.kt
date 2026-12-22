@@ -765,6 +765,38 @@ class UserAnimeLibraryStore private constructor(context: Context) {
 
     fun isSyntheticMalEntry(anilistId: Int): Boolean = anilistId >= SYNTHETIC_MAL_KEY_OFFSET
 
+    /**
+     * Merges a pulled AniList entry without triggering outbound sync loops or losing favorites/custom lists.
+     */
+    fun applyAniListRemoteEntry(remote: TrackedAnimeEntry) {
+        if (remote.anilistId <= 0) return
+        val current = _state.value
+        val existing = current.entries[remote.anilistId]
+        val mergedWatchedSet = if (remote.watchedEpisodes > 0) {
+            (existing?.watchedEpisodeNumbers ?: emptySet()) + (1..remote.watchedEpisodes.coerceAtMost(500)).toSet()
+        } else {
+            existing?.watchedEpisodeNumbers ?: emptySet()
+        }
+        val merged = (existing ?: remote).copy(
+            malId = remote.malId ?: existing?.malId,
+            title = existing?.title?.takeIf { it.isNotBlank() } ?: remote.title,
+            nativeTitle = existing?.nativeTitle ?: remote.nativeTitle,
+            coverUrl = existing?.coverUrl ?: remote.coverUrl,
+            bannerUrl = existing?.bannerUrl ?: remote.bannerUrl,
+            totalEpisodes = remote.totalEpisodes ?: existing?.totalEpisodes,
+            averageScore = remote.averageScore ?: existing?.averageScore,
+            genres = existing?.genres?.ifEmpty { remote.genres } ?: remote.genres,
+            studios = existing?.studios?.ifEmpty { remote.studios } ?: remote.studios,
+            status = remote.status,
+            watchedEpisodes = maxOf(remote.watchedEpisodes, existing?.watchedEpisodes ?: 0),
+            watchedEpisodeNumbers = mergedWatchedSet,
+            personalScore = remote.personalScore ?: existing?.personalScore,
+            rewatchCount = maxOf(remote.rewatchCount, existing?.rewatchCount ?: 0),
+            updatedAtMs = maxOf(remote.updatedAtMs, existing?.updatedAtMs ?: System.currentTimeMillis())
+        )
+        persist(current.copy(entries = current.entries + (remote.anilistId to merged)))
+    }
+
     fun createCustomList(name: String, description: String = ""): CustomAnimeList? {
         val clean = name.trim()
         if (clean.isEmpty()) return null

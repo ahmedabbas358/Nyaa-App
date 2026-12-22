@@ -69,13 +69,38 @@ class AiringEpisodeWorker(
         entries
             .filter { it.anime.anilistId in followedIds && it.scheduleId !in snap.lastNotifiedScheduleIds }
             .forEach { entry ->
+                val openAnimeIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_OPEN_ANILIST_ID, entry.anime.anilistId)
+                }
+                val openAnimePi = PendingIntent.getActivity(
+                    applicationContext,
+                    entry.scheduleId,
+                    openAnimeIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val searchIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(MainActivity.EXTRA_SEARCH_NYAA_QUERY, "${entry.anime.displayTitle} ${entry.episode}")
+                }
+                val searchPi = PendingIntent.getActivity(
+                    applicationContext,
+                    entry.scheduleId + 100_000,
+                    searchIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
                 val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
                     .setContentTitle("${entry.anime.displayTitle} — EP ${entry.episode}")
-                    .setContentText("New episode airing now • Tap to open NyaaFlow")
+                    .setContentText("New episode airing now • Tap to open or search Nyaa")
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                     .setAutoCancel(true)
-                    .setContentIntent(pi)
+                    .setContentIntent(openAnimePi)
+                    .addAction(
+                        android.R.drawable.ic_menu_search,
+                        applicationContext.getString(com.aniflow.core.ui.R.string.notif_action_find_nyaa),
+                        searchPi
+                    )
                     .build()
                 runCatching {
                     manager.notify(entry.scheduleId, notification)

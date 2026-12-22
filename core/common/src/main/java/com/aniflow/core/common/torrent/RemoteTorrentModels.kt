@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets
 enum class RemoteServerType(val label: String) {
     QBITTORRENT("qBittorrent"),
     ARIA2("Aria2"),
+    TRANSMISSION("Transmission"),
     TORRSERVE("TorrServe")
 }
 

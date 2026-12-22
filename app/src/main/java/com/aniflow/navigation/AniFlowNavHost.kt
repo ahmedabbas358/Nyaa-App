@@ -207,6 +207,36 @@ fun AniFlowApp(
                 )
                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
             }
+            is IncomingAppIntent.AniListOAuthCallback -> {
+                onConsumeIncomingIntent()
+                val res = com.aniflow.core.ui.anime.AniListIntegrationRepository.completeOAuthCallback(context, pendingIncomingIntent.rawUri)
+                val msg = res.fold(
+                    onSuccess = { name -> "AniList connected as $name" },
+                    onFailure = { err -> "AniList login failed: ${err.message}" }
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+            }
+            is IncomingAppIntent.OpenAniListAnime -> {
+                onConsumeIncomingIntent()
+                navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(pendingIncomingIntent.anilistId)) {
+                    launchSingleTop = true
+                }
+            }
+            is IncomingAppIntent.OpenMalAnime -> {
+                onConsumeIncomingIntent()
+                val resolvedId = ExternalIntegrationsRepository.resolveMalIdToAnilistId(pendingIncomingIntent.malId)
+                if (resolvedId != null) {
+                    navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(resolvedId)) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+            is IncomingAppIntent.SearchNyaaQuery -> {
+                onConsumeIncomingIntent()
+                AppBrokerPreferences.getInstance(context).setSearchDefaultTab(0)
+                searchViewModel.runSavedQuery(pendingIncomingIntent.query, "1_2", "0")
+                navController.navigate(ScreenRoute.Search.route) { launchSingleTop = true }
+            }
             null -> Unit
         }
     }
@@ -552,6 +582,9 @@ fun AniFlowApp(
                     },
                     onOpenPortal = { url ->
                         navController.navigate(ScreenRoute.NyaaPortal.createRoute(url))
+                    },
+                    onAnimeCatalogClick = { anilistId ->
+                        navController.navigate(ScreenRoute.AnimeCatalogDetails.createRoute(anilistId))
                     },
                     catalogTabContent = { mod ->
                         com.aniflow.feature.home.AnimeExploreScreen(

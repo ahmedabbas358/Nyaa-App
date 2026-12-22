@@ -209,6 +209,13 @@ fun TorrentClientDispatchModal(
     val hasHttpTorrents = torrentDispatchItems.isNotEmpty()
     val hasAria2 = brokerSettings.aria2RpcUrl.isNotBlank()
     val hasQbit = brokerSettings.qbittorrentUrl.isNotBlank()
+    val hasTransmission = brokerSettings.transmissionUrl.isNotBlank()
+    val freeStorageBytes = remember {
+        runCatching {
+            val stat = android.os.StatFs(android.os.Environment.getExternalStorageDirectory().path)
+            stat.availableBytes
+        }.getOrDefault(0L)
+    }
     val effectiveTargetPackage = selectedAppPackage.takeIf { it != SYSTEM_PICKER_PACKAGE }
     val selectedApp = installedApps.find { it.packageName == effectiveTargetPackage }
     val is1dmSelected = TorrentClientBridge.is1dmPackage(effectiveTargetPackage)
@@ -1628,8 +1635,28 @@ fun TorrentClientDispatchModal(
                 }
             }
 
-            // 8. Remote Server Relay (Aria2 / qBittorrent)
-            if (hasAria2 || hasQbit) {
+            // 8. Remote Server Relay (Aria2 / qBittorrent / Transmission) + Free Storage Preflight
+            if (freeStorageBytes > 0L) {
+                item(key = "dispatch_free_storage") {
+                    Surface(
+                        color = colors.surfaceVariant,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(
+                                com.aniflow.core.ui.R.string.relay_free_storage,
+                                com.aniflow.core.ui.util.UiFormatters.formatBytes(freeStorageBytes)
+                            ),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+            if (hasAria2 || hasQbit || hasTransmission) {
                 item(key = "dispatch_servers") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1700,6 +1727,37 @@ fun TorrentClientDispatchModal(
                                 Icon(Icons.Default.CloudUpload, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("qBittorrent", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                            }
+                        }
+                        if (hasTransmission) {
+                            OutlinedButton(
+                                enabled = !isWorking,
+                                onClick = {
+                                    isWorking = true
+                                    statusBanner = "Pushing ${items.size} items to Transmission…"
+                                    scope.launch {
+                                        val res = RemoteServerRelay.pushToTransmission(
+                                            settings = brokerSettings,
+                                            items = items
+                                        )
+                                        isWorking = false
+                                        progressRatio = 1f
+                                        statusBanner = if (res.isSuccess) {
+                                            transferEngine.markAllRelayed()
+                                            onRelayed("Transmission Server", res.acceptedCount)
+                                            "Transmission queued ${res.acceptedCount} item(s)"
+                                        } else {
+                                            "Transmission error: ${res.errorMessage}"
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, colors.warning.copy(alpha = 0.6f)),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CloudUpload, contentDescription = null, tint = colors.warning, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Transmission", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1)
                             }
                         }
                     }

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
@@ -87,6 +88,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -117,12 +119,18 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.aniflow.core.common.anime.AniSkipInterval
 import com.aniflow.core.common.anime.AniSkipType
+import com.aniflow.core.common.anime.SubtitleTimeShifter
 import com.aniflow.core.ui.R
 import com.aniflow.core.ui.anime.EpisodePlaybackProgress
 import com.aniflow.core.ui.anime.ExternalIntegrationsRepository
 import com.aniflow.core.ui.anime.UserAnimeLibraryStore
+import com.aniflow.core.ui.media.ExternalPlayerBridge
 import com.aniflow.core.ui.theme.AniFlowTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 /**
@@ -173,6 +181,12 @@ fun Media3VideoPlayerScreen(
     var showTracksSheet by remember { mutableStateOf(false) }
     var showSlidersSheet by remember { mutableStateOf(false) }
     var showSleepSheet by remember { mutableStateOf(false) }
+    var showExternalPlayerSheet by remember { mutableStateOf(false) }
+    var subtitleOffsetMs by remember(mediaKey) { mutableLongStateOf(0L) }
+    var originalSubtitleUri by remember(initialSubtitleUri, mediaKey) {
+        mutableStateOf(initialSubtitleUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) })
+    }
+    val scope = rememberCoroutineScope()
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isLocked by remember { mutableStateOf(false) }
@@ -265,8 +279,65 @@ fun Media3VideoPlayerScreen(
 
     val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            originalSubtitleUri = uri
+            subtitleOffsetMs = 0L
             subtitleUri = uri
             Toast.makeText(context, "Subtitle attached", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val externalPlayerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val (retPos, retDur) = ExternalPlayerBridge.parseReturnPositionMs(result.data)
+        val src = activeUri
+        if (!src.isNullOrBlank() && retPos != null && retPos > 2_000L) {
+            val effectiveDur = retDur ?: durationMs.coerceAtLeast(0L)
+            store.savePlaybackProgress(
+                EpisodePlaybackProgress(
+                    mediaKey = mediaKey,
+                    anilistId = anilistId,
+                    episodeNumber = episodeNumber,
+                    title = title,
+                    coverUrl = coverUrl,
+                    sourceUri = src,
+                    positionMs = retPos,
+                    durationMs = effectiveDur
+                )
+            )
+            if (anilistId != null && anilistId > 0 && effectiveDur > 30_000L && retPos.toFloat() / effectiveDur >= 0.85f) {
+                store.markEpisodeWatchedById(anilistId, title, episodeNumber, coverUrl)
+            }
+            exoPlayer.seekTo(retPos)
+        }
+    }
+
+    val applySubtitleOffset: (Long) -> Unit = { newOffsetMs ->
+        val baseUri = originalSubtitleUri
+        if (baseUri != null) {
+            subtitleOffsetMs = newOffsetMs
+            if (newOffsetMs == 0L) {
+                subtitleUri = baseUri
+            } else {
+                scope.launch {
+                    val shiftedUri = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val raw = context.contentResolver.openInputStream(baseUri)?.bufferedReader()?.use { it.readText() }
+                                ?: return@runCatching null
+                            val shifted = SubtitleTimeShifter.shiftSubtitles(raw, newOffsetMs)
+                            val ext = if (baseUri.toString().endsWith(".vtt", true)) "vtt" else "srt"
+                            val outFile = File(context.cacheDir, "nyaaflow_sub_shifted_${mediaKey.hashCode()}.$ext")
+                            outFile.writeText(shifted)
+                            Uri.fromFile(outFile)
+                        }.getOrNull()
+                    }
+                    if (shiftedUri != null) {
+                        val savedPos = exoPlayer.currentPosition
+                        subtitleUri = shiftedUri
+                        Toast.makeText(context, "Subtitle offset: ${if (newOffsetMs > 0) "+" else ""}${newOffsetMs}ms", Toast.LENGTH_SHORT).show()
+                        delay(250L)
+                        if (savedPos > 1_000L) exoPlayer.seekTo(savedPos)
+                    }
+                }
+            }
         }
     }
 
@@ -776,6 +847,13 @@ fun Media3VideoPlayerScreen(
                             }
                         }
                         Row {
+                            IconButton(onClick = { showExternalPlayerSheet = true }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = stringResource(R.string.player_external_btn),
+                                    tint = Color.White
+                                )
+                            }
                             IconButton(onClick = { showSleepSheet = true }) {
                                 Icon(
                                     Icons.Default.Bedtime,
@@ -1060,6 +1138,35 @@ fun Media3VideoPlayerScreen(
                 OutlinedButton(onClick = { showTracksSheet = false; subtitlePicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.player_load_subtitle))
                 }
+                if (originalSubtitleUri != null) {
+                    val sign = if (subtitleOffsetMs > 0L) "+" else ""
+                    Text(
+                        stringResource(R.string.player_sub_offset_title, "$sign${subtitleOffsetMs}ms"),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(-500L to "-0.5s", -100L to "-0.1s", 0L to "0s", 100L to "+0.1s", 500L to "+0.5s").forEach { (delta, lbl) ->
+                            Surface(
+                                color = if (delta == 0L && subtitleOffsetMs == 0L) colors.primarySubtle else colors.surface,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, colors.border),
+                                modifier = Modifier.weight(1f).clickable {
+                                    applySubtitleOffset(if (delta == 0L) 0L else subtitleOffsetMs + delta)
+                                }
+                            ) {
+                                Text(
+                                    lbl,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(stringResource(R.string.player_subtitle_style), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                 Text(
@@ -1097,6 +1204,50 @@ fun Media3VideoPlayerScreen(
                         }
                     )
                 }
+            }
+        }
+    }
+
+    if (showExternalPlayerSheet) {
+        val players = remember { ExternalPlayerBridge.getInstalledPlayers(context) }
+        ModalBottomSheet(onDismissRequest = { showExternalPlayerSheet = false }, containerColor = colors.background) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.player_external_title), fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = colors.textPrimary)
+                val launchExternal: (String?) -> Unit = { pkg ->
+                    val raw = activeUri
+                    if (!raw.isNullOrBlank()) {
+                        exoPlayer.pause()
+                        val intent = ExternalPlayerBridge.buildLaunchIntent(
+                            packageName = pkg,
+                            videoUri = Uri.parse(raw),
+                            title = title,
+                            subtitleUri = subtitleUri,
+                            positionMs = exoPlayer.currentPosition
+                        )
+                        runCatching { externalPlayerLauncher.launch(intent) }.onFailure {
+                            Toast.makeText(context, it.message ?: "Unable to launch player", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    showExternalPlayerSheet = false
+                }
+                players.forEach { app ->
+                    Surface(
+                        color = colors.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier.fillMaxWidth().clickable { launchExternal(app.packageName) }
+                    ) {
+                        Text(app.displayName, fontWeight = FontWeight.Bold, color = colors.textPrimary, modifier = Modifier.padding(14.dp))
+                    }
+                }
+                Surface(
+                    color = colors.primarySubtle,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().clickable { launchExternal(null) }
+                ) {
+                    Text(stringResource(R.string.player_external_chooser), fontWeight = FontWeight.Bold, color = colors.primary, modifier = Modifier.padding(14.dp))
+                }
+                Spacer(Modifier.height(10.dp))
             }
         }
     }

@@ -6,6 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [9.0.0] - 2026-12-22
+
+### Full Live External Ecosystem, Visual Search, AniList Dual-Sync, Pro Player, Transmission, Real-Debrid & Home Widget
+- **Pure-Kotlin v9 Intelligence Core (`ExternalEcosystemV9Models`, `RemoteTorrentModels`, `ExternalEcosystemV9Test`)**: Added `kotlinx.serialization` parsers for **AnimeTosho live feed** (DDL mirrors + extracted subtitle attachments), **trace.moe** visual anime search (similarity sort, adult filter, `mm:ss` timestamp), **Transmission RPC v17**, `SearchOmniboxParser` (`@Uploader`, `al:ID`, `mal:ID`), and **SRT/WebVTT `SubtitleTimeShifter`** with 0ms clamp — all covered by JVM unit tests.
+- **AnimeTosho DDL/Subtitles & Real-Debrid (BYOK) (`ExternalIntegrationsRepository`, `ReleaseDetailScreen`)**: Automatic infoHash/title lookup displaying zero-torrent DDL mirrors & extracted subtitle downloads directly in `ReleaseDetailScreen`, plus encrypted Real-Debrid API key support to unrestrict magnets into instant HTTPS streams/downloads.
+- **Visual Search (`trace.moe`) & Search Omnibox (`SearchScreen`)**: Added gallery screenshot reverse-search button with downscaling, results sheet (`Open Anime` / `Nyaa`), `@Uploader` instant filter, and `al:ID` / `mal:ID` direct jump chips.
+- **AniList OAuth2 & Dual-Sync (`AniListIntegrationRepository`, `UserAnimeLibraryStore`, `SettingsScreen`)**: Full OAuth2 implicit + personal token login, encrypted storage in `SecureCredentialVault`, Pull/Push library sync, and automatic Dual-Sync hook alongside MyAnimeList!
+- **Transmission RPC + Free Storage Preflight (`RemoteServerRelay`, `LiveTorrentsAndLocalTabs`, `TorrentClientDispatchModal`)**: Full Transmission RPC v17 (`409` session handshake + Basic Auth) polling, push, pause/resume, delete, plus `StatFs` available free storage indicator inside the Dispatch Modal.
+- **Pro External Player Bridge & Subtitle Sync (`ExternalPlayerBridge`, `Media3VideoPlayerScreen`)**: Launch `MPV-Android`, `MX Player Pro/Free`, `VLC`, `Nova`, or System Chooser with subtitle & position transfer and return-position sync (`ActivityResult`), plus live **Subtitle Timing Offset (`-0.5s` / `-0.1s` / `0s` / `+0.1s` / `+0.5s`)**.
+- **Display Comfort & Library Intelligence (`HomeScreen`, `MyAnimeScreen`)**: Added native Material3 `PullToRefreshBox` on Home's live feed, **Global Missing Episodes Radar** card on `MyAnimeScreen`, and `AniList ✓` sync status badge.
+- **OS Deep Links, Interactive Alerts & Android Home-Screen Widget (`AndroidManifest`, `MainActivity`, `AiringEpisodeWorker`, `TodayAiringWidgetProvider`)**: System-level deep-link capture for `nyaaflow://anilist-auth`, `anilist.co/anime/*`, `myanimelist.net/anime/*`, `animetosho.org/*`, `releases.moe/*`; interactive airing notifications with **`Find on Nyaa`** action button & direct anime tap; and a sleek dark **Home-Screen Widget** showing currently-watching shows and next episodes.
+
+---
+
 ## [8.0.0] - 2026-12-22
 
 ### Unified Design Architecture, Zero-Regression v7 Reconciliation, Clean 5-Tab Hub, Full RTL/Bidi & Inset Polish

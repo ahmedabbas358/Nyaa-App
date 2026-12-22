@@ -265,6 +265,9 @@ fun ReleaseDetailScreen(
     var inspectError by remember { mutableStateOf<String?>(null) }
     var malMetadata by remember(release?.id?.value) { mutableStateOf<AnimeArtworkMetadata?>(null) }
     var isResolvingAnimePage by remember { mutableStateOf(false) }
+    var toshoEntry by remember(release?.id?.value) { mutableStateOf<com.aniflow.core.common.anime.AnimeToshoEntry?>(null) }
+    var isResolvingRd by remember { mutableStateOf(false) }
+    var rdLinks by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
 
     val cleanNumericId = remember(release, snapshot) {
         val raw = release?.providerReleaseId
@@ -390,6 +393,12 @@ fun ReleaseDetailScreen(
                     val infoHashHex = snapshot?.infoHash
                         ?: torrentSource?.infoHash?.hexString
                             ?.takeIf { it != "0000000000000000000000000000000000000000" }
+
+                    androidx.compose.runtime.LaunchedEffect(release.id.value, infoHashHex) {
+                        val entries = com.aniflow.core.ui.anime.ExternalIntegrationsRepository
+                            .fetchAnimeToshoEntries(infoHashHex, release.title)
+                        toshoEntry = entries.firstOrNull()
+                    }
 
                     Column(
                         modifier = Modifier
@@ -792,6 +801,146 @@ fun ReleaseDetailScreen(
                                     color = colors.success
                                 )
                             }
+                        }
+
+                        // Real-Debrid Instant Stream / Direct Download (BYOK)
+                        if (brokerSettings.isRealDebridConfigured && !magnetUri.isNullOrBlank()) {
+                            Button(
+                                enabled = !isResolvingRd,
+                                onClick = {
+                                    isResolvingRd = true
+                                    scope.launch {
+                                        val res = com.aniflow.core.ui.anime.ExternalIntegrationsRepository
+                                            .unrestrictMagnetViaRealDebrid(brokerSettings.realDebridApiKey, magnetUri)
+                                        isResolvingRd = false
+                                        res.onSuccess { links ->
+                                            rdLinks = links
+                                        }.onFailure { err ->
+                                            Toast.makeText(context, err.message ?: "Real-Debrid error", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.primarySubtle, contentColor = colors.primary),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                            ) {
+                                Text(
+                                    text = if (isResolvingRd) {
+                                        androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.rd_loading)
+                                    } else {
+                                        androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.rd_instant_btn)
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.primary
+                                )
+                            }
+                        }
+
+                        // AnimeTosho Direct Downloads (Zero-Torrent DDL Mirrors) & Extracted Subtitles
+                        toshoEntry?.let { tosho ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = colors.surface),
+                                border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.4f)),
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.tosho_card_title),
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.tosho_card_sub),
+                                        fontSize = 11.sp,
+                                        color = colors.textMuted
+                                    )
+                                    OutlinedButton(
+                                        onClick = { onOpenPortal(tosho.linkUrl) },
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Default.OpenInBrowser, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.tosho_open_ddl),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    tosho.subtitleAttachments.take(3).forEach { att ->
+                                        OutlinedButton(
+                                            onClick = {
+                                                com.aniflow.core.ui.dispatch.ExternalLinkDispatcher.openExternalUrl(context, att.url, att.label)
+                                            },
+                                            shape = RoundedCornerShape(50),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.tosho_download_subs, att.label),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        rdLinks?.let { links ->
+                            androidx.compose.material3.AlertDialog(
+                                onDismissRequest = { rdLinks = null },
+                                containerColor = colors.surface,
+                                title = {
+                                    Text(
+                                        androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.rd_sheet_title),
+                                        color = colors.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        links.forEach { (fn, url) ->
+                                            Surface(
+                                                color = colors.surfaceVariant,
+                                                shape = RoundedCornerShape(10.dp),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier.padding(10.dp)
+                                                ) {
+                                                    Text(fn, fontSize = 11.sp, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Button(
+                                                        onClick = {
+                                                            rdLinks = null
+                                                            onStreamTorrServe(url, fn, 1)
+                                                        },
+                                                        shape = RoundedCornerShape(50),
+                                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                        modifier = Modifier.height(30.dp)
+                                                    ) {
+                                                        Text(androidx.compose.ui.res.stringResource(com.aniflow.core.ui.R.string.rd_stream_btn), fontSize = 10.5.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    androidx.compose.material3.TextButton(onClick = { rdLinks = null }) {
+                                        Text("Close")
+                                    }
+                                }
+                            )
                         }
 
                         state.toastMessage?.let { toast ->

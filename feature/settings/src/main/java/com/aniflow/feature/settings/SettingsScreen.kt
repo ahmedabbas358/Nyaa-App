@@ -1239,6 +1239,249 @@ fun SettingsScreen(
                 }
             }
 
+            // 4.66 AniList OAuth2 & Dual-Sync, Transmission RPC, and Real-Debrid (BYOK)
+            item {
+                var anilistClientInput by remember(brokerState.anilistClientId) { mutableStateOf(brokerState.anilistClientId) }
+                var anilistTokenInput by remember { mutableStateOf("") }
+                var anilistStatusMsg by remember { mutableStateOf<String?>(null) }
+                var txUrlInput by remember(brokerState.transmissionUrl) { mutableStateOf(brokerState.transmissionUrl) }
+                var txUserInput by remember(brokerState.transmissionUsername) { mutableStateOf(brokerState.transmissionUsername) }
+                var txPassInput by remember(brokerState.transmissionPassword) { mutableStateOf(brokerState.transmissionPassword) }
+                var txStatusMsg by remember { mutableStateOf<String?>(null) }
+                var rdKeyInput by remember(brokerState.realDebridApiKey) { mutableStateOf(brokerState.realDebridApiKey) }
+                var rdStatusMsg by remember { mutableStateOf<String?>(null) }
+
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // AniList OAuth2 & Dual-Sync Card
+                    Column {
+                        AniSectionHeader(
+                            title = stringResource(R.string.settings_anilist_title),
+                            subtitle = if (brokerState.isAniListConnected) {
+                                "Connected: ${brokerState.anilistUsername.ifBlank { "AniList User" }}"
+                            } else {
+                                stringResource(R.string.settings_anilist_subtitle)
+                            }
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, if (brokerState.isAniListConnected) colors.success.copy(alpha = 0.55f) else colors.border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = anilistClientInput,
+                                    onValueChange = { anilistClientInput = it },
+                                    label = { Text(stringResource(R.string.settings_anilist_client_id), fontSize = 11.5.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Button(
+                                    onClick = {
+                                        val res = com.aniflow.core.ui.anime.AniListIntegrationRepository.launchOAuthLogin(context, anilistClientInput)
+                                        res.onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(stringResource(R.string.settings_anilist_oauth_btn), fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedTextField(
+                                    value = anilistTokenInput,
+                                    onValueChange = { anilistTokenInput = it },
+                                    label = { Text(stringResource(R.string.settings_anilist_token_hint), fontSize = 11.5.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val res = com.aniflow.core.ui.anime.AniListIntegrationRepository.connectWithPersonalToken(context, anilistTokenInput)
+                                                anilistStatusMsg = res.fold(
+                                                    onSuccess = { name -> anilistTokenInput = ""; "Connected as $name" },
+                                                    onFailure = { err -> err.message ?: "Failed" }
+                                                )
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text(stringResource(R.string.settings_anilist_connect_token), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                    if (brokerState.isAniListConnected) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    val res = com.aniflow.core.ui.anime.AniListIntegrationRepository.pullUserList(context)
+                                                    anilistStatusMsg = res.fold(
+                                                        onSuccess = { "Pulled $it AniList entries" },
+                                                        onFailure = { it.message ?: "Pull failed" }
+                                                    )
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text(stringResource(R.string.settings_anilist_pull), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                    }
+                                }
+                                if (brokerState.isAniListConnected) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                scope.launch {
+                                                    val res = com.aniflow.core.ui.anime.AniListIntegrationRepository.pushAllTrackedEntries(context)
+                                                    anilistStatusMsg = res.fold(
+                                                        onSuccess = { "Pushed $it entries to AniList" },
+                                                        onFailure = { it.message ?: "Push failed" }
+                                                    )
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text(stringResource(R.string.settings_anilist_push), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                        OutlinedButton(
+                                            onClick = {
+                                                prefs.disconnectAniList()
+                                                anilistStatusMsg = "Disconnected"
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) { Text(stringResource(R.string.settings_anilist_disconnect), fontSize = 11.sp, color = colors.error, fontWeight = FontWeight.Bold) }
+                                    }
+                                }
+                                AniSettingRow(
+                                    title = stringResource(R.string.settings_anilist_auto_sync),
+                                    description = "Keep AniList synced whenever you update episodes",
+                                    icon = Icons.Default.Tune,
+                                    trailingContent = {
+                                        Switch(
+                                            checked = brokerState.anilistAutoSync,
+                                            onCheckedChange = { prefs.setAniListConfig(anilistClientInput, it) },
+                                            colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                        )
+                                    }
+                                )
+                                anilistStatusMsg?.let {
+                                    Text(it, fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+
+                    // Transmission RPC Card
+                    Column {
+                        AniSectionHeader(
+                            title = stringResource(R.string.settings_transmission_title),
+                            subtitle = stringResource(R.string.settings_transmission_subtitle)
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = txUrlInput,
+                                    onValueChange = { txUrlInput = it },
+                                    label = { Text("http://192.168.1.50:9091", fontSize = 11.5.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = txUserInput,
+                                        onValueChange = { txUserInput = it },
+                                        label = { Text("Username", fontSize = 11.5.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedTextField(
+                                        value = txPassInput,
+                                        onValueChange = { txPassInput = it },
+                                        label = { Text("Password", fontSize = 11.5.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = {
+                                            prefs.setTransmissionConfig(txUrlInput, txUserInput, txPassInput)
+                                            Toast.makeText(context, "Transmission saved", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Save", fontWeight = FontWeight.Bold) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            prefs.setTransmissionConfig(txUrlInput, txUserInput, txPassInput)
+                                            scope.launch {
+                                                val (_, msg) = RemoteServerRelay.testTransmissionConnection(prefs.current)
+                                                txStatusMsg = msg
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Test RPC", fontWeight = FontWeight.Bold) }
+                                }
+                                txStatusMsg?.let {
+                                    Text(it, fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+
+                    // Real-Debrid (BYOK) Card
+                    Column {
+                        AniSectionHeader(
+                            title = stringResource(R.string.settings_rd_title),
+                            subtitle = stringResource(R.string.settings_rd_subtitle)
+                        )
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = colors.surface),
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, if (brokerState.isRealDebridConfigured) colors.success.copy(alpha = 0.5f) else colors.border),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = rdKeyInput,
+                                    onValueChange = { rdKeyInput = it },
+                                    label = { Text(stringResource(R.string.settings_rd_key_hint), fontSize = 11.5.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Button(
+                                        onClick = {
+                                            prefs.setRealDebridApiKey(rdKeyInput)
+                                            Toast.makeText(context, "Real-Debrid key saved securely", Toast.LENGTH_SHORT).show()
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Save", fontWeight = FontWeight.Bold) }
+                                    OutlinedButton(
+                                        onClick = {
+                                            prefs.setRealDebridApiKey(rdKeyInput)
+                                            scope.launch {
+                                                val (_, msg) = com.aniflow.core.ui.anime.ExternalIntegrationsRepository.testRealDebridConnection(rdKeyInput)
+                                                rdStatusMsg = msg
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) { Text("Test Key", fontWeight = FontWeight.Bold) }
+                                }
+                                rdStatusMsg?.let {
+                                    Text(it, fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 4.7 Security & Legal Compliance
             item {
                 Column {

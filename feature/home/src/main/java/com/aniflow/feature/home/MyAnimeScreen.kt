@@ -127,6 +127,7 @@ fun MyAnimeScreen(
         topBar = {
             val isMalDirect = brokerSettings.malUsername.isNotBlank()
             val subtitleText = "${stats.totalTracked} anime • ${stats.totalEpisodesWatched} ep • ${stats.currentStreakDays}d streak" +
+                (if (brokerSettings.isAniListConnected) " • AniList ✓" else "") +
                 when {
                     malDirtyCount > 0 && brokerSettings.isMalOAuthConnected -> " • $malDirtyCount MAL pending"
                     brokerSettings.isMalOAuthConnected -> " • MAL ✓"
@@ -245,6 +246,64 @@ fun MyAnimeScreen(
                     .padding(padding)
                     .navigationBarsPadding()
             ) {
+                val missingRadarItems = libState.allEntriesSorted.filter { entry ->
+                    val total = entry.totalEpisodes
+                    (entry.status == AnimeListStatus.WATCHING || entry.status == AnimeListStatus.REWATCHING) &&
+                        total != null && entry.watchedEpisodes < total
+                }
+                if (missingRadarItems.isNotEmpty() && selectedKey in setOf("all", "watching")) {
+                    item(key = "global_missing_radar") {
+                        Surface(
+                            color = colors.primarySubtle.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.radar_missing_title, missingRadarItems.size),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.primary
+                                )
+                                Text(
+                                    text = stringResource(R.string.radar_missing_sub),
+                                    fontSize = 10.5.sp,
+                                    color = colors.textSecondary
+                                )
+                                missingRadarItems.take(4).forEach { m ->
+                                    val rem = (m.totalEpisodes ?: 0) - m.watchedEpisodes
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = "${m.title} (−$rem EP)",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = { onSearchNyaa(m.title) },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            Text(
+                                                stringResource(R.string.radar_missing_find),
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = colors.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 items(displayedEntries, key = { it.anilistId }) { entry ->
                     MyAnimeRowCard(
                         entry = entry,

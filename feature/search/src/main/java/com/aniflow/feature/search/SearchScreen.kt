@@ -1,8 +1,13 @@
 package com.aniflow.feature.search
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,13 +28,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.aniflow.core.common.anime.SearchOmniboxCommand
+import com.aniflow.core.common.anime.SearchOmniboxParser
+import com.aniflow.core.common.anime.TraceMoeMatch
 import com.aniflow.core.ui.R
+import com.aniflow.core.ui.anime.ExternalIntegrationsRepository
 import com.aniflow.core.ui.settings.AppBrokerPreferences
 import com.aniflow.core.ui.settings.FeedDisplayMode
 import com.aniflow.core.ui.theme.AniFlowTheme
 import com.aniflow.core.ui.theme.LocalBottomBarPadding
+import com.aniflow.core.ui.util.NyaaFlowImageLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -51,6 +68,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Public
@@ -71,6 +89,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -144,6 +163,7 @@ fun SearchScreen(
     onReleaseClick: (String) -> Unit = {},
     onOpenPortal: (String?) -> Unit = {},
     onBack: (() -> Unit)? = null,
+    onAnimeCatalogClick: ((Int) -> Unit)? = null,
     catalogTabContent: (@Composable (Modifier) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -157,6 +177,46 @@ fun SearchScreen(
     val activeBaseMirror = brokerSettings.nyaaMirrorUrl.trimEnd('/')
     val bottomDockPadding = LocalBottomBarPadding.current
     val activeSearchTab = if (catalogTabContent != null) brokerSettings.searchDefaultTab else 0
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var showVisualSearchSheet by remember { mutableStateOf(false) }
+    var isVisualSearching by remember { mutableStateOf(false) }
+    var visualMatches by remember { mutableStateOf<List<TraceMoeMatch>>(emptyList()) }
+    var visualSearchError by remember { mutableStateOf<String?>(null) }
+
+    val visualImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            showVisualSearchSheet = true
+            isVisualSearching = true
+            visualSearchError = null
+            visualMatches = emptyList()
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val decoded = BitmapFactory.decodeStream(stream) ?: return@use null
+                            val maxSide = 1024
+                            val scale = (maxSide.toFloat() / maxOf(decoded.width, decoded.height).coerceAtLeast(1)).coerceAtMost(1f)
+                            val scaled = if (scale < 1f) {
+                                Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1), (decoded.height * scale).toInt().coerceAtLeast(1), true)
+                            } else decoded
+                            ByteArrayOutputStream().use { out ->
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                                out.toByteArray()
+                            }
+                        }
+                    }.getOrNull()
+                }
+                if (bytes == null || bytes.isEmpty()) {
+                    visualSearchError = "Could not read image"
+                    isVisualSearching = false
+                    return@launch
+                }
+                val res = ExternalIntegrationsRepository.searchAnimeByScreenshot(bytes, "image/jpeg")
+                res.onSuccess { visualMatches = it }.onFailure { visualSearchError = it.message }
+                isVisualSearching = false
+            }
+        }
+    }
 
     // IME-safe local text buffer: never fights Android composing spans on spacebar!
     var localQuery by rememberSaveable { mutableStateOf(uiState.query) }
@@ -320,7 +380,26 @@ fun SearchScreen(
                                 singleLine = true,
                                 textStyle = AppTypography.Body.copy(fontSize = 14.sp, color = colors.textPrimary),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { viewModel.onEvent(SearchUiEvent.SubmitSearch) }),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        when (val cmd = SearchOmniboxParser.parse(localQuery)) {
+                                            is SearchOmniboxCommand.FilterUploader -> {
+                                                localQuery = ""
+                                                viewModel.searchByUploader(cmd.uploader)
+                                            }
+                                            is SearchOmniboxCommand.JumpAniListId -> {
+                                                onAnimeCatalogClick?.invoke(cmd.anilistId)
+                                            }
+                                            is SearchOmniboxCommand.JumpMalId -> {
+                                                scope.launch {
+                                                    val alId = ExternalIntegrationsRepository.resolveMalIdToAnilistId(cmd.malId)
+                                                    if (alId != null) onAnimeCatalogClick?.invoke(alId)
+                                                }
+                                            }
+                                            null -> viewModel.onEvent(SearchUiEvent.SubmitSearch)
+                                        }
+                                    }
+                                ),
                                 shape = RoundedCornerShape(50),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = colors.primary,
@@ -332,6 +411,22 @@ fun SearchScreen(
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                             )
+
+                            IconButton(
+                                onClick = { visualImagePicker.launch("image/*") },
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.primarySubtle)
+                                    .border(1.dp, colors.primary.copy(alpha = 0.45f), CircleShape)
+                            ) {
+                                Icon(
+                                    Icons.Default.ImageSearch,
+                                    contentDescription = stringResource(R.string.search_visual_btn),
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
 
                             IconButton(
                                 onClick = {
@@ -412,6 +507,42 @@ fun SearchScreen(
                     catalogTabContent(Modifier.weight(1f).fillMaxWidth())
                     return@Column
                 }
+
+                // Omnibox direct jump pill for al:ID / mal:ID
+                val omniboxCmd = remember(localQuery) { SearchOmniboxParser.parse(localQuery) }
+                if (omniboxCmd is SearchOmniboxCommand.JumpAniListId || omniboxCmd is SearchOmniboxCommand.JumpMalId) {
+                    val chipLabel = when (omniboxCmd) {
+                        is SearchOmniboxCommand.JumpAniListId -> stringResource(R.string.search_omnibox_jump_al, omniboxCmd.anilistId)
+                        is SearchOmniboxCommand.JumpMalId -> stringResource(R.string.search_omnibox_jump_mal, omniboxCmd.malId)
+                        else -> ""
+                    }
+                    Surface(
+                        color = colors.primarySubtle,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, colors.primary),
+                        modifier = Modifier
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                            .clickable {
+                                when (omniboxCmd) {
+                                    is SearchOmniboxCommand.JumpAniListId -> onAnimeCatalogClick?.invoke(omniboxCmd.anilistId)
+                                    is SearchOmniboxCommand.JumpMalId -> scope.launch {
+                                        val alId = ExternalIntegrationsRepository.resolveMalIdToAnilistId(omniboxCmd.malId)
+                                        if (alId != null) onAnimeCatalogClick?.invoke(alId)
+                                    }
+                                    else -> Unit
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = chipLabel,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
                 // 1. Nyaa Parent Category Pill Bar (All 7 root groups)
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
@@ -1039,6 +1170,102 @@ fun SearchScreen(
                         }
                         }
                     }
+                }
+            }
+        }
+
+        // trace.moe Visual Search Results Sheet
+        if (showVisualSearchSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showVisualSearchSheet = false },
+                containerColor = colors.background
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_visual_title),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.textPrimary
+                    )
+                    when {
+                        isVisualSearching -> {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 18.dp)) {
+                                CircularProgressIndicator(color = colors.primary, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                Text(stringResource(R.string.search_visual_loading), color = colors.textSecondary, fontSize = 12.5.sp)
+                            }
+                        }
+                        visualSearchError != null -> {
+                            Text(visualSearchError.orEmpty(), color = colors.error, fontSize = 12.sp)
+                        }
+                        visualMatches.isEmpty() -> {
+                            Text(stringResource(R.string.search_visual_empty), color = colors.textMuted, fontSize = 12.5.sp)
+                        }
+                        else -> {
+                            visualMatches.take(6).forEach { m ->
+                                Surface(
+                                    color = colors.surface,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(10.dp)
+                                    ) {
+                                        if (!m.previewImageUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = ImageRequest.Builder(context).data(m.previewImageUrl).crossfade(true).build(),
+                                                imageLoader = NyaaFlowImageLoader.get(context),
+                                                contentDescription = m.displayTitle,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.size(width = 76.dp, height = 48.dp).clip(RoundedCornerShape(8.dp))
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(m.displayTitle, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(
+                                                "EP ${m.episodeLabel ?: "?"} • ${m.formattedTimestamp} • ${(m.similarity * 100).toInt()}%",
+                                                fontSize = 10.5.sp,
+                                                color = colors.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            if (onAnimeCatalogClick != null) {
+                                                Surface(
+                                                    color = colors.primary,
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier.clickable {
+                                                        showVisualSearchSheet = false
+                                                        onAnimeCatalogClick(m.anilistId)
+                                                    }
+                                                ) {
+                                                    Text(stringResource(R.string.search_visual_open), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.onPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                                }
+                                            }
+                                            Surface(
+                                                color = colors.surfaceVariant,
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier.clickable {
+                                                    showVisualSearchSheet = false
+                                                    val q = listOfNotNull(m.displayTitle, m.episodeLabel).joinToString(" ")
+                                                    localQuery = q
+                                                    viewModel.runSavedQuery(q, "1_2", "0")
+                                                }
+                                            ) {
+                                                Text(stringResource(R.string.search_visual_nyaa), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary, modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }

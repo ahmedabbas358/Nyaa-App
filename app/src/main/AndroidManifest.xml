@@ -52,6 +52,11 @@
         <package android:name="org.proninyaroslav.downloader" />
         <package android:name="com.aloha.browser" />
         <package android:name="com.kiwibrowser.browser" />
+        <package android:name="is.xyz.mpv" />
+        <package android:name="com.mxtech.videoplayer.pro" />
+        <package android:name="com.mxtech.videoplayer.ad" />
+        <package android:name="org.videolan.vlc" />
+        <package android:name="org.courville.nova" />
 
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -126,7 +131,15 @@
                 <data android:scheme="nyaaflow" android:host="mal-auth" />
             </intent-filter>
 
-            <!-- Deep link handling for Nyaa.si and mirrors -->
+            <!-- Deep link handling for AniList OAuth2 callback -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nyaaflow" android:host="anilist-auth" />
+            </intent-filter>
+
+            <!-- Deep link handling for Nyaa.si mirrors, AnimeTosho & SeaDex -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -135,6 +148,17 @@
                 <data android:scheme="https" android:host="nyaa.land" />
                 <data android:scheme="https" android:host="nyaa.net" />
                 <data android:scheme="https" android:host="nyaa.iss.one" />
+                <data android:scheme="https" android:host="animetosho.org" />
+                <data android:scheme="https" android:host="releases.moe" />
+            </intent-filter>
+
+            <!-- Deep link handling for AniList & MyAnimeList anime pages -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="anilist.co" android:pathPrefix="/anime" />
+                <data android:scheme="https" android:host="myanimelist.net" android:pathPrefix="/anime" />
             </intent-filter>
 
             <!-- Share sheet links directly into NyaaFlow Multi-Download Broker -->
@@ -159,6 +183,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <receiver
+            android:name=".widget.TodayAiringWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_airing_widget_info" />
+        </receiver>
 
     </application>
 

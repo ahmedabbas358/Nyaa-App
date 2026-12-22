@@ -105,9 +105,10 @@ fun LiveTorrentsPanel(
 
     val hasQbit = brokerSettings.qbittorrentUrl.isNotBlank()
     val hasAria2 = brokerSettings.aria2RpcUrl.isNotBlank()
+    val hasTransmission = brokerSettings.transmissionUrl.isNotBlank()
 
     var torrents by remember { mutableStateOf<List<RemoteTorrentItem>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(hasQbit || hasAria2) }
+    var isLoading by remember { mutableStateOf(hasQbit || hasAria2 || hasTransmission) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var inspectTarget by remember { mutableStateOf<RemoteTorrentItem?>(null) }
     var inspectFiles by remember { mutableStateOf<List<RemoteTorrentFile>>(emptyList()) }
@@ -115,7 +116,7 @@ fun LiveTorrentsPanel(
     var deleteTarget by remember { mutableStateOf<RemoteTorrentItem?>(null) }
 
     val refreshNow: suspend (Boolean) -> Unit = { showSpinner ->
-        if (!hasQbit && !hasAria2) {
+        if (!hasQbit && !hasAria2 && !hasTransmission) {
             isLoading = false
         } else {
             if (showSpinner) isLoading = true
@@ -129,14 +130,18 @@ fun LiveTorrentsPanel(
                 val aRes = RemoteServerRelay.fetchAria2Torrents(brokerSettings.aria2RpcUrl, brokerSettings.aria2RpcSecret)
                 aRes.onSuccess { merged += it }.onFailure { lastErr = lastErr ?: it.message }
             }
+            if (hasTransmission) {
+                val tRes = RemoteServerRelay.fetchTransmissionTorrents(brokerSettings)
+                tRes.onSuccess { merged += it }.onFailure { lastErr = lastErr ?: it.message }
+            }
             torrents = merged
             errorMsg = if (merged.isEmpty()) lastErr else null
             isLoading = false
         }
     }
 
-    LaunchedEffect(brokerSettings.qbittorrentUrl, brokerSettings.aria2RpcUrl, brokerSettings.aria2RpcSecret) {
-        if (!hasQbit && !hasAria2) {
+    LaunchedEffect(brokerSettings.qbittorrentUrl, brokerSettings.aria2RpcUrl, brokerSettings.aria2RpcSecret, brokerSettings.transmissionUrl) {
+        if (!hasQbit && !hasAria2 && !hasTransmission) {
             isLoading = false
             return@LaunchedEffect
         }
@@ -147,7 +152,7 @@ fun LiveTorrentsPanel(
         }
     }
 
-    if (!hasQbit && !hasAria2) {
+    if (!hasQbit && !hasAria2 && !hasTransmission) {
         Box(contentAlignment = Alignment.Center, modifier = modifier.fillMaxSize().padding(24.dp)) {
             Surface(
                 color = colors.surface,
@@ -296,10 +301,10 @@ fun LiveTorrentsPanel(
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
-                                        if (item.serverType == RemoteServerType.QBITTORRENT) {
-                                            RemoteServerRelay.controlQbittorrentAction(brokerSettings, listOf(item.id), if (isPaused) "resume" else "pause")
-                                        } else {
-                                            RemoteServerRelay.controlAria2Action(
+                                        when (item.serverType) {
+                                            RemoteServerType.QBITTORRENT -> RemoteServerRelay.controlQbittorrentAction(brokerSettings, listOf(item.id), if (isPaused) "resume" else "pause")
+                                            RemoteServerType.TRANSMISSION -> RemoteServerRelay.controlTransmissionAction(brokerSettings, item.id, if (isPaused) "torrent-start" else "torrent-stop")
+                                            else -> RemoteServerRelay.controlAria2Action(
                                                 brokerSettings.aria2RpcUrl, brokerSettings.aria2RpcSecret,
                                                 if (isPaused) "aria2.unpause" else "aria2.pause", item.id
                                             )
@@ -390,10 +395,10 @@ fun LiveTorrentsPanel(
                     onClick = {
                         deleteTarget = null
                         scope.launch {
-                            if (target.serverType == RemoteServerType.QBITTORRENT) {
-                                RemoteServerRelay.deleteQbittorrentTorrent(brokerSettings, listOf(target.id), deleteFiles = false)
-                            } else {
-                                RemoteServerRelay.controlAria2Action(brokerSettings.aria2RpcUrl, brokerSettings.aria2RpcSecret, "aria2.remove", target.id)
+                            when (target.serverType) {
+                                RemoteServerType.QBITTORRENT -> RemoteServerRelay.deleteQbittorrentTorrent(brokerSettings, listOf(target.id), deleteFiles = false)
+                                RemoteServerType.TRANSMISSION -> RemoteServerRelay.controlTransmissionAction(brokerSettings, target.id, "torrent-remove")
+                                else -> RemoteServerRelay.controlAria2Action(brokerSettings.aria2RpcUrl, brokerSettings.aria2RpcSecret, "aria2.remove", target.id)
                             }
                             delay(250L)
                             refreshNow(false)
