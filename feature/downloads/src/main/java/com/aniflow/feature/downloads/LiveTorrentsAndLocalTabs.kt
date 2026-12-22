@@ -93,6 +93,8 @@ fun LiveTorrentsPanel(
     brokerSettings: BrokerSettingsSnapshot,
     onOpenSettings: () -> Unit,
     onPlayStreamUrl: (url: String, title: String, episodeNumber: Int, subtitleUri: String?) -> Unit,
+    onBackToQueue: () -> Unit = {},
+    onOpenPortal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -158,14 +160,25 @@ fun LiveTorrentsPanel(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(22.dp)
                 ) {
-                    Icon(Icons.Default.Settings, contentDescription = null, tint = colors.primary, modifier = Modifier.size(34.dp))
-                    Text(stringResource(R.string.downloads_tab_live_torrents), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                    Icon(Icons.Default.Verified, contentDescription = null, tint = colors.success, modifier = Modifier.size(34.dp))
+                    Text(stringResource(R.string.live_torrents_direct_title), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
                     Text(stringResource(R.string.live_torrents_unconfigured), fontSize = 12.sp, color = colors.textSecondary)
-                    Button(
-                        onClick = onOpenSettings,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                        shape = RoundedCornerShape(50)
-                    ) { Text("Open Settings", fontWeight = FontWeight.Bold) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = onBackToQueue,
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(stringResource(R.string.downloads_tab_relay_queue), fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1) }
+                        OutlinedButton(
+                            onClick = onOpenPortal,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(stringResource(R.string.nav_portal), fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1) }
+                    }
+                    TextButton(onClick = onOpenSettings) {
+                        Text(stringResource(R.string.live_torrents_optional_server), fontSize = 11.sp, color = colors.textMuted)
+                    }
                 }
             }
         }

@@ -14,8 +14,8 @@ android {
         applicationId = "com.aniflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 621
-        versionName = "6.2.1"
+        versionCode = 622
+        versionName = "6.2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

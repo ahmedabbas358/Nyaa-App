@@ -138,19 +138,26 @@ fun MyAnimeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.my_anime_title), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+                        val isMalDirect = brokerSettings.malUsername.isNotBlank()
                         Text(
                             text = "${stats.totalTracked} anime • ${stats.totalEpisodesWatched} ep • ${stats.currentStreakDays}d streak" +
-                                if (malDirtyCount > 0) " • $malDirtyCount MAL pending" else if (brokerSettings.isMalOAuthConnected) " • MAL ✓" else "",
+                                when {
+                                    malDirtyCount > 0 && brokerSettings.isMalOAuthConnected -> " • $malDirtyCount MAL pending"
+                                    brokerSettings.isMalOAuthConnected -> " • MAL ✓"
+                                    isMalDirect -> " • @${brokerSettings.malUsername}"
+                                    else -> ""
+                                },
                             fontSize = 11.sp,
                             color = colors.textMuted
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val isMalLinkedIcon = brokerSettings.isMalOAuthConnected || brokerSettings.malUsername.isNotBlank()
                         IconButton(onClick = { showMalSyncSheet = true }) {
                             Icon(
                                 Icons.Default.Sync,
                                 contentDescription = stringResource(R.string.mal_sync_title),
-                                tint = if (malDirtyCount > 0) colors.warning else if (brokerSettings.isMalOAuthConnected) colors.success else colors.primary
+                                tint = if (malDirtyCount > 0 && brokerSettings.isMalOAuthConnected) colors.warning else if (isMalLinkedIcon) colors.success else colors.primary
                             )
                         }
                         IconButton(onClick = onOpenDownloads) {

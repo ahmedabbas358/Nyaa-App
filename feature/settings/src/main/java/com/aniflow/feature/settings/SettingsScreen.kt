@@ -1,6 +1,7 @@
 package com.aniflow.feature.settings
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Healing
 import androidx.compose.material.icons.filled.Image
@@ -227,6 +230,13 @@ fun SettingsScreen(
     var remoteMediaBaseUrl by remember(brokerState.remoteMediaBaseUrl) { mutableStateOf(brokerState.remoteMediaBaseUrl) }
     var serverVerifyResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var torrServeVerifyResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showAdvancedServers by remember {
+        mutableStateOf(
+            brokerState.aria2RpcUrl.isNotBlank() ||
+                brokerState.qbittorrentUrl.isNotBlank() ||
+                brokerState.torrServeUrl.isNotBlank()
+        )
+    }
     var showMalSyncSheet by remember { mutableStateOf(false) }
     val animeLibStore = remember { UserAnimeLibraryStore.getInstance(context) }
     val animeLibState by animeLibStore.state.collectAsState()
@@ -777,12 +787,12 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Remote Relay Servers (Aria2 JSON-RPC & qBittorrent WebUI)
+            // 4. Remote Relay Servers (Optional — collapsed by default unless configured)
             item {
                 Column {
                     AniSectionHeader(
-                        title = "Remote NAS / PC Relay Servers",
-                        subtitle = "Push single or batch torrents directly to Aria2 or qBittorrent"
+                        title = stringResource(R.string.settings_remote_servers_title),
+                        subtitle = stringResource(R.string.settings_remote_servers_subtitle)
                     )
                     Card(
                         colors = CardDefaults.cardColors(containerColor = colors.surface),
@@ -790,189 +800,229 @@ fun SettingsScreen(
                         border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            val fieldColors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = colors.primary,
-                                unfocusedBorderColor = colors.border,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Dns, contentDescription = null, tint = colors.primary)
-                                Spacer(Modifier.padding(horizontal = 4.dp))
-                                Text("Aria2 JSON-RPC", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
-                            }
-                            OutlinedTextField(
-                                value = aria2Url,
-                                onValueChange = { aria2Url = it },
-                                label = { Text("RPC Endpoint (e.g. http://192.168.1.50:6800/jsonrpc)") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = aria2Secret,
-                                onValueChange = { aria2Secret = it },
-                                label = { Text("RPC Secret Token (Optional)") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Spacer(Modifier.height(6.dp))
-                            Text("qBittorrent WebUI v2", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
-                            OutlinedTextField(
-                                value = qbitUrl,
-                                onValueChange = { qbitUrl = it },
-                                label = { Text("WebUI Base URL (e.g. http://192.168.1.50:8080)") },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(
-                                    value = qbitUser,
-                                    onValueChange = { qbitUser = it },
-                                    label = { Text("Username") },
-                                    singleLine = true,
-                                    colors = fieldColors,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                OutlinedTextField(
-                                    value = qbitPass,
-                                    onValueChange = { qbitPass = it },
-                                    label = { Text("Password") },
-                                    singleLine = true,
-                                    colors = fieldColors,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            Spacer(Modifier.height(6.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.primary)
-                                Spacer(Modifier.padding(horizontal = 4.dp))
-                                Text(stringResource(R.string.torrserve_settings_label), fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
-                            }
-                            OutlinedTextField(
-                                value = torrServeUrl,
-                                onValueChange = { torrServeUrl = it },
-                                label = { Text(stringResource(R.string.torrserve_settings_hint)) },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            OutlinedTextField(
-                                value = remoteMediaBaseUrl,
-                                onValueChange = { remoteMediaBaseUrl = it },
-                                label = { Text(stringResource(R.string.remote_media_url_label)) },
-                                placeholder = { Text(stringResource(R.string.remote_media_url_hint)) },
-                                singleLine = true,
-                                colors = fieldColors,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            AniSettingRow(
-                                title = stringResource(R.string.qbit_sequential_default),
-                                description = stringResource(R.string.qbit_sequential_default_desc),
-                                icon = Icons.Default.Dns,
-                                trailingContent = {
-                                    Switch(
-                                        checked = brokerState.qbitSequentialByDefault,
-                                        onCheckedChange = { prefs.setQbitSequentialByDefault(it) },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
-                                    )
-                                }
-                            )
-                            AniSettingRow(
-                                title = stringResource(R.string.player_auto_mark_watched),
-                                description = stringResource(R.string.player_auto_mark_watched_desc),
-                                icon = Icons.Default.PlayArrow,
-                                trailingContent = {
-                                    Switch(
-                                        checked = brokerState.autoMarkWatchedOnComplete,
-                                        onCheckedChange = { prefs.setAutoMarkWatchedOnComplete(it) },
-                                        colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
-                                    )
-                                }
-                            )
-
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showAdvancedServers = !showAdvancedServers }
+                                    .padding(14.dp)
                             ) {
-                                Button(
-                                    onClick = {
-                                        prefs.setAria2Config(aria2Url, aria2Secret)
-                                        prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
-                                        prefs.setTorrServeUrl(torrServeUrl)
-                                        prefs.setRemoteMediaBaseUrl(remoteMediaBaseUrl)
-                                        Toast.makeText(context, "Saved server & streaming settings", Toast.LENGTH_SHORT).show()
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                                    shape = AppShapes.pill,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Save Servers", fontWeight = FontWeight.Bold, color = colors.onPrimary)
-                                }
-
-                                Button(
-                                    onClick = {
-                                        prefs.setAria2Config(aria2Url, aria2Secret)
-                                        prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
-                                        prefs.setTorrServeUrl(torrServeUrl)
-                                        prefs.setRemoteMediaBaseUrl(remoteMediaBaseUrl)
-                                        scope.launch {
-                                            val snapshot = prefs.current
-                                            val results = mutableListOf<Pair<Boolean, String>>()
-                                            if (snapshot.aria2RpcUrl.isNotBlank()) {
-                                                results.add(RemoteServerRelay.testAria2Connection(snapshot.aria2RpcUrl, snapshot.aria2RpcSecret))
-                                            }
-                                            if (snapshot.qbittorrentUrl.isNotBlank()) {
-                                                results.add(RemoteServerRelay.testQbittorrentConnection(snapshot))
-                                            }
-                                            if (snapshot.torrServeUrl.isNotBlank()) {
-                                                val ts = RemoteServerRelay.testTorrServeConnection(snapshot.torrServeUrl)
-                                                torrServeVerifyResult = ts
-                                                results.add(ts)
-                                            }
-                                            val summary = if (results.isEmpty()) {
-                                                false to "Enter Aria2, qBittorrent, or TorrServe URL first"
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Default.Dns, contentDescription = null, tint = colors.primary)
+                                    Spacer(Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "Aria2 / qBittorrent / TorrServe",
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.textPrimary,
+                                            fontSize = 13.5.sp
+                                        )
+                                        Text(
+                                            text = if (brokerState.aria2RpcUrl.isNotBlank() || brokerState.qbittorrentUrl.isNotBlank() || brokerState.torrServeUrl.isNotBlank()) {
+                                                "Configured"
                                             } else {
-                                                val allOk = results.all { it.first }
-                                                allOk to results.joinToString(" • ") { it.second }
-                                            }
-                                            serverVerifyResult = summary
-                                            Toast.makeText(context, summary.second, Toast.LENGTH_LONG).show()
-                                        }
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = colors.primarySubtle, contentColor = colors.primary),
-                                    shape = AppShapes.pill,
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Verify URL", fontWeight = FontWeight.Bold, color = colors.primary)
+                                                "Optional — tap to configure"
+                                            },
+                                            fontSize = 11.sp,
+                                            color = colors.textMuted
+                                        )
+                                    }
                                 }
-                            }
-
-                            serverVerifyResult?.let { (ok, msg) ->
-                                Text(
-                                    text = msg,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (ok) colors.success else colors.error
+                                Icon(
+                                    imageVector = if (showAdvancedServers) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = colors.textMuted
                                 )
                             }
-                            torrServeVerifyResult?.let { (ok, msg) ->
-                                if (serverVerifyResult?.second?.contains(msg) != true) {
-                                    Text(
-                                        text = "TorrServe: $msg",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (ok) colors.success else colors.error
+
+                            AnimatedVisibility(visible = showAdvancedServers) {
+                                Column(
+                                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    val fieldColors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = colors.primary,
+                                        unfocusedBorderColor = colors.border,
+                                        focusedTextColor = colors.textPrimary,
+                                        unfocusedTextColor = colors.textPrimary
                                     )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Dns, contentDescription = null, tint = colors.primary)
+                                        Spacer(Modifier.padding(horizontal = 4.dp))
+                                        Text("Aria2 JSON-RPC", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                                    }
+                                    OutlinedTextField(
+                                        value = aria2Url,
+                                        onValueChange = { aria2Url = it },
+                                        label = { Text("RPC Endpoint (e.g. http://192.168.1.50:6800/jsonrpc)") },
+                                        singleLine = true,
+                                        colors = fieldColors,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = aria2Secret,
+                                        onValueChange = { aria2Secret = it },
+                                        label = { Text("RPC Secret Token (Optional)") },
+                                        singleLine = true,
+                                        colors = fieldColors,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("qBittorrent WebUI v2", fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                                    OutlinedTextField(
+                                        value = qbitUrl,
+                                        onValueChange = { qbitUrl = it },
+                                        label = { Text("WebUI Base URL (e.g. http://192.168.1.50:8080)") },
+                                        singleLine = true,
+                                        colors = fieldColors,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(
+                                            value = qbitUser,
+                                            onValueChange = { qbitUser = it },
+                                            label = { Text("Username") },
+                                            singleLine = true,
+                                            colors = fieldColors,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedTextField(
+                                            value = qbitPass,
+                                            onValueChange = { qbitPass = it },
+                                            label = { Text("Password") },
+                                            singleLine = true,
+                                            colors = fieldColors,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.primary)
+                                        Spacer(Modifier.padding(horizontal = 4.dp))
+                                        Text(stringResource(R.string.torrserve_settings_label), fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 14.sp)
+                                    }
+                                    OutlinedTextField(
+                                        value = torrServeUrl,
+                                        onValueChange = { torrServeUrl = it },
+                                        label = { Text(stringResource(R.string.torrserve_settings_hint)) },
+                                        singleLine = true,
+                                        colors = fieldColors,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    OutlinedTextField(
+                                        value = remoteMediaBaseUrl,
+                                        onValueChange = { remoteMediaBaseUrl = it },
+                                        label = { Text(stringResource(R.string.remote_media_url_label)) },
+                                        placeholder = { Text(stringResource(R.string.remote_media_url_hint)) },
+                                        singleLine = true,
+                                        colors = fieldColors,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    AniSettingRow(
+                                        title = stringResource(R.string.qbit_sequential_default),
+                                        description = stringResource(R.string.qbit_sequential_default_desc),
+                                        icon = Icons.Default.Dns,
+                                        trailingContent = {
+                                            Switch(
+                                                checked = brokerState.qbitSequentialByDefault,
+                                                onCheckedChange = { prefs.setQbitSequentialByDefault(it) },
+                                                colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                            )
+                                        }
+                                    )
+                                    AniSettingRow(
+                                        title = stringResource(R.string.player_auto_mark_watched),
+                                        description = stringResource(R.string.player_auto_mark_watched_desc),
+                                        icon = Icons.Default.PlayArrow,
+                                        trailingContent = {
+                                            Switch(
+                                                checked = brokerState.autoMarkWatchedOnComplete,
+                                                onCheckedChange = { prefs.setAutoMarkWatchedOnComplete(it) },
+                                                colors = SwitchDefaults.colors(checkedThumbColor = colors.primary)
+                                            )
+                                        }
+                                    )
+
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                prefs.setAria2Config(aria2Url, aria2Secret)
+                                                prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
+                                                prefs.setTorrServeUrl(torrServeUrl)
+                                                prefs.setRemoteMediaBaseUrl(remoteMediaBaseUrl)
+                                                Toast.makeText(context, "Saved server & streaming settings", Toast.LENGTH_SHORT).show()
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                                            shape = AppShapes.pill,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Save Servers", fontWeight = FontWeight.Bold, color = colors.onPrimary)
+                                        }
+
+                                        Button(
+                                            onClick = {
+                                                prefs.setAria2Config(aria2Url, aria2Secret)
+                                                prefs.setQbittorrentConfig(qbitUrl, qbitUser, qbitPass)
+                                                prefs.setTorrServeUrl(torrServeUrl)
+                                                prefs.setRemoteMediaBaseUrl(remoteMediaBaseUrl)
+                                                scope.launch {
+                                                    val snapshot = prefs.current
+                                                    val results = mutableListOf<Pair<Boolean, String>>()
+                                                    if (snapshot.aria2RpcUrl.isNotBlank()) {
+                                                        results.add(RemoteServerRelay.testAria2Connection(snapshot.aria2RpcUrl, snapshot.aria2RpcSecret))
+                                                    }
+                                                    if (snapshot.qbittorrentUrl.isNotBlank()) {
+                                                        results.add(RemoteServerRelay.testQbittorrentConnection(snapshot))
+                                                    }
+                                                    if (snapshot.torrServeUrl.isNotBlank()) {
+                                                        val ts = RemoteServerRelay.testTorrServeConnection(snapshot.torrServeUrl)
+                                                        torrServeVerifyResult = ts
+                                                        results.add(ts)
+                                                    }
+                                                    val summary = if (results.isEmpty()) {
+                                                        false to "Enter Aria2, qBittorrent, or TorrServe URL first"
+                                                    } else {
+                                                        val allOk = results.all { it.first }
+                                                        allOk to results.joinToString(" • ") { it.second }
+                                                    }
+                                                    serverVerifyResult = summary
+                                                    Toast.makeText(context, summary.second, Toast.LENGTH_LONG).show()
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = colors.primarySubtle, contentColor = colors.primary),
+                                            shape = AppShapes.pill,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Verify URL", fontWeight = FontWeight.Bold, color = colors.primary)
+                                        }
+                                    }
+
+                                    serverVerifyResult?.let { (ok, msg) ->
+                                        Text(
+                                            text = msg,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (ok) colors.success else colors.error
+                                        )
+                                    }
+                                    torrServeVerifyResult?.let { (ok, msg) ->
+                                        if (serverVerifyResult?.second?.contains(msg) != true) {
+                                            Text(
+                                                text = "TorrServe: $msg",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = if (ok) colors.success else colors.error
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -980,7 +1030,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 4.5 MyAnimeList Integration
+            // 4.5 MyAnimeList Integration (Direct Username & XML first; OAuth2 optional)
             item {
                 val dirtyCount = remember(animeLibState.entries) {
                     animeLibState.entries.values.count { it.malDirty && (it.malId ?: 0) > 0 }
@@ -1002,11 +1052,17 @@ fun SettingsScreen(
                         ) {
                             AniSettingRow(
                                 title = stringResource(R.string.mal_sync_title),
-                                description = if (brokerState.isMalOAuthConnected) {
-                                    stringResource(R.string.mal_connected_as, brokerState.malUsername.ifBlank { "MAL" }) +
-                                        if (dirtyCount > 0) " • $dirtyCount pending" else ""
-                                } else {
-                                    stringResource(R.string.mal_not_connected)
+                                description = when {
+                                    brokerState.isMalOAuthConnected -> {
+                                        stringResource(R.string.mal_connected_as, brokerState.malUsername.ifBlank { "MAL" }) +
+                                            if (dirtyCount > 0) " • $dirtyCount pending" else ""
+                                    }
+                                    brokerState.malUsername.isNotBlank() -> {
+                                        stringResource(R.string.mal_direct_connected_as, brokerState.malUsername)
+                                    }
+                                    else -> {
+                                        stringResource(R.string.mal_not_connected)
+                                    }
                                 },
                                 icon = Icons.Default.Sync,
                                 onClick = { showMalSyncSheet = true }

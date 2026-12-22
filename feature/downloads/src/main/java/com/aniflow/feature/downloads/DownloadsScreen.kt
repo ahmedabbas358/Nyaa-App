@@ -308,6 +308,8 @@ fun DownloadsScreen(
                             brokerSettings = brokerSettings,
                             onOpenSettings = onOpenSettings,
                             onPlayStreamUrl = onPlayVideo,
+                            onBackToQueue = { activeHubTab = 0 },
+                            onOpenPortal = onOpenPortal,
                             modifier = Modifier.weight(1f)
                         )
                         2 -> LocalFilesPanel(

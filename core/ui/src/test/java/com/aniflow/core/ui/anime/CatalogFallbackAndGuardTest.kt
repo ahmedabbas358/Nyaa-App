@@ -107,4 +107,42 @@ class CatalogFallbackAndGuardTest {
         assertTrue(AniListRequestGuard.isJikanInCooldown(now + 59_999L))
         assertFalse(AniListRequestGuard.isJikanInCooldown(now + 60_000L))
     }
+
+    @Test
+    fun rateLimitHeadersAdjustPacingAndPauseProactivelyBefore429() {
+        val now = 7_000_000L
+        AniListRequestGuard.recordAniListResponse(
+            httpCode = 200,
+            retryAfterHeader = null,
+            rateLimitRemainingHeader = "6",
+            rateLimitResetHeader = null,
+            nowMs = now
+        )
+        assertEquals(6, AniListRequestGuard.lastAniListRemaining)
+        assertEquals(2_100L, AniListRequestGuard.currentAniListIntervalMs())
+        assertFalse(AniListRequestGuard.isAniListInCooldown(now))
+
+        val resetEpochSec = (now + 12_000L) / 1000L
+        AniListRequestGuard.recordAniListResponse(
+            httpCode = 200,
+            retryAfterHeader = null,
+            rateLimitRemainingHeader = "1",
+            rateLimitResetHeader = resetEpochSec.toString(),
+            nowMs = now
+        )
+        assertEquals(1, AniListRequestGuard.lastAniListRemaining)
+        assertTrue(AniListRequestGuard.isAniListInCooldown(now + 1_000L))
+        assertEquals(12L, AniListRequestGuard.aniListCooldownRemainingSec(now))
+
+        AniListRequestGuard.recordAniListResponse(
+            httpCode = 200,
+            retryAfterHeader = null,
+            rateLimitRemainingHeader = "28",
+            rateLimitResetHeader = null,
+            nowMs = now + 15_000L
+        )
+        assertEquals(28, AniListRequestGuard.lastAniListRemaining)
+        assertEquals(650L, AniListRequestGuard.currentAniListIntervalMs())
+        assertFalse(AniListRequestGuard.isAniListInCooldown(now + 15_000L))
+    }
 }

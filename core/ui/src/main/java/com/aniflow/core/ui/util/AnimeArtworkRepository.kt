@@ -524,12 +524,17 @@ object AnimeArtworkRepository {
                 .url("https://graphql.anilist.co")
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .header("User-Agent", "NyaaFlow/6.2.1 (Android)")
+                .header("User-Agent", "NyaaFlow/6.2.2 (Android)")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
 
             client.newCall(req).execute().use { resp ->
-                com.aniflow.core.ui.anime.AniListRequestGuard.recordAniListResponse(resp.code, resp.header("Retry-After"))
+                com.aniflow.core.ui.anime.AniListRequestGuard.recordAniListResponse(
+                    httpCode = resp.code,
+                    retryAfterHeader = resp.header("Retry-After"),
+                    rateLimitRemainingHeader = resp.header("X-RateLimit-Remaining"),
+                    rateLimitResetHeader = resp.header("X-RateLimit-Reset")
+                )
                 if (resp.code == 429 || (resp.code >= 500)) {
                     return List(requests.size) { FetchOutcome.TransientError }
                 }
@@ -611,12 +616,17 @@ object AnimeArtworkRepository {
                 .url("https://graphql.anilist.co")
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
-                .header("User-Agent", "NyaaFlow/6.2.1 (Android)")
+                .header("User-Agent", "NyaaFlow/6.2.2 (Android)")
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
 
             client.newCall(req).execute().use { resp ->
-                com.aniflow.core.ui.anime.AniListRequestGuard.recordAniListResponse(resp.code, resp.header("Retry-After"))
+                com.aniflow.core.ui.anime.AniListRequestGuard.recordAniListResponse(
+                    httpCode = resp.code,
+                    retryAfterHeader = resp.header("Retry-After"),
+                    rateLimitRemainingHeader = resp.header("X-RateLimit-Remaining"),
+                    rateLimitResetHeader = resp.header("X-RateLimit-Reset")
+                )
                 if (resp.code == 429 || resp.code >= 500) return FetchOutcome.TransientError
                 val body = resp.body?.string() ?: return if (resp.code == 404) FetchOutcome.DefinitiveEmpty else FetchOutcome.TransientError
                 val data = runCatching { JSONObject(body).optJSONObject("data") }.getOrNull()

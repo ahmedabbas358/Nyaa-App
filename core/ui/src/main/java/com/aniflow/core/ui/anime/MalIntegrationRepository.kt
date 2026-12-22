@@ -474,7 +474,7 @@ object MalIntegrationRepository {
                         val body = res.body?.string().orEmpty()
                         if (res.code == 400 || res.code == 403) {
                             return@withContext Result.failure(
-                                IllegalStateException("MAL list for '$cleanUser' is private or blocked (HTTP ${res.code}). Use OAuth2 or XML Import.")
+                                IllegalStateException("MAL list for '$cleanUser' is private or blocked (HTTP ${res.code}). Set it to Public on myanimelist.net or use XML Import.")
                             )
                         }
                         if (res.code == 404) {
@@ -691,7 +691,12 @@ object MalIntegrationRepository {
                     .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
                 client.newCall(req).execute().use { res ->
-                    AniListRequestGuard.recordAniListResponse(res.code, res.header("Retry-After"))
+                    AniListRequestGuard.recordAniListResponse(
+                        httpCode = res.code,
+                        retryAfterHeader = res.header("Retry-After"),
+                        rateLimitRemainingHeader = res.header("X-RateLimit-Remaining"),
+                        rateLimitResetHeader = res.header("X-RateLimit-Reset")
+                    )
                     if (res.isSuccessful) {
                         val arr = JSONObject(res.body?.string().orEmpty())
                             .optJSONObject("data")

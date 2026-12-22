@@ -45,7 +45,7 @@ object AnimeCatalogRepository {
 
     private const val ANILIST_ENDPOINT = "https://graphql.anilist.co"
     private const val JIKAN_BASE = "https://api.jikan.moe/v4"
-    private const val USER_AGENT = "NyaaFlow-Android/6.2.1"
+    private const val USER_AGENT = "NyaaFlow-Android/6.2.2"
     private const val PREFS_CACHE = "nyaaflow_catalog_cache_v1"
     private const val KEY_HOME_FEED = "home_feed_json"
     private const val KEY_HOME_TS = "home_feed_ts"
@@ -635,8 +635,12 @@ object AnimeCatalogRepository {
                 .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                 .build()
             client.newCall(request).execute().use { response ->
-                val retryAfter = response.header("Retry-After")
-                AniListRequestGuard.recordAniListResponse(response.code, retryAfter)
+                AniListRequestGuard.recordAniListResponse(
+                    httpCode = response.code,
+                    retryAfterHeader = response.header("Retry-After"),
+                    rateLimitRemainingHeader = response.header("X-RateLimit-Remaining"),
+                    rateLimitResetHeader = response.header("X-RateLimit-Reset")
+                )
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     return Result.failure(IllegalStateException("AniList HTTP ${response.code}"))

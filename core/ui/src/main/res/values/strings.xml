@@ -584,7 +584,7 @@
     <string name="platform_because_you_watched">Because You Watched %1$s</string>
     <string name="platform_browse_genres">Browse Genres</string>
     <string name="platform_offline_banner">Showing cached catalog</string>
-    <string name="platform_ratelimit_banner">AniList busy (429) • Using backup catalog</string>
+    <string name="platform_ratelimit_banner">Live via MAL/Jikan • Tap to retry AniList</string>
     <string name="platform_random_anime">Random Pick</string>
     <string name="explore_title">Anime Library</string>
     <string name="explore_search_hint">Search anime (EN / Romaji / JP)…</string>
@@ -636,14 +636,19 @@
     <string name="profile_recent_activity">Recent Activity</string>
     <string name="profile_backup_export">Export Backup (.json)</string>
     <string name="profile_backup_import">Restore Backup</string>
-    <string name="profile_cloud_notice">Local-first storage active. Connect MyAnimeList (OAuth2 PKCE, public username, or XML) from My Anime or Settings to sync your anime list.</string>
+    <string name="profile_cloud_notice">Direct mode active. Link MyAnimeList directly using your public username or XML file — no Client ID or login required.</string>
 
     <!-- v6.1 Deep MyAnimeList, Live Torrents, Categories & Watch Pipeline -->
     <string name="mal_sync_title">MyAnimeList Sync</string>
     <string name="mal_connect_oauth">Connect with MAL (OAuth2)</string>
     <string name="mal_disconnect">Disconnect</string>
     <string name="mal_connected_as">Connected as %1$s</string>
-    <string name="mal_not_connected">Not connected to MAL API v2</string>
+    <string name="mal_direct_connected_as">Direct MAL list: @%1$s</string>
+    <string name="mal_not_connected">Enter your MAL username for direct import (no Client ID needed)</string>
+    <string name="mal_direct_section_title">Direct MyAnimeList Link (No Client ID)</string>
+    <string name="mal_direct_section_desc">Pull your public anime list straight from myanimelist.net using only your username.</string>
+    <string name="mal_advanced_oauth_title">Advanced: 2-Way OAuth2 API v2 (Optional)</string>
+    <string name="mal_advanced_oauth_desc">Only needed if you want automatic write-back to your MAL account</string>
     <string name="mal_client_id_label">MAL API Client ID</string>
     <string name="mal_client_id_hint">Redirect URI: nyaaflow://mal-auth</string>
     <string name="mal_username_label">Public MAL Username</string>
@@ -663,12 +668,16 @@
     <string name="mal_score_label">MAL %1$s</string>
     <string name="mal_rank_label">Rank #%1$d</string>
     <string name="mal_settings_title">MyAnimeList Integration</string>
-    <string name="mal_settings_subtitle">OAuth2 PKCE sync, conflict policy &amp; public list import</string>
+    <string name="mal_settings_subtitle">Direct public username import &amp; XML (optional OAuth2 available)</string>
     <string name="downloads_tab_relay_queue">Relay Queue</string>
     <string name="downloads_tab_live_torrents">Live Torrents</string>
     <string name="downloads_tab_local_files">Local Files</string>
     <string name="live_torrents_empty">No active torrents on your remote server</string>
-    <string name="live_torrents_unconfigured">Configure qBittorrent or Aria2 in Settings to monitor, pause/resume, prioritize files &amp; stream downloads live.</string>
+    <string name="live_torrents_direct_title">Direct Apps Ready (1DM / FDM)</string>
+    <string name="live_torrents_unconfigured">NyaaFlow connects straight to Nyaa and sends magnets or .torrents directly to 1DM, FDM, Flud, LibreTorrent, or ADM with zero server setup.</string>
+    <string name="live_torrents_optional_server">Optional: connect remote server (qBittorrent / Aria2)</string>
+    <string name="settings_remote_servers_title">Remote Servers (Optional)</string>
+    <string name="settings_remote_servers_subtitle">Only needed for PC/NAS control — not required for 1DM, FDM, or Flud</string>
     <string name="live_torrents_sequential">Sequential</string>
     <string name="live_torrents_files">Files</string>
     <string name="live_torrents_recheck">Recheck</string>

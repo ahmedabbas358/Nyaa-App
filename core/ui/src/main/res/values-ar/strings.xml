@@ -584,7 +584,7 @@
     <string name="platform_because_you_watched">لأنك شاهدت %1$s</string>
     <string name="platform_browse_genres">تصفح التصنيفات</string>
     <string name="platform_offline_banner">يتم عرض البيانات المحفوظة مؤقتًا</string>
-    <string name="platform_ratelimit_banner">ضغط مؤقت على AniList (429) • يتم عرض الكتالوج الاحتياطي</string>
+    <string name="platform_ratelimit_banner">عرض مباشر عبر MAL/Jikan • اضغط لإعادة تجربة AniList</string>
     <string name="platform_random_anime">أنمي عشوائي</string>
     <string name="explore_title">مكتبة الأنمي</string>
     <string name="explore_search_hint">ابحث عن أنمي (EN / Romaji / JP)…</string>
@@ -636,14 +636,19 @@
     <string name="profile_recent_activity">النشاط الأخير</string>
     <string name="profile_backup_export">تصدير نسخة (.json)</string>
     <string name="profile_backup_import">استعادة نسخة</string>
-    <string name="profile_cloud_notice">التخزين المحلي مفعّل. يمكنك ربط MyAnimeList (عبر OAuth2 PKCE أو اسم المستخدم العام أو ملف XML) من قائمتي أو الإعدادات لمزامنة قائمتك.</string>
+    <string name="profile_cloud_notice">الربط المباشر مفعّل. اربط MyAnimeList مباشرة باسم المستخدم العام أو ملف XML دون الحاجة إلى Client ID أو تسجيل دخول.</string>
 
     <!-- v6.1 Deep MyAnimeList, Live Torrents, Categories & Watch Pipeline -->
     <string name="mal_sync_title">مزامنة MyAnimeList</string>
     <string name="mal_connect_oauth">ربط الحساب عبر OAuth2</string>
     <string name="mal_disconnect">فصل الحساب</string>
     <string name="mal_connected_as">متصل كـ %1$s</string>
-    <string name="mal_not_connected">غير متصل بواجهة MAL API v2</string>
+    <string name="mal_direct_connected_as">قائمة MAL مباشرة: @%1$s</string>
+    <string name="mal_not_connected">أدخل اسم المستخدم في MAL للاستيراد المباشر (دون Client ID)</string>
+    <string name="mal_direct_section_title">ربط MyAnimeList المباشر (دون Client ID)</string>
+    <string name="mal_direct_section_desc">اسحب قائمتك العامة مباشرة من myanimelist.net باستخدام اسم المستخدم فقط.</string>
+    <string name="mal_advanced_oauth_title">خيارات متقدمة: ربط OAuth2 الرسمي (اختياري)</string>
+    <string name="mal_advanced_oauth_desc">مطلوب فقط إن أردت التعديل التلقائي ثنائي الاتجاه على حسابك</string>
     <string name="mal_client_id_label">معرّف تطبيق MAL (Client ID)</string>
     <string name="mal_client_id_hint">رابط الإرجاع: nyaaflow://mal-auth</string>
     <string name="mal_username_label">اسم المستخدم العام في MAL</string>
@@ -663,12 +668,16 @@
     <string name="mal_score_label">تقييم MAL %1$s</string>
     <string name="mal_rank_label">الترتيب #%1$d</string>
     <string name="mal_settings_title">تكامل MyAnimeList</string>
-    <string name="mal_settings_subtitle">مزامنة OAuth2 PKCE وسياسة التعارض واستيراد القوائم</string>
+    <string name="mal_settings_subtitle">استيراد مباشر باسم المستخدم أو XML (يتوفر OAuth2 اختياريًا)</string>
     <string name="downloads_tab_relay_queue">قائمة الإرسال</string>
     <string name="downloads_tab_live_torrents">التورنت المباشر</string>
     <string name="downloads_tab_local_files">الملفات المحلية</string>
     <string name="live_torrents_empty">لا توجد تورنتات نشطة على الخادم البعيد</string>
-    <string name="live_torrents_unconfigured">أضف رابط qBittorrent أو Aria2 في الإعدادات لمتابعة التحميل والإيقاف والاستئناف وترتيب الملفات والمشاهدة المباشرة.</string>
+    <string name="live_torrents_direct_title">التطبيقات المباشرة جاهزة (1DM / FDM)</string>
+    <string name="live_torrents_unconfigured">يتصل NyaaFlow مباشرة بـ Nyaa ويرسل روابط Magnet أو ملفات .torrent إلى 1DM أو FDM أو Flud أو LibreTorrent أو ADM دون إعداد أي خادم.</string>
+    <string name="live_torrents_optional_server">اختياري: ربط خادم خارجي (qBittorrent / Aria2)</string>
+    <string name="settings_remote_servers_title">خوادم خارجية (اختياري)</string>
+    <string name="settings_remote_servers_subtitle">مطلوبة فقط للتحكم بالكمبيوتر/NAS — غير لازمة مع 1DM أو FDM أو Flud</string>
     <string name="live_torrents_sequential">متسلسل</string>
     <string name="live_torrents_files">الملفات</string>
     <string name="live_torrents_recheck">إعادة فحص</string>
